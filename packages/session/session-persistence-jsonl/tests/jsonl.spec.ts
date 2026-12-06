@@ -1433,6 +1433,18 @@ describe('JsonlSessionPersistence: immutable format generations', () => {
   })
 })
 
+interface ListArtifactsInternals {
+  listArtifacts(signal?: AbortSignal): Promise<{ artifacts: Array<{ path: string }> }>
+}
+
+/** Narrow the persistence service to its private listing seam without asserting through unknown. */
+function listArtifactsInternals(persistence: object): ListArtifactsInternals {
+  if (!('listArtifacts' in persistence) || typeof persistence.listArtifacts !== 'function') {
+    throw new Error('JSONL persistence no longer exposes listArtifacts')
+  }
+  return persistence as ListArtifactsInternals
+}
+
 describe('JsonlSessionPersistence: durability and crash semantics', () => {
   let ctx: Context
   beforeEach(async () => {
@@ -2086,6 +2098,38 @@ describe('JsonlSessionPersistence: durability and crash semantics', () => {
     })
 
     await expect(ctx.sessionPersistence.list()).resolves.toEqual([])
+    discovery.mockRestore()
+  })
+
+  it('omits a listed artifact removed after its header was read', async () => {
+    const m = meta('vanishing-after-header')
+    await writeLog(ctx.sessionPersistence, m, oneTurnLog())
+    const persistence = listArtifactsInternals(ctx.sessionPersistence)
+    const listArtifacts = persistence.listArtifacts.bind(persistence)
+    const discovery = vi.spyOn(persistence, 'listArtifacts').mockImplementation(async (signal) => {
+      const listed = await listArtifacts(signal)
+      // The header read and its stat passed; the file goes before the listing's own stat.
+      await rm(listed.artifacts[0]!.path)
+      return listed
+    })
+
+    await expect(ctx.sessionPersistence.list()).resolves.toEqual([])
+    discovery.mockRestore()
+  })
+
+  it('surfaces a non-ENOENT failure of the listing stat after the header was read', async () => {
+    const m = meta('unstattable-after-header')
+    await writeLog(ctx.sessionPersistence, m, oneTurnLog())
+    const persistence = listArtifactsInternals(ctx.sessionPersistence)
+    const listArtifacts = persistence.listArtifacts.bind(persistence)
+    const discovery = vi.spyOn(persistence, 'listArtifacts').mockImplementation(async (signal) => {
+      const listed = await listArtifacts(signal)
+      // A path below a regular file fails its stat with ENOTDIR, not ENOENT.
+      listed.artifacts[0]!.path = `${listed.artifacts[0]!.path}/below-a-file`
+      return listed
+    })
+
+    await expect(ctx.sessionPersistence.list()).rejects.toMatchObject({ code: 'ENOTDIR' })
     discovery.mockRestore()
   })
 

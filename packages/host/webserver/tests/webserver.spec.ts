@@ -23,9 +23,10 @@ import Loader from '@deepseek-ai/cordis-plugin-loader'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import type { PeerScope } from '@deepseek-ai/dsh-typert-protocol'
 import HttpServer, {
-  assertBindHost, bindUrlHost, isLoopbackHost, normalizeBindAddress, renderIndexInjections, type TlsConfig, type WebResource, type WebRoute,
+  bindUrlHost, isLoopbackHost, isWildcardHost, normalizeBindAddress, renderIndexInjections, type TlsConfig, type WebResource, type WebRoute,
   type WebAuthRequest,
 } from '../src/index.ts'
+import { assertBindHost } from '../src/bind-host.ts'
 import { materializeTlsFixture, type TlsFixture } from './tls-fixture.ts'
 
 /** One-shot barrier for disposal overlapping a pending PEM read. */
@@ -536,7 +537,7 @@ describe('real Loader composition', () => {
       '::ffff:0.0.0.0', '::ffff:0:0', '::ffff:0000:0000', '0:0:0:0:0:ffff:0:0',
       '0:0:0:0:0:ffff:0.0.0.0', '::ffff:0.0.0.0%eth0',
     ]) {
-      expect(() => { assertBindHost(host) }).toThrow(
+      expect(() => { assertBindHost(host, isWildcardHost(host)) }).toThrow(
         /is an unspecified \(wildcard\) address, which is not supported/,
       )
     }
@@ -551,10 +552,10 @@ describe('real Loader composition', () => {
   it('accepts a wildcard bind only under the fork.allowWildcardHost opt-in', () => {
     for (const host of ['0.0.0.0', '::', '::ffff:0.0.0.0']) {
       expect(HttpServer.Config({ host, port: 0, fork: { allowWildcardHost: true } }).host).toBe(host)
-      expect(() => { assertBindHost(host, { allowWildcardHost: true }) }).not.toThrow()
-      expect(() => { assertBindHost(host, { allowWildcardHost: false }) })
+      expect(() => { assertBindHost(host, isWildcardHost(host), { allowWildcardHost: true }) }).not.toThrow()
+      expect(() => { assertBindHost(host, isWildcardHost(host), { allowWildcardHost: false }) })
         .toThrow(/is an unspecified \(wildcard\) address, which is not supported/)
-      expect(() => { assertBindHost(host, undefined) })
+      expect(() => { assertBindHost(host, isWildcardHost(host), undefined) })
         .toThrow(/is an unspecified \(wildcard\) address, which is not supported/)
     }
     // The opt-in lifts only the wildcard rule, never the literal rule.

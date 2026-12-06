@@ -207,8 +207,13 @@ export class SessionWriteLease {
     /* v8 ignore stop */
     try {
       await this.held.handle.truncate(0)
+    } catch (_releaseMarkerError) {
+      // The marker only improves the probe; the closing close() releases the
+      // kernel lock regardless.
+    }
+    try {
       await this.held.handle.write(LEASE_RELEASE_RECORD, 0)
-    } catch {
+    } catch (_releaseMarkerError) {
       // The marker only improves the probe; the closing close() releases the
       // kernel lock regardless.
     }
