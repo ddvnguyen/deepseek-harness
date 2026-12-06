@@ -1433,6 +1433,18 @@ describe('JsonlSessionPersistence: immutable format generations', () => {
   })
 })
 
+interface ListArtifactsInternals {
+  listArtifacts(signal?: AbortSignal): Promise<{ artifacts: Array<{ path: string }> }>
+}
+
+/** Narrow the persistence service to its private listing seam without asserting through unknown. */
+function listArtifactsInternals(persistence: object): ListArtifactsInternals {
+  if (!('listArtifacts' in persistence) || typeof persistence.listArtifacts !== 'function') {
+    throw new Error('JSONL persistence no longer exposes listArtifacts')
+  }
+  return persistence as ListArtifactsInternals
+}
+
 describe('JsonlSessionPersistence: durability and crash semantics', () => {
   let ctx: Context
   beforeEach(async () => {
@@ -2092,9 +2104,7 @@ describe('JsonlSessionPersistence: durability and crash semantics', () => {
   it('omits a listed artifact removed after its header was read', async () => {
     const m = meta('vanishing-after-header')
     await writeLog(ctx.sessionPersistence, m, oneTurnLog())
-    const persistence = ctx.sessionPersistence as unknown as {
-      listArtifacts(signal?: AbortSignal): Promise<{ artifacts: Array<{ path: string }> }>
-    }
+    const persistence = listArtifactsInternals(ctx.sessionPersistence)
     const listArtifacts = persistence.listArtifacts.bind(persistence)
     const discovery = vi.spyOn(persistence, 'listArtifacts').mockImplementation(async (signal) => {
       const listed = await listArtifacts(signal)
@@ -2110,9 +2120,7 @@ describe('JsonlSessionPersistence: durability and crash semantics', () => {
   it('surfaces a non-ENOENT failure of the listing stat after the header was read', async () => {
     const m = meta('unstattable-after-header')
     await writeLog(ctx.sessionPersistence, m, oneTurnLog())
-    const persistence = ctx.sessionPersistence as unknown as {
-      listArtifacts(signal?: AbortSignal): Promise<{ artifacts: Array<{ path: string }> }>
-    }
+    const persistence = listArtifactsInternals(ctx.sessionPersistence)
     const listArtifacts = persistence.listArtifacts.bind(persistence)
     const discovery = vi.spyOn(persistence, 'listArtifacts').mockImplementation(async (signal) => {
       const listed = await listArtifacts(signal)
