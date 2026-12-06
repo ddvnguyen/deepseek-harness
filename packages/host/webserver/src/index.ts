@@ -24,6 +24,7 @@ import type { PeerScope } from '@deepseek-ai/dsh-typert-protocol'
 import compressionMiddleware from 'compression'
 import ipaddr from 'ipaddr.js'
 import Negotiator from 'negotiator'
+import { assertBindHost } from './bind-host.ts'
 import { renderIndexInjections, type IndexInjection } from './injections.ts'
 
 export { renderIndexInjections } from './injections.ts'
@@ -216,20 +217,6 @@ export interface ForkConfig {
    * sets it. @default false
    */
   allowWildcardHost?: boolean
-}
-
-/**
- * The wildcard rejection is stock behavior; only the dsh#02 fork opt-in lifts
- * it. It runs at plugin load (the constructor) because it needs `host` and
- * `fork` together, which a per-field schema transform cannot see.
- * @param host - the configured bind address, a concrete IPv4 or IPv6 literal.
- * @param fork - the fork opt-ins; `allowWildcardHost: true` lifts the wildcard rejection.
- */
-export function assertBindHost(host: string, fork?: ForkConfig): void {
-  const parsed = parseIpLiteral(host)
-  if (parsed !== undefined && isWildcardAddress(parsed) && fork?.allowWildcardHost !== true) {
-    throw new Error(`webserver: host ${JSON.stringify(host)} is an unspecified (wildcard) address, which is not supported: binding every interface would expose remote code execution to the network; bind one concrete IPv4 or IPv6 address of a local interface instead`)
-  }
 }
 
 const DEFAULT_COMPRESSION = 'none' as const
@@ -506,7 +493,7 @@ export class WebServer extends Service {
 
   constructor(ctx: Context, private config: Config) {
     super(ctx, 'webServer')
-    assertBindHost(config.host, config.fork)
+    assertBindHost(config.host, isWildcardHost(config.host), config.fork)
     const resolved = config as ResolvedConfig
     // Schemastery passes an explicit `tls: null` through; only a real object serves TLS.
     this.tlsConfig = resolved.tls ?? undefined
