@@ -1,10 +1,10 @@
 From dsh-fork-0001 Mon Sep 17 00:00:00 2001
 From: Ddv <ddvnguyen@gmail.com>
-Date: Fri, 16 Oct 2026 21:15:04 +0700
+Date: Mon, 7 Dec 2026 14:18:13 +0700
 Subject: [PATCH 1/2] fork(web): opt-in fork.allowWildcardHost accepts --host
  0.0.0.0
 
-Stock alpha.5 refuses an unspecified bind address in two places: the web
+Stock alpha.4 refuses an unspecified bind address in two places: the web
 command-line provider (--host) and the webserver Config. Both stay the default.
 A deployment that sits behind an external perimeter and a --trusted-host list
 can name `fork.allowWildcardHost: true` on the `web-startup` row; the bundle
@@ -15,8 +15,8 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
  docs/config-catalog.md                        | 20 ++++++++++
  docs/config-catalog.zh.md                     | 20 ++++++++++
  packages/bundle/web-app/README.i18n.yaml      | 11 +++--
- packages/bundle/web-app/README.md             | 13 ++++++
- packages/bundle/web-app/README.zh.md          | 13 ++++++
+ packages/bundle/web-app/README.md             | 12 ++++++
+ packages/bundle/web-app/README.zh.md          | 12 ++++++
  packages/bundle/web-app/cordis.patch.yml      |  7 +++-
  packages/bundle/web-app/src/startup.ts        | 33 ++++++++++++++-
  packages/bundle/web-app/tests/startup.spec.ts | 29 +++++++++++++-
@@ -25,13 +25,13 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
  packages/host/webserver/README.zh.md          | 15 +++++++
  packages/host/webserver/src/index.ts          | 40 +++++++++++++++++--
  .../host/webserver/tests/webserver.spec.ts    | 20 +++++++++-
- 13 files changed, 229 insertions(+), 18 deletions(-)
+ 13 files changed, 227 insertions(+), 18 deletions(-)
 
 diff --git a/docs/config-catalog.md b/docs/config-catalog.md
-index 5240eec77a..ce7d3715d5 100644
+index 6a9e548f5f..6d7dc1bfae 100644
 --- a/docs/config-catalog.md
 +++ b/docs/config-catalog.md
-@@ -1679,6 +1679,11 @@ export interface Config {
+@@ -2492,6 +2492,11 @@ export interface Config {
    compressionLevel?: number
    /** Minimum known response length eligible for gzip; unknown-length streams are eligible. @default 1024 */
    compressionThresholdBytes?: number
@@ -43,7 +43,7 @@ index 5240eec77a..ce7d3715d5 100644
  }
  
  /**
-@@ -1692,6 +1697,21 @@ export interface TlsConfig {
+@@ -2505,6 +2510,21 @@ export interface TlsConfig {
    /** Private key file for the chain's leaf certificate; unencrypted PEM. */
    keyFile: string
  }
@@ -66,10 +66,10 @@ index 5240eec77a..ce7d3715d5 100644
  <!-- END GENERATED config-catalog:@deepseek-ai/dsh-host-webserver -->
  
 diff --git a/docs/config-catalog.zh.md b/docs/config-catalog.zh.md
-index bf66626c51..a84c227e08 100644
+index be19e39bfd..b2cbb40648 100644
 --- a/docs/config-catalog.zh.md
 +++ b/docs/config-catalog.zh.md
-@@ -1681,6 +1681,11 @@ export interface Config {
+@@ -2494,6 +2494,11 @@ export interface Config {
    compressionLevel?: number
    /** Minimum known response length eligible for gzip; unknown-length streams are eligible. @default 1024 */
    compressionThresholdBytes?: number
@@ -81,7 +81,7 @@ index bf66626c51..a84c227e08 100644
  }
  
  /**
-@@ -1694,6 +1699,21 @@ export interface TlsConfig {
+@@ -2507,6 +2512,21 @@ export interface TlsConfig {
    /** Private key file for the chain's leaf certificate; unencrypted PEM. */
    keyFile: string
  }
@@ -104,7 +104,7 @@ index bf66626c51..a84c227e08 100644
  <!-- END GENERATED config-catalog:@deepseek-ai/dsh-host-webserver -->
  
 diff --git a/packages/bundle/web-app/README.i18n.yaml b/packages/bundle/web-app/README.i18n.yaml
-index 1d8e07a01e..a4583f5385 100644
+index 257ca1e809..0d9ecd1ce1 100644
 --- a/packages/bundle/web-app/README.i18n.yaml
 +++ b/packages/bundle/web-app/README.i18n.yaml
 @@ -12,8 +12,8 @@
@@ -116,16 +116,16 @@ index 1d8e07a01e..a4583f5385 100644
 +  en: c584ce2b287425f5
 +  zh: 608b79cbd23bd8d1
  /deepseek-ai-dsh-web-app/use-this-package:
-   en: 3bd37b85139d2fa7
-   zh: ba86c807eb83866e
-@@ -63,8 +63,11 @@
-   en: 449fbfa3986f98f0
-   zh: a7d66333594ab2dd
- /deepseek-ai-dsh-web-app/model-experience/web-runtime-variable/kv-cache-effect:
--  en: 37542a8b81a744f5
--  zh: c0048aaadecae296
-+  en: 87df66f690644b64
-+  zh: 1fdf5475454f736a
+   en: 1f69a4c52a27e7e5
+   zh: e4431a252fb86f7c
+@@ -99,8 +99,11 @@
+   en: fca58c25961aa355
+   zh: 97ee6c1c728aee4f
+ /deepseek-ai-dsh-web-app/model-experience/office-skills/kv-cache-effect:
+-  en: b3088a6ede506ed5
+-  zh: 7366719e0be93b5e
++  en: c783e51760a80e2e
++  zh: 2fbe76095d4c2778
 +/deepseek-ai-dsh-web-app/fork-opt-in-wildcard-bind-dsh-02:
 +  en: ae7dbf7a2782f4f6
 +  zh: c9410f94e271e455
@@ -133,7 +133,7 @@ index 1d8e07a01e..a4583f5385 100644
    en: 635c1336e2f4e821
    zh: caabdecb02e2df14
 diff --git a/packages/bundle/web-app/README.md b/packages/bundle/web-app/README.md
-index 2305d402cd..9a0cd6849d 100644
+index 5a883dcca1..67cf2f4e73 100644
 --- a/packages/bundle/web-app/README.md
 +++ b/packages/bundle/web-app/README.md
 @@ -21,6 +21,7 @@ Run `dsh --profile web` for browser chat, model and settings management, and ses
@@ -144,10 +144,10 @@ index 2305d402cd..9a0cd6849d 100644
  - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
  - [Dev Note](#dev-note)
  
-@@ -160,6 +161,18 @@ Two managed-environment variable lines; constant per process.
+@@ -214,6 +215,17 @@ One catalog summary in each initial catalog; the skill body only when the model
+ #### KV Cache effect
  
- None; the plugin contributes no system-prompt text.
- 
+ While resources and configuration stay unchanged, the built-in Office summary and Python environment section stay stable; the [Office skills](../../skill/skill-office/README.md#model-experience) describe when the catalog changes.
 +<a id="fork-wildcard-host"></a>
 +## Fork opt-in: wildcard bind (dsh#02)
 +
@@ -159,12 +159,11 @@ index 2305d402cd..9a0cd6849d 100644
 +    fork:
 +      allowWildcardHost: true
 +```
-+
+ 
  ## Known Limitations and Deferred Work
  
- <a id="known-limitations-and-deferred-work"></a>
 diff --git a/packages/bundle/web-app/README.zh.md b/packages/bundle/web-app/README.zh.md
-index 8d08ede8af..fbee5a8207 100644
+index f72a414f44..03e2e0057a 100644
 --- a/packages/bundle/web-app/README.zh.md
 +++ b/packages/bundle/web-app/README.zh.md
 @@ -21,6 +21,7 @@ kind: "package-bundle"
@@ -175,10 +174,10 @@ index 8d08ede8af..fbee5a8207 100644
  - [已知限制与延期工作](#known-limitations-and-deferred-work)
  - [开发备注](#dev-note)
  
-@@ -160,6 +161,18 @@ URL 行与浏览器交接都是就绪信号：监督方一观察到该行就发
+@@ -214,6 +215,17 @@ preset 提供一条目录项。没有其他 skill 的会话还会收到目录的
+ #### KV Cache 影响
  
- 无；该插件不贡献系统提示词文本。
- 
+ 资源和配置不变时，内置 Office 摘要和 Python 环境说明保持稳定；目录何时变化见 [Office 技能](../../skill/skill-office/README.zh.md#model-experience)。
 +<a id="fork-wildcard-host"></a>
 +## Fork 可选项：通配地址绑定（dsh#02）
 +
@@ -190,15 +189,14 @@ index 8d08ede8af..fbee5a8207 100644
 +    fork:
 +      allowWildcardHost: true
 +```
-+
+ 
  ## 已知限制与延期工作
  
- <a id="known-limitations-and-deferred-work"></a>
 diff --git a/packages/bundle/web-app/cordis.patch.yml b/packages/bundle/web-app/cordis.patch.yml
-index a1ca0b5483..689cbebfd6 100644
+index 94199b292f..826f9a7e20 100644
 --- a/packages/bundle/web-app/cordis.patch.yml
 +++ b/packages/bundle/web-app/cordis.patch.yml
-@@ -175,7 +175,8 @@
+@@ -198,7 +198,8 @@
      # by the web-runtime row below through the fallback seat. Routing and
      # browser-facing asset paths do not depend on the advertised URL, which the
      # web-runtime row owns; Connection reads trust authorities from webStartup.
@@ -208,7 +206,7 @@ index a1ca0b5483..689cbebfd6 100644
      - id: webserver
        name: '@deepseek-ai/dsh-host-webserver'
        inject: [webStartup]
-@@ -183,6 +184,10 @@
+@@ -206,6 +207,10 @@
          host: !!js ctx.webStartup.host ?? '127.0.0.1'
          port: !!js ctx.webStartup.port ?? 3080
          tls: !!js ctx.webStartup.tls
@@ -356,12 +354,12 @@ index 9a7a01a5cb..339d768092 100644
      const { values, observed } = await bootProvider([])
      expect(values).toEqual({ openBrowser: true, trustedHosts: [] })
 diff --git a/packages/host/webserver/README.i18n.yaml b/packages/host/webserver/README.i18n.yaml
-index 61f92b3798..1dee179778 100644
+index ac210137e2..6325b45c30 100644
 --- a/packages/host/webserver/README.i18n.yaml
 +++ b/packages/host/webserver/README.i18n.yaml
 @@ -12,8 +12,8 @@
-   en: 0d1ffed238b25446
-   zh: 9f66adce1c593c53
+   en: 1b108512b7e28a95
+   zh: ea6e7832392fe32a
  /deepseek-ai-dsh-host-webserver/table-of-contents:
 -  en: d152484eb41ac6b4
 -  zh: 09388d293f9be9cb
@@ -382,10 +380,10 @@ index 61f92b3798..1dee179778 100644
 +  en: 031c8260f84a42cb
 +  zh: 29a6af4afd2a6496
  /deepseek-ai-dsh-host-webserver/known-limitations-and-deferred-work:
-   en: 9aa6b8cf92d5b506
-   zh: 55ee3f6ad1cace50
+   en: ac86e691a0994600
+   zh: 99d2409389c9aa12
 diff --git a/packages/host/webserver/README.md b/packages/host/webserver/README.md
-index 8b03024639..8eca1dea81 100644
+index 5288a1039b..3d4db3f5bb 100644
 --- a/packages/host/webserver/README.md
 +++ b/packages/host/webserver/README.md
 @@ -17,6 +17,7 @@ Browsers reach the web GUI over HTTP through `dsh-host-webserver`: a `node:http`
@@ -396,7 +394,7 @@ index 8b03024639..8eca1dea81 100644
  - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
  - [Dev Note](#dev-note)
  
-@@ -119,6 +120,20 @@ None, as the HTTP carrier bridges browser and API handler and registers nothing
+@@ -129,6 +130,20 @@ None, as the HTTP carrier bridges browser and API handler and registers nothing
  
  None; this package neither assembles nor sends a provider request.
  
@@ -418,7 +416,7 @@ index 8b03024639..8eca1dea81 100644
  
  <a id="known-limitations-and-deferred-work"></a>
 diff --git a/packages/host/webserver/README.zh.md b/packages/host/webserver/README.zh.md
-index 29802a53a5..fffb7f67dd 100644
+index 0fce2aac11..99e6adad21 100644
 --- a/packages/host/webserver/README.zh.md
 +++ b/packages/host/webserver/README.zh.md
 @@ -17,6 +17,7 @@ kind: "package-reference"
@@ -429,7 +427,7 @@ index 29802a53a5..fffb7f67dd 100644
  - [已知限制与延期工作](#known-limitations-and-deferred-work)
  - [开发备注](#dev-note)
  
-@@ -119,6 +120,20 @@ index 启动输入分两层。`collectIndexInjections()` 收集一张全新的
+@@ -129,6 +130,20 @@ index 启动输入分两层，按页面所代表的 Peer 计算。`collectIndexI
  
  无；该包既不组装也不发送提供方请求。
  
@@ -451,10 +449,10 @@ index 29802a53a5..fffb7f67dd 100644
  
  <a id="known-limitations-and-deferred-work"></a>
 diff --git a/packages/host/webserver/src/index.ts b/packages/host/webserver/src/index.ts
-index 73139550d3..4e1f1a0fd0 100644
+index 3ed162f3b4..5766f122ec 100644
 --- a/packages/host/webserver/src/index.ts
 +++ b/packages/host/webserver/src/index.ts
-@@ -101,6 +101,38 @@ export interface Config {
+@@ -196,6 +196,38 @@ export interface Config {
    compressionLevel?: number
    /** Minimum known response length eligible for gzip; unknown-length streams are eligible. @default 1024 */
    compressionThresholdBytes?: number
@@ -493,7 +491,7 @@ index 73139550d3..4e1f1a0fd0 100644
  }
  
  const DEFAULT_COMPRESSION = 'none' as const
-@@ -280,9 +312,6 @@ export class WebServer extends Service {
+@@ -434,9 +466,6 @@ export class WebServer extends Service {
      host: z.transform(z.string(), (value) => {
        const parsed = parseIpLiteral(value)
        if (parsed === undefined) throw notLiteralError(value)
@@ -503,7 +501,7 @@ index 73139550d3..4e1f1a0fd0 100644
        return value
      }).required(),
      port: z.natural().max(65535).required(),
-@@ -294,6 +323,10 @@ export class WebServer extends Service {
+@@ -448,6 +477,10 @@ export class WebServer extends Service {
      compression: z.union([z.const('none'), z.const('gzip')]).default(DEFAULT_COMPRESSION),
      compressionLevel: z.number().step(1).min(0).max(9).default(DEFAULT_COMPRESSION_LEVEL),
      compressionThresholdBytes: z.natural().default(DEFAULT_COMPRESSION_THRESHOLD_BYTES),
@@ -513,8 +511,8 @@ index 73139550d3..4e1f1a0fd0 100644
 +    }).default(undefined as never),
    })
  
-   private readonly exact = new Map<string, WebRoute>()
-@@ -317,6 +350,7 @@ export class WebServer extends Service {
+   private readonly exact = new Map<string, WebRoute | WebResourceRoute>()
+@@ -471,6 +504,7 @@ export class WebServer extends Service {
  
    constructor(ctx: Context, private config: Config) {
      super(ctx, 'webServer')
@@ -523,19 +521,19 @@ index 73139550d3..4e1f1a0fd0 100644
      // Schemastery passes an explicit `tls: null` through; only a real object serves TLS.
      this.tlsConfig = resolved.tls ?? undefined
 diff --git a/packages/host/webserver/tests/webserver.spec.ts b/packages/host/webserver/tests/webserver.spec.ts
-index 3dad1dd472..7867e9c10b 100644
+index 0ebf4abec8..d430a61343 100644
 --- a/packages/host/webserver/tests/webserver.spec.ts
 +++ b/packages/host/webserver/tests/webserver.spec.ts
-@@ -21,7 +21,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
- import { Context, FiberState } from '@deepseek-ai/cordis'
- import Loader from '@deepseek-ai/cordis-plugin-loader'
+@@ -23,7 +23,7 @@ import Loader from '@deepseek-ai/cordis-plugin-loader'
  import Include from '@deepseek-ai/cordis-plugin-include'
--import HttpServer, { bindUrlHost, isLoopbackHost, normalizeBindAddress, renderIndexInjections, type TlsConfig } from '../src/index.ts'
-+import HttpServer, { assertBindHost, bindUrlHost, isLoopbackHost, normalizeBindAddress, renderIndexInjections, type TlsConfig } from '../src/index.ts'
+ import type { PeerScope } from '@deepseek-ai/dsh-typert-protocol'
+ import HttpServer, {
+-  bindUrlHost, isLoopbackHost, normalizeBindAddress, renderIndexInjections, type TlsConfig, type WebResource, type WebRoute,
++  assertBindHost, bindUrlHost, isLoopbackHost, normalizeBindAddress, renderIndexInjections, type TlsConfig, type WebResource, type WebRoute,
+   type WebAuthRequest,
+ } from '../src/index.ts'
  import { materializeTlsFixture, type TlsFixture } from './tls-fixture.ts'
- 
- /** One-shot barrier for disposal overlapping a pending PEM read. */
-@@ -241,7 +241,7 @@ describe('real Loader composition', () => {
+@@ -536,7 +536,7 @@ describe('real Loader composition', () => {
        '::ffff:0.0.0.0', '::ffff:0:0', '::ffff:0000:0000', '0:0:0:0:0:ffff:0:0',
        '0:0:0:0:0:ffff:0.0.0.0', '::ffff:0.0.0.0%eth0',
      ]) {
@@ -544,7 +542,7 @@ index 3dad1dd472..7867e9c10b 100644
          /is an unspecified \(wildcard\) address, which is not supported/,
        )
      }
-@@ -251,6 +251,22 @@ describe('real Loader composition', () => {
+@@ -546,6 +546,22 @@ describe('real Loader composition', () => {
      }
    })
  
@@ -567,6 +565,3 @@ index 3dad1dd472..7867e9c10b 100644
    it('denies the IPv4-mapped wildcard through the real plugin load, not only the predicate', async () => {
      // The Loader is nontransactional: a rejected config leaves a FAILED fiber
      // whose await carries the schema error rather than rejecting loader.await().
--- 
-2.53.0
-
