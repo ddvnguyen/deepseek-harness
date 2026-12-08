@@ -88,6 +88,7 @@ case "$TARGET" in
 esac
 KEEP_RELEASES="${KEEP_RELEASES:-2}"
 KEEP_BACKUPS="${KEEP_BACKUPS:-3}"
+TRUSTED_HOST="${TRUSTED_HOST:-dsh-$TARGET.ddvnguyen.com}"
 # Ping cadence for the gateway mux WebSocket (packages/api/gateway). The portal
 # chain (browser -> tunnel -> Caddy -> portal-gw python relay -> DSH) can stall
 # pongs for seconds; the server terminates a peer after 2 missed heartbeats, so
@@ -165,6 +166,7 @@ if [ "${DRY_RUN:-0}" = "1" ]; then
   printf '[deploy plan] %-22s %s\n' "profile dir" "$PROFILE_DIR"
   printf '[deploy plan] %-22s %s\n' "unit file" "$UNIT_FILE"
   printf '[deploy plan] %-22s %s\n' "keep releases" "$KEEP_RELEASES"
+  printf '[deploy plan] %-22s %s\n' "keep backups" "$KEEP_BACKUPS"
   printf '[deploy plan] %-22s %s (typert-gateway websocketHeartbeatIntervalMs=%s, min 10000)\n' "boot patch" "$PATCH_FILE" "${GATEWAY_HEARTBEAT_MS:-15000}"
   _plan_item "unit file" "$UNIT_FILE"
   _plan_item "product checkout" "$REPO_ROOT"
