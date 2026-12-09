@@ -89,6 +89,12 @@ esac
 KEEP_RELEASES="${KEEP_RELEASES:-2}"
 KEEP_BACKUPS="${KEEP_BACKUPS:-3}"
 TRUSTED_HOST="${TRUSTED_HOST:-dsh-$TARGET.ddvnguyen.com}"
+# Ping cadence for the gateway mux WebSocket (packages/api/gateway). The portal
+# chain (browser -> tunnel -> Caddy -> portal-gw python relay -> DSH) can stall
+# pongs for seconds; the server terminates a peer after 2 missed heartbeats, so
+# the interval must exceed the worst expected stall. Raised from the 2 s
+# default; must stay >= 10000 (checked before the switch).
+GATEWAY_HEARTBEAT_MS="${GATEWAY_HEARTBEAT_MS:-15000}"
 
 # Scope guard: the PROD fleet (dsh-prod on :3080), the TEST fleet (:3081, :8110)
 # and MOCT-X (:8210) are out of scope for this script, and the personal DSH home
@@ -163,6 +169,7 @@ if [ "${DRY_RUN:-0}" = "1" ]; then
   printf '[deploy plan] %-22s %s\n' "unit file" "$UNIT_FILE"
   printf '[deploy plan] %-22s %s\n' "keep releases" "$KEEP_RELEASES"
   printf '[deploy plan] %-22s %s\n' "keep backups" "$KEEP_BACKUPS"
+  printf '[deploy plan] %-22s %s (typert-gateway websocketHeartbeatIntervalMs=%s, min 10000)\n' "boot patch" "$PATCH_FILE" "${GATEWAY_HEARTBEAT_MS:-15000}"
   _plan_item "unit file" "$UNIT_FILE"
   _plan_item "product checkout" "$REPO_ROOT"
   _plan_item "built cli" "$REPO_ROOT/apps/cli/lib/bin.js"
@@ -305,18 +312,14 @@ esac
 [ -d "$PROFILE_DIR" ] || die "lane profile missing: $PROFILE_DIR (install the lane customizations before deploying)"
 [ -f "$PROFILE_DIR/package.json" ] || die "lane profile is not a DSH profile (no package.json): $PROFILE_DIR"
 mkdir -p "$CLOUDS_ROOT/$SERVICE/releases" "$CLOUDS_ROOT/$SERVICE/data" "$STATE_HOME" "$BACKUPS" "$LOGDIR"
-# The boot patch is written from the script itself so it can never drift
-# from what the smoke tests: trustedHosts stays wired to the webStartup ctx.
-#
-# It is refreshed, not only created. A stale overlay is how the live lane
-# crash-looped once: the harness refuses an unspecified (wildcard) bind
-# address unless the patch grants allowWildcardHost, and a unit that binds
-# 0.0.0.0 with an overlay that does not grant it makes the process exit 1 on
-# every start — the lane then answers nothing and the public hostname is down
-# until someone notices. The patch is therefore rewritten whenever it does
-# not carry the key, and the unit/overlay pair is checked before the switch.
-if [ ! -f "$PATCH_FILE" ] || ! grep -q 'allowWildcardHost: true' "$PATCH_FILE"; then
-  cat > "$PATCH_FILE" <<'YAML'
+# Portal relay note: browser -> Cloudflare tunnel -> Caddy -> portal-gw python
+# relay (autoping=False, pongs forwarded through the browser round-trip) -> DSH.
+# A few-second stall there misses the 2 s default pings, and 2 missed pings
+# terminate the socket ("connection lost, retry #1"; only flaky via portal).
+# 15 s x 2 = ~30 s tolerance; dead sockets are detected up to ~30 s later.
+if [ ! -f "$PATCH_FILE" ] || ! grep -q 'allowWildcardHost: true' "$PATCH_FILE" \
+  || ! grep -q 'websocketHeartbeatIntervalMs' "$PATCH_FILE"; then
+  cat > "$PATCH_FILE" <<YAML
 - id: web-startup
   config:
     fork:
@@ -326,6 +329,10 @@ if [ ! -f "$PATCH_FILE" ] || ! grep -q 'allowWildcardHost: true' "$PATCH_FILE"; 
     trustedHosts: !!js ctx.webStartup.trustedHosts
     fork:
       noAuth: true
+# Gateway mux heartbeat: see GATEWAY_HEARTBEAT_MS above.
+- id: typert-gateway
+  config:
+    websocketHeartbeatIntervalMs: ${GATEWAY_HEARTBEAT_MS:-15000}
 YAML
   log "wrote the boot patch $PATCH_FILE"
 fi
@@ -344,6 +351,14 @@ case "$UNIT_HOST" in
     log "unit binds the concrete address $UNIT_HOST"
     ;;
 esac
+# The portal relay stalls pongs for seconds and 2 missed pings terminate the
+# socket, so an overlay without the raised heartbeat reintroduces the flaky
+# portal disconnects. Refuse before the switch; the rehearsal boots with this
+# overlay, so a bad value also fails the boot before anything live changes.
+_HB_MS="$(sed -n 's/^ *websocketHeartbeatIntervalMs: *\([0-9][0-9]*\).*/\1/p' "$PATCH_FILE" | head -1)"
+[ -n "${_HB_MS:-}" ] || die "$PATCH_FILE has no websocketHeartbeatIntervalMs for typert-gateway - the portal relay would drop idle sockets (regenerate the overlay)"
+[ "$_HB_MS" -ge 10000 ] 2>/dev/null || die "$PATCH_FILE heartbeat ${_HB_MS}ms is below 10000ms - portal relay stalls would terminate idle sockets"
+log "boot patch grants the gateway heartbeat ${_HB_MS}ms"
 log "deploying fork sha $RELEASE_SHA with harness sha $HARNESS_SHA in the manifest"
 
 # --- 1. package the release -------------------------------------------------
