@@ -484,19 +484,28 @@ log "restarting $SERVICE"
 # The session URL is read from the journal, and only the lines of THIS boot
 # count: the launch token changes on every process start, so a URL published by
 # an earlier boot answers 401 and would fail the smoke for the wrong reason.
-JOURNAL_CURSOR="$(journalctl --user -u "$SERVICE" -n 1 --no-pager --show-cursor 2>/dev/null | sed -n 's/^-- cursor: //p')"
+# The lane is a USER unit, and journald may keep its lines in the user journal
+# (`journalctl --user`) or in the system journal tagged with the user unit
+# (`journalctl --user-unit`): a host whose user journal was rotated away still
+# has the live lines only in the second view. Read both, from the restart
+# timestamp on, so the URL of this boot is found either way.
+RESTART_TS="$(date '+%Y-%m-%d %H:%M:%S')"
+lane_journal() {
+  journalctl --user -u "$SERVICE" --since "$RESTART_TS" --no-pager "$@" 2>/dev/null || true
+  journalctl --user-unit "$SERVICE" --since "$RESTART_TS" --no-pager "$@" 2>/dev/null || true
+}
 # restart falls back to start for a unit that has never been started
 # (first deploy on a unit the first-deploy approval only just installed).
 systemctl --user restart "$SERVICE" 2>/dev/null || systemctl --user start "$SERVICE" \
-  || { journalctl --user -u "$SERVICE" -n 40 --no-pager >&2 || true; die "unit $SERVICE failed to start (journal above)"; }
+  || { lane_journal -n 40 >&2; die "unit $SERVICE failed to start (journal above)"; }
 for _ in 1 2 3 4 5 6; do
   systemctl --user is-active --quiet "$SERVICE" && break
   sleep 0.5
 done
 systemctl --user is-active --quiet "$SERVICE" \
-  || { journalctl --user -u "$SERVICE" -n 40 --no-pager >&2 || true; die "unit $SERVICE is not running (journal above)"; }
+  || { lane_journal -n 40 >&2; die "unit $SERVICE is not running (journal above)"; }
 if ! wait_http "$BASE_URL/" "200|303|401" 90; then
-  journalctl --user -u "$SERVICE" -n 40 --no-pager >&2 || true
+  lane_journal -n 40 >&2
   die "service did not serve $BASE_URL after the start (journal above; logs in $LOGDIR)"
 fi
 # The harness authenticates the browser with a session token: an anonymous
@@ -505,22 +514,16 @@ fi
 # URL - it answers the app (303 into "./") or the boot page (200).
 SESSION_URL=""
 for _ in $(seq 1 120); do
-  if [ -n "$JOURNAL_CURSOR" ]; then
-    SESSION_URL="$(journalctl --user -u "$SERVICE" --after-cursor "$JOURNAL_CURSOR" --no-pager 2>/dev/null \
-      | grep -o "http://$LANE_HOST:$LANE_PORT/?token=[A-Za-z0-9_-]*" | tail -1 || true)"
-  else
-    SESSION_URL="$(journalctl --user -u "$SERVICE" --since '-2 min' --no-pager 2>/dev/null \
-      | grep -o "http://$LANE_HOST:$LANE_PORT/?token=[A-Za-z0-9_-]*" | tail -1 || true)"
-  fi
+  SESSION_URL="$(lane_journal | grep -o "http://$LANE_HOST:$LANE_PORT/?token=[A-Za-z0-9_-]*" | tail -1 || true)"
   [ -n "$SESSION_URL" ] && break
   sleep 0.5
 done
 if [ -z "$SESSION_URL" ]; then
-  journalctl --user -u "$SERVICE" -n 40 --no-pager >&2 || true
+  lane_journal -n 40 >&2
   die "the unit published no session URL (journal above; logs in $LOGDIR)"
 fi
 if ! wait_http "$SESSION_URL" "200|303" 60; then
-  journalctl --user -u "$SERVICE" -n 40 --no-pager >&2 || true
+  lane_journal -n 40 >&2
   die "the lane did not serve its session URL (journal above; logs in $LOGDIR)"
 fi
 log "smoke on $BASE_URL (session URL published and served)"
