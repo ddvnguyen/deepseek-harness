@@ -1331,7 +1331,11 @@ class JsonlSessionPersistence extends SessionPersistence {
     }
   }
 
-  /** Convert format-catalog string identities to current branded Session metadata. */
+  /**
+   * Convert format-catalog string identities to current branded Session metadata.
+   * Restores `externalOwner` when the catalog header records one, so cold
+   * `stat`/`list` rows keep the field that warm reads already carry.
+   */
   private currentHeader(header: {
     readonly version: number
     readonly id: string
@@ -1342,6 +1346,7 @@ class JsonlSessionPersistence extends SessionPersistence {
     readonly origin?: 'subagent'
     readonly delegationDepth: number
     readonly agentPreset?: string
+    readonly externalOwner?: string
   }): SessionHeader {
     /* v8 ignore next 3 -- readable catalog results are restored to its configured current version. */
     if (header.version !== SESSION_FORMAT_VERSION) {
@@ -1359,6 +1364,7 @@ class JsonlSessionPersistence extends SessionPersistence {
       ...(header.origin === undefined ? {} : { origin: header.origin }),
       delegationDepth: header.delegationDepth,
       ...(header.agentPreset === undefined ? {} : { agentPreset: header.agentPreset }),
+      ...(header.externalOwner === undefined ? {} : { externalOwner: header.externalOwner }),
     }
   }
 
