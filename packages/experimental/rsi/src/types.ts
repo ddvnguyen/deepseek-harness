@@ -149,28 +149,34 @@ export interface TelemetrySummary {
  * Detail for a single step.
  */
 export interface StepDetail {
-  /** Step number (1-indexed). */
-  step: number
-  /** Tool used in this step. */
-  tool: string
+  /** Step index (0-indexed). */
+  stepIndex: number
   /** Prompt tokens for this step. */
   promptTokens: number
   /** Completion tokens for this step. */
   completionTokens: number
-  /** Duration in milliseconds. */
-  durationMs: number
+  /** Total tokens (prompt + completion). */
+  totalTokens: number
+  /** Timestamp when this step completed. */
+  timestamp: number
 }
 
 /**
  * Detail for a compaction event.
  */
 export interface CompactionDetail {
-  /** Step number when compaction occurred. */
-  step: number
+  /** Compaction index (0-indexed). */
+  compactionIndex: number
+  /** Tokens before compaction. */
+  tokensBefore: number
+  /** Tokens after compaction. */
+  tokensAfter: number
   /** Tokens freed by this compaction. */
   tokensFreed: number
-  /** Type of compaction (e.g., 'summarize', 'truncate'). */
-  type: string
+  /** Timestamp when compaction occurred. */
+  timestamp: number
+  /** Optional summary text from compaction. */
+  summary?: string
 }
 
 /**
