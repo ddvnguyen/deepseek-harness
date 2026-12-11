@@ -1,0 +1,21 @@
+{
+  "id": "task-held-004-api-mock",
+  "name": "Mock API Response Processing",
+  "prompt": "Create a script that processes the mock API response in response.json and extracts all user emails into emails.txt",
+  "setup": {
+    "commands": [],
+    "files": {
+      "response.json": "{\"users\": [{\"name\": \"Alice\", \"email\": \"alice@example.com\"}, {\"name\": \"Bob\", \"email\": \"bob@example.com\"}, {\"name\": \"Charlie\", \"email\": \"charlie@example.com\"}]}"
+    }
+  },
+  "grader": {
+    "type": "command",
+    "command": "test -f emails.txt && grep -q 'alice@example.com' emails.txt && grep -q 'bob@example.com' emails.txt && grep -q 'charlie@example.com' emails.txt"
+  },
+  "metrics": [
+    "promptTokens",
+    "completionTokens",
+    "steps",
+    "durationMs"
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "id": "task-001-simple-question",
+  "name": "Simple Question Answering",
+  "prompt": "What is 2 + 2? Reply with just the number.",
+  "setup": {
+    "commands": [],
+    "files": {}
+  },
+  "grader": {
+    "type": "command",
+    "command": "test -f result.txt && cat result.txt | grep -q '4'"
+  },
+  "metrics": [
+    "promptTokens",
+    "completionTokens",
+    "steps",
+    "durationMs"
+  ]
+}
