@@ -48,12 +48,15 @@ export interface ConfigDiffResult {
 export function captureSpec(spec: SurfaceSpec, label?: string): ConfigSnapshot {
   const data = spec as unknown as Record<string, unknown>
   const hash = computeHash(data)
-  return {
+  const snapshot: ConfigSnapshot = {
     hash,
     data,
     capturedAt: new Date().toISOString(),
-    label,
   }
+  if (label !== undefined) {
+    snapshot.label = label
+  }
+  return snapshot
 }
 
 /**
