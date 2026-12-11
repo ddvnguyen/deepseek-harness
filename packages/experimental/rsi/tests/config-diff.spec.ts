@@ -56,7 +56,7 @@ describe('config-diff', () => {
       version: '1.0.0',
       prompt: { system: 'You are a test agent.' },
       skills: [],
-      tools: { newTool: { enabled: true } },
+      tools: { enabled: ['newTool'] },
       limits: {},
     }
 
@@ -65,7 +65,7 @@ describe('config-diff', () => {
 
     const diff = compareSnapshots(before, after)
     expect(diff.identical).toBe(false)
-    expect(diff.added).toContain('tools.newTool')
+    expect(diff.added).toContain('tools.enabled')
     expect(diff.summary).toContain('added')
   })
 
@@ -75,7 +75,7 @@ describe('config-diff', () => {
       version: '1.0.0',
       prompt: { system: 'You are a test agent.' },
       skills: [],
-      tools: { oldTool: { enabled: true } },
+      tools: { enabled: ['oldTool'] },
       limits: {},
     }
 
@@ -93,7 +93,7 @@ describe('config-diff', () => {
 
     const diff = compareSnapshots(before, after)
     expect(diff.identical).toBe(false)
-    expect(diff.removed).toContain('tools.oldTool')
+    expect(diff.removed).toContain('tools.enabled')
     expect(diff.summary).toContain('removed')
   })
 
