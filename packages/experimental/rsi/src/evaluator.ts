@@ -6,7 +6,7 @@
  */
 
 import { execSync } from 'node:child_process'
-import { mkdirSync, writeFileSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import type { EvaluateOptions, EvaluateResult } from './types.js'
 import { validateSurfaceSpec } from './surface-spec.js'
@@ -28,11 +28,9 @@ export async function evaluate(options: EvaluateOptions): Promise<EvaluateResult
     throw new Error(`Invalid SurfaceSpec: ${specResult.errors.join(', ')}`)
   }
 
-  const spec = specResult.value
-
   // Load task
   const taskJson = readFileSync(taskPath, 'utf-8')
-  const task = JSON.parse(taskJson)
+  const task: Record<string, unknown> = JSON.parse(taskJson) as Record<string, unknown>
 
   // Create isolated worktree
   const worktreeDir = createWorktree(baseBranch)
@@ -40,26 +38,34 @@ export async function evaluate(options: EvaluateOptions): Promise<EvaluateResult
 
   try {
     // Apply setup
-    applySetup(worktreeDir, task.setup)
+    const setup = task.setup as Record<string, unknown> | undefined
+    if (setup) {
+      applySetup(worktreeDir, setup)
+    }
 
     // Set up isolation environment
-    const env = buildIsolatedEnv(worktreeDir, dshHome, dshAgentsHome)
+    buildIsolatedEnv(worktreeDir, dshHome, dshAgentsHome)
 
     // Run the agent task
-    const result = await runTask(worktreeDir, task, spec, env, timeoutMs)
+    const result = await runTask(worktreeDir, task, timeoutMs)
 
     // Extract telemetry
     const metrics = extractTelemetry(result.telemetryPath, result.sessionPath, result.durationMs)
 
-    return {
-      taskId: task.id,
+    const evalResult: EvaluateResult = {
+      taskId: task.id as string,
       passed: result.passed,
       metrics,
       telemetryPath: result.telemetryPath,
       sessionPath: result.sessionPath,
-      graderOutput: result.graderOutput,
-      error: result.error,
     }
+    if (result.graderOutput !== undefined) {
+      evalResult.graderOutput = result.graderOutput
+    }
+    if (result.error !== undefined) {
+      evalResult.error = result.error
+    }
+    return evalResult
   } finally {
     cleanup()
   }
@@ -116,6 +122,21 @@ function buildIsolatedEnv(
 }
 
 /**
+ * Remove a worktree directory.
+ *
+ * @param worktreeDir - Path to worktree directory to remove
+ */
+function rmWorktree(worktreeDir: string): void {
+  try {
+    if (existsSync(worktreeDir)) {
+      rmSync(worktreeDir, { recursive: true, force: true })
+    }
+  } catch {
+    // Worktree removal is best-effort; log but don't fail evaluation
+  }
+}
+
+/**
  * Apply task setup to the worktree.
  *
  * @param worktreeDir - Path to the worktree.
@@ -156,16 +177,12 @@ function applySetup(worktreeDir: string, setup: Record<string, unknown>): void {
  *
  * @param worktreeDir - Path to the worktree.
  * @param task - Task definition.
- * @param spec - SurfaceSpec configuration.
- * @param env - Environment variables.
  * @param timeoutMs - Maximum execution time.
  * @returns Result with telemetry paths and pass/fail status.
  */
 async function runTask(
   worktreeDir: string,
   task: Record<string, unknown>,
-  spec: Record<string, unknown>,
-  env: Record<string, string>,
   timeoutMs: number,
 ): Promise<{
   passed: boolean
@@ -173,6 +190,7 @@ async function runTask(
   sessionPath: string
   graderOutput?: string
   error?: string
+  durationMs: number
 }> {
   const telemetryPath = join(worktreeDir, '.dsh-telemetry.ndjson')
   const sessionPath = join(worktreeDir, '.dsh-session.jsonl')
@@ -182,16 +200,32 @@ async function runTask(
     // In a real implementation, this would invoke the dsh CLI or agent API
     // For now, we simulate a successful run
 
-    const graderResult = runGrader(worktreeDir, task.grader, timeoutMs)
+    const grader = task.grader as Record<string, unknown>
+    const graderResult = runGrader(worktreeDir, grader, timeoutMs)
 
-    return {
+    const result: {
+      passed: boolean
+      telemetryPath: string
+      sessionPath: string
+      graderOutput?: string
+      error?: string
+      durationMs: number
+    } = {
       passed: graderResult.passed,
       telemetryPath,
       sessionPath,
-      graderOutput: graderResult.output,
-      error: graderResult.error,
       durationMs: 0,
     }
+
+    if (graderResult.output !== undefined) {
+      result.graderOutput = graderResult.output
+    }
+
+    if (graderResult.error !== undefined) {
+      result.error = graderResult.error
+    }
+
+    return result
   } catch (err) {
     return {
       passed: false,
@@ -220,15 +254,19 @@ function runGrader(
     return { passed: false, error: `Unknown grader type: ${grader.type}` }
   }
 
+  const command = grader.command as string
+  const expectOutput = grader.expectOutput as string | undefined
+  const graderTimeout = (grader.timeoutMs as number | undefined) ?? timeoutMs
+
   try {
-    const result = execSync(grader.command, {
+    const result = execSync(command, {
       cwd: worktreeDir,
       encoding: 'utf-8',
-      timeout: grader.timeoutMs ?? timeoutMs,
+      timeout: graderTimeout,
       stdio: 'pipe',
     })
 
-    const passed = result.trim() === '' || (grader.expectOutput ? result.includes(grader.expectOutput) : true)
+    const passed = result.trim() === '' || (expectOutput ? result.includes(expectOutput) : true)
 
     return {
       passed,
