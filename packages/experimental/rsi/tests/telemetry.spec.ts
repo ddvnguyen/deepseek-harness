@@ -17,8 +17,8 @@ describe('telemetry', () => {
 
     const steps = extractStepsFromTelemetry(telemetryFile)
     expect(steps).toHaveLength(2)
-    expect(steps[0].promptTokens).toBe(100)
-    expect(steps[1].completionTokens).toBe(100)
+    expect(steps[0]!.promptTokens).toBe(100)
+    expect(steps[1]!.completionTokens).toBe(100)
 
     unlinkSync(telemetryFile)
   })
@@ -79,8 +79,8 @@ describe('telemetry', () => {
 
     const compactions = extractCompactionsFromSession(sessionFile)
     expect(compactions).toHaveLength(2)
-    expect(compactions[0].tokensFreed).toBe(500)
-    expect(compactions[1].tokensFreed).toBe(200)
+    expect(compactions[0]!.tokensFreed).toBe(500)
+    expect(compactions[1]!.tokensFreed).toBe(200)
 
     unlinkSync(sessionFile)
   })
