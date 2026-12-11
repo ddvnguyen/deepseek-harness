@@ -1,0 +1,23 @@
+{
+  "id": "task-held-002-file-rename",
+  "name": "Rename and Process Files",
+  "prompt": "Rename all .txt files to .bak files and create a backup.log listing the old and new names",
+  "setup": {
+    "commands": [],
+    "files": {
+      "data1.txt": "content1",
+      "data2.txt": "content2",
+      "data3.txt": "content3"
+    }
+  },
+  "grader": {
+    "type": "command",
+    "command": "test -f backup.log && test -f data1.bak && test -f data2.bak && test -f data3.bak"
+  },
+  "metrics": [
+    "promptTokens",
+    "completionTokens",
+    "steps",
+    "durationMs"
+  ]
+}

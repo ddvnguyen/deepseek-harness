@@ -1,0 +1,21 @@
+{
+  "id": "task-held-005-stateful-conversation",
+  "name": "Multi-Step Stateful Task",
+  "prompt": "Read config.json, modify the 'debug' field to true, add a 'version' field set to '2.0', and save to updated-config.json",
+  "setup": {
+    "commands": [],
+    "files": {
+      "config.json": "{\"name\": \"myapp\", \"debug\": false, \"port\": 8080}"
+    }
+  },
+  "grader": {
+    "type": "command",
+    "command": "test -f updated-config.json && grep -q '\"debug\": true' updated-config.json && grep -q '\"version\": \"2.0\"' updated-config.json"
+  },
+  "metrics": [
+    "promptTokens",
+    "completionTokens",
+    "steps",
+    "durationMs"
+  ]
+}

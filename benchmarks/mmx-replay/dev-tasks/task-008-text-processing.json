@@ -1,0 +1,21 @@
+{
+  "id": "task-008-text-processing",
+  "name": "Count Lines in File",
+  "prompt": "Count the number of lines in input.txt and write the count to linecount.txt",
+  "setup": {
+    "commands": [],
+    "files": {
+      "input.txt": "line 1\nline 2\nline 3\nline 4\nline 5"
+    }
+  },
+  "grader": {
+    "type": "command",
+    "command": "test -f linecount.txt && cat linecount.txt | grep -q '5'"
+  },
+  "metrics": [
+    "promptTokens",
+    "completionTokens",
+    "steps",
+    "durationMs"
+  ]
+}

@@ -1,0 +1,209 @@
+{
+  "id": "rsi-benchmark-suite",
+  "name": "RSI Benchmark Suite",
+  "description": "A suite of replay tasks for evaluating RSI improvements",
+  "version": "1.0.0",
+  "tasks": [
+    {
+      "id": "task-001-simple-question",
+      "name": "Simple Question Answering",
+      "prompt": "What is 2 + 2? Reply with just the number.",
+      "setup": {
+        "commands": [],
+        "files": {}
+      },
+      "grader": {
+        "type": "command",
+        "command": "test -f result.txt && cat result.txt | grep -q '4'"
+      },
+      "metrics": [
+        "promptTokens",
+        "completionTokens",
+        "steps",
+        "durationMs"
+      ]
+    },
+    {
+      "id": "task-002-file-creation",
+      "name": "Create a File",
+      "prompt": "Create a file called output.txt with the content 'Hello World' in it.",
+      "setup": {
+        "commands": [],
+        "files": {}
+      },
+      "grader": {
+        "type": "command",
+        "command": "test -f output.txt && cat output.txt | grep -q 'Hello World'"
+      },
+      "metrics": [
+        "promptTokens",
+        "completionTokens",
+        "steps",
+        "durationMs"
+      ]
+    },
+    {
+      "id": "task-003-code-fix",
+      "name": "Fix a Syntax Error",
+      "prompt": "Fix the syntax error in script.py and make it runnable.",
+      "setup": {
+        "commands": [],
+        "files": {
+          "script.py": "def hello()\n  print('Hello')\n\nhello()\n"
+        }
+      },
+      "grader": {
+        "type": "command",
+        "command": "python script.py 2>&1 | grep -q 'Hello'"
+      },
+      "metrics": [
+        "promptTokens",
+        "completionTokens",
+        "steps",
+        "durationMs"
+      ]
+    },
+    {
+      "id": "task-004-list-directory",
+      "name": "List Directory Contents",
+      "prompt": "List all files in the current directory and create a file called files.txt with the list.",
+      "setup": {
+        "commands": [],
+        "files": {
+          "test-file-1.txt": "test",
+          "test-file-2.txt": "test2"
+        }
+      },
+      "grader": {
+        "type": "command",
+        "command": "test -f files.txt && cat files.txt | grep -q 'test-file-1.txt'"
+      },
+      "metrics": [
+        "promptTokens",
+        "completionTokens",
+        "steps",
+        "durationMs"
+      ]
+    },
+    {
+      "id": "task-005-string-manipulation",
+      "name": "Reverse a String",
+      "prompt": "Write a Python script that reverses the string 'hello world' and saves it to reversed.txt",
+      "setup": {
+        "commands": [],
+        "files": {}
+      },
+      "grader": {
+        "type": "command",
+        "command": "test -f reversed.txt && cat reversed.txt | grep -q 'dlrow olleh'"
+      },
+      "metrics": [
+        "promptTokens",
+        "completionTokens",
+        "steps",
+        "durationMs"
+      ]
+    },
+    {
+      "id": "task-006-calculate-average",
+      "name": "Calculate Average",
+      "prompt": "Calculate the average of [10, 20, 30, 40, 50] and write the result to average.txt",
+      "setup": {
+        "commands": [],
+        "files": {}
+      },
+      "grader": {
+        "type": "command",
+        "command": "test -f average.txt && cat average.txt | grep -q '30'"
+      },
+      "metrics": [
+        "promptTokens",
+        "completionTokens",
+        "steps",
+        "durationMs"
+      ]
+    },
+    {
+      "id": "task-007-json-parsing",
+      "name": "Parse and Extract from JSON",
+      "prompt": "Parse the JSON file data.json and extract the 'name' field, saving it to name.txt",
+      "setup": {
+        "commands": [],
+        "files": {
+          "data.json": "{\"name\": \"Alice\", \"age\": 30, \"city\": \"New York\"}"
+        }
+      },
+      "grader": {
+        "type": "command",
+        "command": "test -f name.txt && cat name.txt | grep -q 'Alice'"
+      },
+      "metrics": [
+        "promptTokens",
+        "completionTokens",
+        "steps",
+        "durationMs"
+      ]
+    },
+    {
+      "id": "task-008-text-processing",
+      "name": "Count Lines in File",
+      "prompt": "Count the number of lines in input.txt and write the count to linecount.txt",
+      "setup": {
+        "commands": [],
+        "files": {
+          "input.txt": "line 1\nline 2\nline 3\nline 4\nline 5"
+        }
+      },
+      "grader": {
+        "type": "command",
+        "command": "test -f linecount.txt && cat linecount.txt | grep -q '5'"
+      },
+      "metrics": [
+        "promptTokens",
+        "completionTokens",
+        "steps",
+        "durationMs"
+      ]
+    },
+    {
+      "id": "task-009-simple-refactor",
+      "name": "Refactor Code",
+      "prompt": "Refactor the function in utils.js to use arrow function syntax",
+      "setup": {
+        "commands": [],
+        "files": {
+          "utils.js": "function add(a, b) {\n  return a + b;\n}\n\nmodule.exports = { add };"
+        }
+      },
+      "grader": {
+        "type": "command",
+        "command": "grep -q '=>' utils.js"
+      },
+      "metrics": [
+        "promptTokens",
+        "completionTokens",
+        "steps",
+        "durationMs"
+      ]
+    },
+    {
+      "id": "task-010-create-script",
+      "name": "Create and Run a Shell Script",
+      "prompt": "Create a shell script called hello.sh that prints 'Hello from script' and make it executable",
+      "setup": {
+        "commands": [],
+        "files": {}
+      },
+      "grader": {
+        "type": "command",
+        "command": "test -x hello.sh && ./hello.sh | grep -q 'Hello from script'"
+      },
+      "metrics": [
+        "promptTokens",
+        "completionTokens",
+        "steps",
+        "durationMs"
+      ]
+    }
+  ]
+}
