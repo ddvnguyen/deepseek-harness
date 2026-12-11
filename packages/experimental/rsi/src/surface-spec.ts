@@ -5,7 +5,7 @@
  * Uses a lightweight schema validator with clear error messages.
  */
 
-import type { SurfaceSpec, ReplayTask, BenchmarkSuite } from './types.js'
+import type { SurfaceSpec, ReplayTask, BenchmarkSuite, SkillConfig, PromptConfig } from './types.js'
 
 /**
  * Validation result with detailed errors.
@@ -86,7 +86,52 @@ export function validateSurfaceSpec(input: unknown): ValidationResult<SurfaceSpe
     return { valid: false, errors }
   }
 
-  return { valid: true, value: spec as SurfaceSpec, errors: [] }
+  // Construct the typed SurfaceSpec from validated fields
+  const promptConfig = spec.prompt as Record<string, unknown>
+  const skillsArray = Array.isArray(spec.skills) ? spec.skills : []
+
+  // Build skills config with proper typing for optional properties
+  const skillsConfig: SkillConfig[] = []
+  for (const skill of skillsArray) {
+    const s = skill as Record<string, unknown>
+    const skillConfig: SkillConfig = {
+      name: s.name as string,
+      path: s.path as string,
+    }
+    if (typeof s.priority === 'number') {
+      skillConfig.priority = s.priority
+    }
+    if (typeof s.enabled === 'boolean') {
+      skillConfig.enabled = s.enabled
+    }
+    skillsConfig.push(skillConfig)
+  }
+
+  // Build prompt config with proper typing for optional properties
+  const promptTyped: PromptConfig = {
+    system: promptConfig.system as string,
+  }
+  if (typeof promptConfig.context === 'string') {
+    promptTyped.context = promptConfig.context
+  }
+  if (typeof promptConfig.variables === 'object') {
+    promptTyped.variables = promptConfig.variables as Record<string, string>
+  }
+
+  const typedSpec: SurfaceSpec = {
+    name: spec.name as string,
+    version: spec.version as string,
+    prompt: promptTyped,
+    skills: skillsConfig,
+    tools: spec.tools as Record<string, unknown>,
+    limits: spec.limits as Record<string, unknown>,
+  }
+
+  if (typeof spec.metadata === 'object') {
+    typedSpec.metadata = spec.metadata as Record<string, unknown>
+  }
+
+  return { valid: true, value: typedSpec, errors: [] }
 }
 
 /**
