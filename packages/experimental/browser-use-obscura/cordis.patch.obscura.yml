@@ -1,0 +1,18 @@
+# Opt-in RSI overlay (M-855): mount the browser seam and the Obscura provider on
+# any profile without editing a bundle. `packages/bundle/headless` stays
+# browser-free by default, so headless replay tasks opt in explicitly:
+#
+#   dsh --profile headless --patch ./packages/experimental/browser-use-obscura/cordis.patch.obscura.yml --dump-config
+#
+# The provider launches one Obscura engine per live Session and bridges it to
+# the model through the pinned Playwright MCP server.
+
+- insert:
+    - id: browser-use
+      name: '@deepseek-ai/dsh-browser-use'
+
+    - id: browser-use-obscura
+      name: '@deepseek-ai/dsh-experimental-browser-use-obscura'
+      config:
+        mode: launch
+        bridge: playwright
