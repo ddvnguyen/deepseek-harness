@@ -24,8 +24,8 @@ const ACTION_CENTER_SPACING = 29
 const ACTION_TRAILING_INSET = 7
 const SEARCH_HEIGHT = 32
 const SEARCH_TRANSITION_MS = 180
-const HEADER_LABEL_OFFSET = 7
-const HEADER_ACTION_RIGHT_OFFSETS = { search: -61, view: -29, add: 3 }
+const HEADER_LABEL_OFFSET = 11
+const HEADER_ACTION_RIGHT_OFFSETS = { search: -65, view: -33, add: -1 }
 
 /**
  * Measure painted glyphs and pointer targets independently of the row's layout cells.
@@ -173,7 +173,9 @@ describe('web e2e: sidebar search alignment and row action targets', () => {
       expect(labelBox.x - referenceBox.x).toBe(HEADER_LABEL_OFFSET)
       await searchButton.click()
       await expect.poll(() => searchButton.getAttribute('aria-expanded')).toBe('true')
-      await expect.poll(measure, { timeout: 10_000 }).toEqual({ height: SEARCH_HEIGHT, leftOffset: 0, rightOffset: 0 })
+      // The expanded search keeps the hidden New-session row's width: it sits
+      // 4px inside the workspace row's edges on both sides.
+      await expect.poll(measure, { timeout: 10_000 }).toEqual({ height: SEARCH_HEIGHT, leftOffset: 4, rightOffset: -4 })
       expect(await input.evaluate(element => element === document.activeElement)).toBe(true)
       await input.press('Escape')
       await expect.poll(() => searchButton.getAttribute('aria-expanded')).toBe('false')
@@ -545,10 +547,10 @@ describe('web e2e: sidebar search alignment and row action targets', () => {
       })
       const wide = await measure()
       expect(wide.height).toBe(signedIn ? 44 : 32)
-      expect(wide.leftOffset).toBe(signedIn ? -2 : -4)
-      expect(wide.rightOffset).toBe(signedIn ? 2 : 4)
-      expect(wide.paintedLeftOffset).toBe(signedIn ? -2 : -1)
-      expect(wide.paintedRightOffset).toBe(signedIn ? 2 : 1)
+      expect(wide.leftOffset).toBe(signedIn ? 2 : 0)
+      expect(wide.rightOffset).toBe(signedIn ? -2 : 0)
+      expect(wide.paintedLeftOffset).toBe(signedIn ? 2 : 3)
+      expect(wide.paintedRightOffset).toBe(signedIn ? -2 : -3)
       await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).click()
       await expect.poll(() => accountButton.getAttribute('data-collapsed')).toBe('true')
       await expect.poll(async () => {

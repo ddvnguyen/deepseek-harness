@@ -28,8 +28,11 @@ describe('sidebar rail hiding', () => {
   it('hides the New-session row and the sidebar More footer rows across reload', async () => {
     onTestFailed(() => saveFailureShot(page, 'entry-customization'))
     const nav = page.getByRole('navigation', { name: 'Global panels' })
-    // The New-session row paints nothing: no row button remains in the sidebar.
-    expect(await nav.locator('button[class*="newSession"]').count()).toBe(0)
+    // The New-session row paints nothing: no visible row button remains in
+    // the sidebar. (The row lives above the panel-list nav, so scope to the
+    // whole sidebar; :visible excludes the mounted-but-hidden content.)
+    const sidebar = page.locator('[data-slot="sidebar"]')
+    expect(await sidebar.locator('button[class*="newSession"]:visible').count()).toBe(0)
     const tasks = nav.getByRole('button', { name: 'Automation tasks', exact: true })
     const more = nav.getByRole('button', { name: 'More', exact: true })
     await tasks.waitFor()
@@ -38,7 +41,7 @@ describe('sidebar rail hiding', () => {
     for (const reload of [false, true]) {
       if (reload) {
         await page.reload({ waitUntil: 'load' })
-        expect(await nav.locator('button[class*="newSession"]').count()).toBe(0)
+        expect(await sidebar.locator('button[class*="newSession"]:visible').count()).toBe(0)
         await tasks.click()
         await page.getByRole('heading', { name: 'Automation tasks', exact: true }).waitFor()
       }

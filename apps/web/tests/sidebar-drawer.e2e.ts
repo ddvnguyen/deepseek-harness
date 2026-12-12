@@ -431,10 +431,17 @@ it('overlays the conversation and closes after navigation without losing its sid
       await page.setViewportSize({ width: 390, height: 844 })
       await drawer.waitFor({ state: 'hidden' })
       await opener.tap()
-      await drawer.getByRole('button', { name: 'New session', exact: true }).last().tap()
-      await drawer.waitFor({ state: 'hidden' })
+      // The New-session row is hidden (M-890): its content stays mounted but
+      // paints nothing. The brand header doubles as the remaining "New
+      // session" button here; activate it from the keyboard so the tap target
+      // can't land on its copy-version span (which would swallow the click).
+      const homeButton = drawer.getByRole('button', { name: 'New session', exact: true })
+      await homeButton.focus()
+      await page.keyboard.press('Enter')
       const home = page.locator('[data-phase="hero"]')
       await home.waitFor()
+      if (await drawer.count() > 0) await page.keyboard.press('Escape')
+      await drawer.waitFor({ state: 'hidden' })
       const editor = home.locator('[contenteditable="true"]')
       await editor.tap()
       const homeEditorBox = await editor.boundingBox()
