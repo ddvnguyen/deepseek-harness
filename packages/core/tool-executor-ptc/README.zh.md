@@ -139,7 +139,23 @@ Error: code run failed (abort): run_code exceeded its limit of 2048 tool calls (
 
 #### 模型看到什么
 
-Codemode 保留 `ptc` 的执行折叠——只有 `run_code` 可被直接调用——但前置 `tools:sdk` 段只声明配置的核心工具，外加一段简短的发现说明，介绍沙箱内的 `codemode` 对象。在程序内，`codemode.ALL_TOOLS()` 列出本次运行绑定的全部工具的紧凑目录（含被省略的非核心工具与 `mcp__*` 工具），`codemode.searchTools({ query, limit, namespace? })` 按自由文本为工具排序，`codemode.describeTool({ name })` 返回单个工具的声明，`codemode.describeNamespace({ namespace })` 返回单个名字空间的服务端说明与其工具列表，`codemode.api(arg)` 统一上述查找方式。模型直接调用被省略工具仍会像 `ptc` 下一样得到带 `run_code` 指引的 `UNKNOWN_TOOL`。
+Codemode 保留 `ptc` 的执行折叠——只有[`run_code` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-executor-ptc)可被直接调用——但前置 `tools:sdk` 段只声明配置的核心工具，外加一段简短的发现说明，介绍沙箱内的 `codemode` 对象。在程序内，`codemode.ALL_TOOLS()` 列出本次运行绑定的全部工具的紧凑目录（含被省略的非核心工具与 `mcp__*` 工具），`codemode.searchTools({ query, limit, namespace? })` 按自由文本为工具排序，`codemode.describeTool({ name })` 返回单个工具的声明，`codemode.describeNamespace({ namespace })` 返回单个名字空间的服务端说明与其工具列表，`codemode.api(arg)` 统一上述查找方式。模型直接调用被省略工具仍会像 `ptc` 下一样得到带 `run_code` 指引的 `UNKNOWN_TOOL`。
+
+##### Codemode 发现说明
+
+```markdown
+## On-demand tool discovery (codemode only)
+
+The declarations above cover core tools only. Inside the program a `codemode` object exposes the omitted tools (each call takes one JSON argument):
+
+- `await codemode.ALL_TOOLS()` — compact `{ name, description, namespace }` catalog of every tool bound in this run, including omitted non-core and `mcp__*` tools.
+- `await codemode.searchTools({ query, limit = 8, namespace? })` — relevance-ranked tool names and descriptions for a free-text query, optionally restricted to one namespace.
+- `await codemode.describeTool({ name })` — one tool's full description plus its TypeScript declaration.
+- `await codemode.describeNamespace({ namespace })` — one namespace's server instructions plus its tool list.
+- `await codemode.api(arg)` — unified lookup: a namespace name, a tool name, an array of tool names, or `{ query, namespace?, limit? }`.
+
+Fetch a declaration before calling an omitted tool; the fetched text arrives as a tool result, not as a prompt change.
+```
 
 #### Token 影响
 

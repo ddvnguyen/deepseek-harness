@@ -9,10 +9,15 @@ import { PtcRuntime } from '@deepseek-ai/dsh-ptc-runtime'
 import type { PtcRunRequest, PtcRunResult } from '@deepseek-ai/dsh-ptc-runtime'
 import ToolRuntime, { RUN_CODE_NAME, defineTool } from '@deepseek-ai/dsh-tools'
 import type { Agent } from '@deepseek-ai/dsh-agent'
+import { Session, type SessionId } from '@deepseek-ai/dsh-session'
+import { createScope } from '@deepseek-ai/dsh-scope'
+import type { Scope } from '@deepseek-ai/dsh-scope'
 import { PtcExecutor, Config } from '@deepseek-ai/dsh-tool-executor-ptc'
 import {
   CODEMODE_SEARCH_MAX_LIMIT,
   DEFAULT_CORE_TOOLS,
+  codemodeCatalog,
+  codemodeSdkEntries,
   createCodemodeBindings,
   renderCodemodeDeclaration,
   searchCodemodeCatalog,
@@ -114,6 +119,16 @@ async function runCode(
     arguments: { code, description: 'Run the test program' },
     ...extras.agent ? { agent: extras.agent } : {},
   })
+}
+
+/** Mint an agent scope configured like production that can register scoped tool policy. */
+async function mintAgentScope(ctx: Context, name = 'scoped'): Promise<{ scope: Scope; agent: Agent }> {
+  const agent = { ctx, id: brandString<SessionId>(name), session: Session.create(brandString<SessionId>(name)) } as Agent
+  let scope!: Scope
+  await ctx.plugin(Object.assign((inner: Context) => { scope = createScope(inner, agent) }, {
+    inject: ['tools', 'systemPrompt'],
+  }))
+  return { scope, agent }
 }
 
 /** A structural fake of the owning agent: captures session appends. */
@@ -312,6 +327,7 @@ describe('codemode presentation', () => {
         interpolate: false,
         text: 'srv server instructions',
       })
+      const { agent } = await mintAgentScope(ctx)
       runtime.behavior = async (request) => {
         const codemode = request.bindings[1]!.functions
         const srv = await codemode.describeNamespace!({ namespace: 'srv' }) as { instructions: string; tools: unknown[] }
@@ -321,7 +337,7 @@ describe('codemode presentation', () => {
         expect(other.instructions).toBe('')
         return printed('done')
       }
-      expect((await runCode(ctx, 'describe namespaces')).isError).toBe(false)
+      expect((await runCode(ctx, 'describe namespaces', { agent })).isError).toBe(false)
     } finally {
       await ctx.fiber.dispose()
     }
@@ -349,6 +365,33 @@ describe('codemode presentation', () => {
   })
 })
 
+describe('codemodeSdkEntries', () => {
+  it('omits the reserved transport and unknown core names from the upfront SDK', () => {
+    const transport = defineTool({
+      name: 'run_code',
+      description: 'Reserved transport.',
+      parameters: {},
+      output: {
+        schema: { type: 'string' },
+        render: (_args, value) => [{ type: 'text', text: value }],
+      },
+      execute: () => Promise.resolve('transport'),
+    })
+    const read = defineTool({
+      name: 'read',
+      description: 'Read a file.',
+      parameters: {},
+      output: {
+        schema: { type: 'string' },
+        render: (_args, value) => [{ type: 'text', text: value }],
+      },
+      execute: () => Promise.resolve('read'),
+    })
+    expect(codemodeSdkEntries([transport, read], ['read', 'does-not-exist']).map(entry => entry.name)).toEqual(['read'])
+    expect(codemodeCatalog([transport, read]).map(entry => entry.name)).toEqual(['read'])
+  })
+})
+
 describe('toolNamespace', () => {
   it('resolves mcp__<server>__ names to the server infix and everything else to local', () => {
     expect(toolNamespace('mcp__srv__get')).toBe('srv')
@@ -373,6 +416,20 @@ describe('searchCodemodeCatalog', () => {
   it('matches substrings and namespaces when no exact token matches', () => {
     expect(searchCodemodeCatalog(catalog, 'workflo').map(row => row.name)).toEqual(['workflow'])
     expect(searchCodemodeCatalog(catalog, 'srv').map(row => row.name)).toEqual(['mcp__srv__get'])
+    expect(searchCodemodeCatalog(catalog, 'eploy').map(row => row.name)).toEqual(['workflow'])
+    expect(searchCodemodeCatalog(catalog, 'zzz')).toEqual([])
+    expect(searchCodemodeCatalog(
+      [entry('a-tool', 'shared words here'), entry('b-tool', 'shared words here')],
+      'shared',
+    ).map(row => row.name)).toEqual(['a-tool', 'b-tool'])
+    expect(searchCodemodeCatalog(
+      [entry('dup-tool', 'shared words here'), entry('dup-tool', 'shared words here')],
+      'shared',
+    ).map(row => row.name)).toEqual(['dup-tool', 'dup-tool'])
+    expect(searchCodemodeCatalog(
+      [entry('deploy', 'Deploys things.'), entry('other', 'Unrelated.')],
+      'eploy',
+    ).map(row => row.name)).toEqual(['deploy'])
   })
 
   it('returns no rows for a blank query and filters by namespace', () => {
@@ -470,6 +527,7 @@ describe('createCodemodeBindings', () => {
     expect((await codemode.api!({ tools: ['read'] }) as { name: string }[]).map(row => row.name)).toEqual(['read'])
     expect((await codemode.api!({ names: ['read'] }) as { name: string }[]).map(row => row.name)).toEqual(['read'])
     await expect(codemode.api!(['read', 42])).rejects.toThrow('array of tool names')
+    await expect(codemode.api!({ tools: ['read', 42] })).rejects.toThrow('array of tool names')
     await expect(codemode.api!({ tools: 'read' })).rejects.toThrow('array of tool names')
     await expect(codemode.api!({})).rejects.toThrow('array of tool names')
     await expect(codemode.api!(42)).rejects.toThrow('array of tool names')

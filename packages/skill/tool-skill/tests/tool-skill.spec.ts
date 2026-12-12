@@ -1371,6 +1371,19 @@ describe('compact skill catalogs and query discovery', () => {
     const both = await executeToolFixture(ctx, { signal: testToolSignal, callId: brandString<ToolCallId>('q3'), name: 'skill', arguments: { name: 'deploy-skill', query: 'deploy' } })
     expect(both.isError).toBe(true)
 
+    const scoped = await executeToolFixture(ctx, {
+      signal: testToolSignal,
+      callId: brandString<ToolCallId>('q6'),
+      name: 'skill',
+      arguments: { query: 'staging deploy' },
+      agent: { session: { header: { cwd: home } } } as never,
+    })
+    expect(scoped.isError).toBe(false)
+    if (scoped.isError) throw new Error('expected agent-scoped search success')
+    expect(scoped.value).toEqual({
+      results: [{ name: 'deploy-skill', description: 'Deploys the application to staging.' }],
+    })
+
     const empty = await executeToolFixture(ctx, { signal: testToolSignal, callId: brandString<ToolCallId>('q4'), name: 'skill', arguments: { query: '  ' } })
     expect(empty.isError).toBe(true)
 
@@ -1412,6 +1425,16 @@ describe('compact skill catalogs and query discovery', () => {
     ]
     expect(toolSkill.searchSkillCatalog(skills, 'deploy').map(row => row.name)).toEqual(['deploy-skill'])
     expect(toolSkill.searchSkillCatalog(skills, 'shared').map(row => row.name)).toEqual(['a-skill', 'b-skill'])
+    expect(toolSkill.searchSkillCatalog(skills, 'eploy').map(row => row.name)).toEqual(['deploy-skill'])
+    expect(toolSkill.searchSkillCatalog(skills, 'pplicat').map(row => row.name)).toEqual(['deploy-skill'])
+    expect(toolSkill.searchSkillCatalog([
+      { name: 'a-skill', description: 'shared words here' },
+      { name: 'b-skill', description: 'shared words here' },
+    ], 'shared').map(row => row.name)).toEqual(['a-skill', 'b-skill'])
+    expect(toolSkill.searchSkillCatalog([
+      { name: 'dup-skill', description: 'shared words here' },
+      { name: 'dup-skill', description: 'shared words here' },
+    ], 'shared').map(row => row.name)).toEqual(['dup-skill', 'dup-skill'])
     expect(toolSkill.searchSkillCatalog(skills, '   ')).toEqual([])
     expect(toolSkill.searchSkillCatalog(skills, 'deploy', 1)).toHaveLength(1)
     expect(() => toolSkill.searchSkillCatalog(skills, 'deploy', 0)).toThrow('between 1 and 50')

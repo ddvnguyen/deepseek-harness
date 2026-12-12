@@ -141,7 +141,23 @@ Prefix-stable while the PTC mode selection, generated SDK, transport schema, and
 
 #### What the model sees
 
-Codemode keeps the `ptc` executor collapse — only `run_code` is directly callable — but the upfront `tools:sdk` section declares only the configured core tools plus a short discovery footer documenting the `codemode` sandbox object. Inside the program, `codemode.ALL_TOOLS()` lists the compact catalog of every bound tool (including omitted non-core and `mcp__*` tools), `codemode.searchTools({ query, limit, namespace? })` ranks tools for a free-text query, `codemode.describeTool({ name })` returns one tool's declaration, `codemode.describeNamespace({ namespace })` returns one namespace's server instructions with its tool list, and `codemode.api(arg)` unifies the lookups. A model-direct call naming an omitted tool still resolves to `UNKNOWN_TOOL` with the `run_code` route, exactly as under `ptc`.
+Codemode keeps the `ptc` executor collapse — only the [`run_code` schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-executor-ptc) is directly callable — but the upfront `tools:sdk` section declares only the configured core tools plus a short discovery footer documenting the `codemode` sandbox object. Inside the program, `codemode.ALL_TOOLS()` lists the compact catalog of every bound tool (including omitted non-core and `mcp__*` tools), `codemode.searchTools({ query, limit, namespace? })` ranks tools for a free-text query, `codemode.describeTool({ name })` returns one tool's declaration, `codemode.describeNamespace({ namespace })` returns one namespace's server instructions with its tool list, and `codemode.api(arg)` unifies the lookups. A model-direct call naming an omitted tool still resolves to `UNKNOWN_TOOL` with the `run_code` route, exactly as under `ptc`.
+
+##### Codemode discovery footer
+
+```markdown
+## On-demand tool discovery (codemode only)
+
+The declarations above cover core tools only. Inside the program a `codemode` object exposes the omitted tools (each call takes one JSON argument):
+
+- `await codemode.ALL_TOOLS()` — compact `{ name, description, namespace }` catalog of every tool bound in this run, including omitted non-core and `mcp__*` tools.
+- `await codemode.searchTools({ query, limit = 8, namespace? })` — relevance-ranked tool names and descriptions for a free-text query, optionally restricted to one namespace.
+- `await codemode.describeTool({ name })` — one tool's full description plus its TypeScript declaration.
+- `await codemode.describeNamespace({ namespace })` — one namespace's server instructions plus its tool list.
+- `await codemode.api(arg)` — unified lookup: a namespace name, a tool name, an array of tool names, or `{ query, namespace?, limit? }`.
+
+Fetch a declaration before calling an omitted tool; the fetched text arrives as a tool result, not as a prompt change.
+```
 
 #### Token effect
 
