@@ -51,8 +51,11 @@
   en: f9853c3ee0acfe17
   zh: aa8d3cc22e4acc51
 /deepseek-ai-dsh-tool-executor-ptc/model-experience/codemode-schema-and-system-prompt/what-the-model-sees:
-  en: 182cff92330b8228
-  zh: 7d8c7cd5a67bff26
+  en: 1392d2bde30aa08b
+  zh: 60dfa5bcc431fef4
+/deepseek-ai-dsh-tool-executor-ptc/model-experience/codemode-schema-and-system-prompt/what-the-model-sees/codemode-discovery-footer:
+  en: 1b30db23a7fa25f1
+  zh: 229a33059be68546
 /deepseek-ai-dsh-tool-executor-ptc/model-experience/codemode-schema-and-system-prompt/token-effect:
   en: 48ed5ecfe7757954
   zh: b10c51cd6d58d0d3

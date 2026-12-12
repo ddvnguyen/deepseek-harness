@@ -208,12 +208,14 @@ export interface Config {
 export interface Config {
   /**
    * The form this agent's model sees. `native` sends every visible schema,
-   * `ptc` sends only `run_code` plus a generated SDK.
+   * `ptc` sends only `run_code` plus a generated SDK, `codemode` sends
+   * `run_code` plus a core-only SDK with on-demand `codemode` discovery
+   * helpers inside the sandbox.
    * Required rather than defaulted: the deployment default is what a preset
    * without this row already gets, so an omitted value would mean the row was
    * composed for nothing.
    */
-  mode: 'native' | 'ptc'
+  mode: 'native' | 'ptc' | 'codemode'
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-agent-tool-presentation -->
@@ -4383,7 +4385,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-tool-executor-ptc`
 
 - `inject`: `tools` · `systemPrompt` · `ptcRuntime`
-- `source`: [`packages/core/tool-executor-ptc/src/config.ts:5`](../packages/core/tool-executor-ptc/src/config.ts)
+- `source`: [`packages/core/tool-executor-ptc/src/config.ts:9`](../packages/core/tool-executor-ptc/src/config.ts)
 
 ```ts config-catalog
 /** Program execution limits. */
@@ -4392,7 +4394,22 @@ export interface Config {
   maxSubCallsPerMinute: number
   /** Maximum overlapping concurrency-safe program subcalls. */
   maxParallelSubCalls: number
+  /**
+   * Model presentation. `ptc` sends only `run_code` plus a generated SDK for
+   * every visible tool; `codemode` sends `run_code` plus a core-only SDK and
+   * on-demand `codemode` discovery helpers inside the sandbox.
+   */
+  presentation: PtcPresentation
+  /**
+   * Core tool names that stay declared upfront under `codemode` presentation.
+   * Only names present in the visible set are declared; absent names are
+   * omitted. Ignored under `ptc`.
+   */
+  coreTools: string[]
 }
+
+/** How the executor presents its tools to the model. */
+export type PtcPresentation = 'ptc' | 'codemode'
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-executor-ptc -->
 
@@ -4690,14 +4707,30 @@ export interface Config {
 ## `@deepseek-ai/dsh-tool-skill`
 
 - `inject`: `agents` · `tools` · `skills` · `workingDirectory`
-- `source`: [`packages/skill/tool-skill/src/index.ts:65`](../packages/skill/tool-skill/src/index.ts)
+- `source`: [`packages/skill/tool-skill/src/index.ts:74`](../packages/skill/tool-skill/src/index.ts)
 
 ```ts config-catalog
 /** Model-facing skill catalog configuration. */
 export interface Config {
   /** Maximum normalized description length rendered in the session catalog; minimum 3. */
   catalogDescriptionMaxLength?: number
+  /**
+   * Catalog presentation: `full` (default) renders every model-invocable
+   * skill with its description; `compact` truncates each description to
+   * {@link Config.catalogCompactMaxLength}; `names-only` renders names alone
+   * and points the model at `skill({ query })` for descriptions. Compact
+   * modes keep the durable entry contract (`SkillCatalogSource.entries`)
+   * unchanged — only the rendered lengths shrink.
+   */
+  catalogMode?: SkillCatalogMode
+  /** Maximum normalized description length rendered in `compact` catalog mode; minimum 3. */
+  catalogCompactMaxLength?: number
+  /** Maximum results returned by `skill({ query })` discovery; an integer between 1 and 50. */
+  catalogSearchLimit?: number
 }
+
+/** Model-facing skill catalog presentation mode (see {@link Config.catalogMode}). */
+export type SkillCatalogMode = 'full' | 'compact' | 'names-only'
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-skill -->
 

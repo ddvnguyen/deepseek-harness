@@ -57,7 +57,7 @@ export function apply(ctx: Context, config: Config): void {
     return
   }
   if (config.mode === 'codemode') {
-    ctx.plugin(PtcToolExecutor, { presentation: 'codemode' })
+    ctx.plugin(PtcToolExecutor, PtcToolExecutor.Config({ presentation: 'codemode' }))
     return
   }
   ctx.plugin(PtcToolExecutor)
