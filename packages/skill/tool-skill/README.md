@@ -35,30 +35,35 @@ Use it when agents should discover and load skills during a session. Skip it whe
 
 ### Mount and configure
 
-Load the plugin together with the skill registry and at least one provider. The only configuration caps the normalized description length rendered in the catalog.
+Load the plugin together with the skill registry and at least one provider. The configuration selects the catalog presentation and caps the rendered description lengths and query results.
 
 ```yaml
 - name: '@deepseek-ai/dsh-skill'
 - name: '@deepseek-ai/dsh-skill-filesystem'
 - name: '@deepseek-ai/dsh-tool-skill'
+  config:
+    catalogMode: full
 ```
 
 | Field | Default | Meaning |
 |---|---|---|
 | `catalogDescriptionMaxLength` | `500` | Maximum normalized description length rendered in the session catalog; minimum 3 |
+| `catalogMode` | `full` | Catalog presentation: `full`, `compact` (descriptions capped at `catalogCompactMaxLength`), or `names-only` (names alone; description matching moves to `skill({ query })`) |
+| `catalogCompactMaxLength` | `120` | Maximum normalized description length rendered in `compact` catalog mode; minimum 3 |
+| `catalogSearchLimit` | `8` | Maximum results returned by `skill({ query })` discovery; an integer between 1 and 50 |
 
 The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-tool-skill) is the exhaustive source for every accepted field.
 
 ### What the model gets
 
-- **A session catalog.** When the `skill` tool is visible and either model-invocable skills exist or discovery is incomplete, the agent receives a durable user-role message before its first request, listing each confirmed skill's name and a capped description; a non-empty catalog tells the model to load a skill with the tool before acting on it, and never to infer instructions from the summary alone.
-- **A loader tool.** The model calls `skill` with the exact skill name and receives the full instruction body plus resource guidance in a canonical `<skill_content>` block; the result is retained as ordinary tool history.
+- **A session catalog.** When the `skill` tool is visible and either model-invocable skills exist or discovery is incomplete, the agent receives a durable user-role message before its first request, listing each confirmed skill's name and a capped description (`compact` caps shorter, `names-only` lists names alone and routes description matching through `skill({ query })`); a non-empty catalog tells the model to load a skill with the tool before acting on it, and never to infer instructions from the summary alone.
+- **A loader tool.** The model calls `skill` with the exact skill name and receives the full instruction body plus resource guidance in a canonical `<skill_content>` block; the result is retained as ordinary tool history. With `{ query }` instead of a name, the tool returns ranked matching names and descriptions without loading any body.
 - **Explicit user invocation.** A `/name` token in direct user input that names a user-invocable skill injects that skill's instructions into the step, without the model having to load it.
 - **Live catalog updates.** Later membership, description, visibility, or completeness changes append a replacement catalog; removing every skill appends an empty catalog that retires older names.
 
 ### Observable success and failures
 
-Loading a listed skill returns its full instructions; the model sees one canonical shape whether the load came from the tool or from a user's explicit invocation. An invalid name reports `Error: invalid arguments: invalid skill name "<name>"`, an unknown name reports the skill is unknown or no longer available, and a skill disabled for model invocation reports it is not available for model invocation. The catalog is omitted entirely when no catalog was ever published and either discovery is complete with no model-invocable skills or the `skill` tool is hidden or shadowed; after a catalog has been published, either visibility loss — the `skill` tool hidden or shadowed by a same-name scoped tool — or removal of every skill instead appends an empty catalog that retires older names.
+Loading a listed skill returns its full instructions; the model sees one canonical shape whether the load came from the tool or from a user's explicit invocation. An invalid name reports `Error: invalid arguments: invalid skill name "<name>"`, an unknown name reports the skill is unknown or no longer available, and a skill disabled for model invocation reports it is not available for model invocation. A `{ query }` call never loads a body: an empty query reports an invalid query, and passing both `name` and `query` reports that exactly one is accepted. The catalog is omitted entirely when no catalog was ever published and either discovery is complete with no model-invocable skills or the `skill` tool is hidden or shadowed; after a catalog has been published, either visibility loss — the `skill` tool hidden or shadowed by a same-name scoped tool — or removal of every skill instead appends an empty catalog that retires older names.
 
 -----
 
@@ -149,17 +154,17 @@ A user may also invoke a skill directly; its <skill_content> block then appears 
 
 #### Token effect
 
-Repeated input cost scales with skill count and `catalogDescriptionMaxLength`; no initial catalog tokens are sent when discovery is complete and empty or the tool is hidden or shadowed. Each entry or completeness change adds one retained replacement message; incomplete discovery adds a warning.
+Repeated input cost scales with skill count and `catalogDescriptionMaxLength`; no initial catalog tokens are sent when discovery is complete and empty or the tool is hidden or shadowed. Each entry or completeness change adds one retained replacement message; incomplete discovery adds a warning. `compact` caps each entry at `catalogCompactMaxLength` (default 120 characters); `names-only` renders names alone so the catalog costs roughly one line per skill, with description matching deferred to `skill({ query })` results at the conversation tail.
 
 #### KV Cache effect
 
-The initial durable catalog is appended after the existing reusable prefix. Dynamic changes are append-only history after that catalog, so earlier reusable tokens stay intact while each newly appended catalog and later turns form a new suffix. A new or resumed instance with a changed digest may affect cache reuse from the newly appended catalog position.
+The initial durable catalog is appended after the existing reusable prefix. Dynamic changes are append-only history after that catalog, so earlier reusable tokens stay intact while each newly appended catalog and later turns form a new suffix. A new or resumed instance with a changed digest may affect cache reuse from the newly appended catalog position. Compact modes keep the same append-only shape with a smaller floor; query results arrive as tool results and never shift the prefix.
 
 ### Tool schema
 
 #### What the model sees
 
-The model sees the generated [`skill` schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-skill).
+The model sees the generated [`skill` schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-skill): `name` (load one skill by exact name) and `query` (search names and descriptions without loading) are each optional, and exactly one is required per call.
 
 #### Token effect
 
@@ -173,7 +178,7 @@ Prefix-stable while the tool definition and visibility are unchanged. Shadowing,
 
 #### What the model sees
 
-A successful call uses the result template and the provider-managed, directory, URL, or opaque resource guidance below.
+A successful call uses the result template and the provider-managed, directory, URL, or opaque resource guidance below. A `{ query }` call instead returns up to `catalogSearchLimit` ranked `- \`<name>\`: <description>` rows (or a no-match line), without loading any body.
 
 ##### Skill result template
 
@@ -266,6 +271,7 @@ These limits define when the catalog or the loader is a poor fit. They are curre
 - **Loading is one-shot text** — there is no partial, streaming, or cached-content handle when a remote provider is slow or a skill body is large.
 - **Catalog replacement is whole-list** — one changed name or description appends every visible summary; this keeps stale-name retirement explicit but costs tokens proportional to the catalog.
 - **Bodies are not versioned** — body-only edits do not change the catalog digest or notify the model; a later tool call reads the current provider content while earlier tool results remain historical facts.
+- **Query search is lexical, not semantic** — `skill({ query })` ranks by name/description token overlap with substring fallback; paraphrases with no shared tokens do not match.
 
 <a id="dev-note"></a>
 ### Dev Note

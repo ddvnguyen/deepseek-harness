@@ -32,7 +32,12 @@ Add this row to a composition with `dsh-tools` mounted. The nearest scoped execu
   config:
     maxSubCallsPerMinute: 1024
     maxParallelSubCalls: 10
+    presentation: ptc
 ```
+
+Root `run_code` calls are exclusive and execute serially. `maxParallelSubCalls` limits parallel-safe nested calls within each program and defaults to `10`; it must be a positive integer, with `1` selecting serial execution. Exclusive calls form barriers.
+
+`presentation` selects `ptc` (every visible tool declared upfront) or `codemode` (core tools declared upfront; every other tool discovered on demand through `codemode` helpers inside the sandbox). `coreTools` lists the tool names that stay declared upfront under `codemode` and defaults to the core filesystem/shell/interaction tools plus the skill loader; names absent from the visible set are omitted. Codemode keeps the `ptc` executor collapse and transport — only `run_code` is directly callable — while the upfront `tools:sdk` section declares core tools plus a short discovery footer.
 
 Root `run_code` calls are exclusive and execute serially. `maxParallelSubCalls` limits parallel-safe nested calls within each program and defaults to `10`; it must be a positive integer, with `1` selecting serial execution. Exclusive calls form barriers.
 
@@ -132,6 +137,20 @@ Fixed per-request cost proportional to the visible definitions. PTC mode trades 
 
 Prefix-stable while the PTC mode selection, generated SDK, transport schema, and visible tool set are unchanged. Mode or filter changes may invalidate reuse from the first changed prompt or schema token. Changing `maxSubCallsPerMinute` does not change prompt or schema tokens.
 
+### Codemode schema and system prompt
+
+#### What the model sees
+
+Codemode keeps the `ptc` executor collapse — only `run_code` is directly callable — but the upfront `tools:sdk` section declares only the configured core tools plus a short discovery footer documenting the `codemode` sandbox object. Inside the program, `codemode.ALL_TOOLS()` lists the compact catalog of every bound tool (including omitted non-core and `mcp__*` tools), `codemode.searchTools({ query, limit, namespace? })` ranks tools for a free-text query, `codemode.describeTool({ name })` returns one tool's declaration, `codemode.describeNamespace({ namespace })` returns one namespace's server instructions with its tool list, and `codemode.api(arg)` unifies the lookups. A model-direct call naming an omitted tool still resolves to `UNKNOWN_TOOL` with the `run_code` route, exactly as under `ptc`.
+
+#### Token effect
+
+Fixed per-request cost proportional to the core tool set plus the discovery footer (roughly one short paragraph), instead of the full visible definitions. Each discovery call pays only for the declarations it fetches, as ordinary tool results.
+
+#### KV Cache effect
+
+Prefix-stable under the same conditions as PTC mode, with a smaller floor: the upfront section only changes when the presentation selection, core set, or a core declaration changes. Fetched declarations arrive as tool results at the append-only conversation tail and never shift the prefix.
+
 ### Registered program tools
 
 #### What the model sees
@@ -156,6 +175,7 @@ These constraints apply to the host integration and accepted calls.
 - **Program Images require attachment path mapping** — the filesystem must map stored host attachments to readable program paths. `fs-ssh` has no such mapping, so image adaptation rejects in that composition.
 - **No built-in reset control** — the shipped Loader plugin does not expose its executor instance through a service, GUI control or SDK endpoint. Hosts needing reset must mount and retain `PtcExecutor` in their own composition; that integration owns retries after a failed reset.
 - **PTC mode uses TypeScript, and presentation is per agent rather than per tool** — PTC execution requires `ctx.ptcRuntime.language === 'typescript'`; within one agent no tool can be native-only while another is ptc-only.
+- **Codemode discovery is model-optional, not model-enforced** — the executor denies direct calls to omitted tools but cannot force a program to fetch the declaration first; a model that guesses an omitted tool's arguments instead of calling `describeTool` fails at dispatch and must self-correct from the error. Per-model accuracy under `codemode` versus pruned native execution is still being benchmarked.
 - **PTC mode intermediate values are execution-local and unbounded by bytes** — they cannot be reconstructed from session replay and may exhaust process or worker memory; only the outer `run_code` output has the worker's configurable hard cap.
 - **State depends on the runtime**: the default backend starts fresh; Node `persistent-in-memory` execution and Script mode with `scriptPersistence: true` retain memory per live Agent. Agent disposal awaits release. Restart and execution failures can clear memory; model-visible guidance explains how to recreate missing variables. Programs and results remain in the Session log, without serializing live objects.
 

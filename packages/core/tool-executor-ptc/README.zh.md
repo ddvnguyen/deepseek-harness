@@ -32,9 +32,12 @@ kind: "package-reference"
   config:
     maxSubCallsPerMinute: 1024
     maxParallelSubCalls: 10
+    presentation: ptc
 ```
 
 根 `run_code` 调用是独占调用，按串行执行。`maxParallelSubCalls` 限制每个程序中并行安全的嵌套调用数，默认值为 `10`；值必须是正整数，`1` 表示串行执行。独占调用构成屏障。
+
+`presentation` 在 `ptc`（前置声明全部可见工具）与 `codemode`（前置声明核心工具，其余工具在沙箱内通过 `codemode` 助手按需发现）之间选择呈现方式。`coreTools` 列出在 `codemode` 下保留前置声明的工具名，默认为核心文件/命令/交互工具加 skill 加载器；不在可见集合中的名字会被省略。Codemode 保留 `ptc` 的执行折叠与传输——只有 `run_code` 可被直接调用——而前置 `tools:sdk` 段只声明核心工具加一段简短的发现说明。
 
 `maxSubCallsPerMinute` 默认值为 `1024`，必须是正整数。每次 `run_code` 的工具调用额度为 `floor(最终 timeoutMs / 60000 × maxSubCallsPerMinute)`：Node 默认超时为两分钟，因此允许 2048 次。计算前先应用运行时默认值和超时上限；没有截止时间时，调用额度也没有有限上限。这是总额度，不是滑动窗口，因此可以集中调用。所有工具绑定共用计数，排队调用、无效参数和失败调用也计入。达到上限后，下一次尝试会通过运行时取消路径终止整个程序，取消进行中的子调用，并放弃排队调用，然后返回 `CODE_RUN_FAILED`。与超时一样，捕获绑定错误也不能让程序继续运行；运行时保留的状态会被丢弃。已完成的工具操作仍然生效，新的程序重新计数。
 
@@ -132,6 +135,20 @@ Error: code run failed (abort): run_code exceeded its limit of 2048 tool calls (
 
 只要 PTC mode 选择、生成的 SDK、传输 schema 与可见工具集合不变，前缀就保持稳定。模式或筛选器变更可能从第一个改变的提示词或 schema token 起使复用失效。修改 `maxSubCallsPerMinute` 不会改变提示词或 schema token。
 
+### Codemode schema 与系统提示词
+
+#### 模型看到什么
+
+Codemode 保留 `ptc` 的执行折叠——只有 `run_code` 可被直接调用——但前置 `tools:sdk` 段只声明配置的核心工具，外加一段简短的发现说明，介绍沙箱内的 `codemode` 对象。在程序内，`codemode.ALL_TOOLS()` 列出本次运行绑定的全部工具的紧凑目录（含被省略的非核心工具与 `mcp__*` 工具），`codemode.searchTools({ query, limit, namespace? })` 按自由文本为工具排序，`codemode.describeTool({ name })` 返回单个工具的声明，`codemode.describeNamespace({ namespace })` 返回单个名字空间的服务端说明与其工具列表，`codemode.api(arg)` 统一上述查找方式。模型直接调用被省略工具仍会像 `ptc` 下一样得到带 `run_code` 指引的 `UNKNOWN_TOOL`。
+
+#### Token 影响
+
+每次请求的固定成本与核心工具集合加发现说明（约一个短段落）成正比，而非与全部可见定义成正比。每次发现调用只为实际取回的声明付费，以普通工具结果的形式计费。
+
+#### KV Cache 影响
+
+与 PTC mode 相同的稳定条件，但基线更小：只有当呈现方式选择、核心集合或某个核心声明改变时，前置段才会变化。取回的声明以工具结果进入仅追加的对话尾部，绝不移动前缀。
+
 ### 注册的程序工具
 
 #### 模型可见内容
@@ -156,6 +173,7 @@ Error: code run failed (abort): run_code exceeded its limit of 2048 tool calls (
 - **程序 Image 要求附件路径映射**：文件系统必须将宿主存储的附件映射为程序可读的路径。`fs-ssh` 没有这项映射，因此该组合中的图片适配会拒绝。
 - **没有内置重置控件**：自带的 Loader 插件不通过服务、GUI 控件或 SDK 端点暴露执行器实例。需要重置的宿主必须在自己的组合中挂载并保留 `PtcExecutor`，该集成负责失败后的重试。
 - **PTC mode 使用 TypeScript，且呈现方式按 agent 而非按工具**：PTC 执行要求 `ctx.ptcRuntime.language === 'typescript'`；同一个 agent 内不能让一个工具仅使用 Native，而另一个仅使用 PTC。
+- **Codemode 发现靠模型自觉调用，而非强制**：执行器会拒绝直接调用被省略的工具，但无法强制程序先取声明；猜测被省略工具参数而不调用 `describeTool` 的模型会在分发出错，并须从错误中自我纠正。各模型在 `codemode` 与裁剪后原生执行下的准确率仍在基准测试中。
 - **PTC mode 中间值只存在于执行局部，且没有字节上限**：它们无法从会话回放重建，并可能耗尽进程或 worker 内存；只有外层 `run_code` 输出受 worker 可配置的硬上限约束。
 - **状态由运行时决定**：默认后端每次重新开始；Node 的 `persistent-in-memory` 执行和启用 `scriptPersistence: true` 的 Script 模式按存活 Agent 保留内存。Agent 销毁时等待环境释放。重启与执行失败可能清除内存；模型说明会指导重新创建缺失变量。程序与结果仍写入 Session 日志，不序列化运行中的对象。
 

@@ -122,8 +122,8 @@ export const inject = ['tools', 'systemPrompt', 'ptcRuntime']
  * Select PTC execution in the mounting scope.
  * Schema projection and execution reject unsupported runtime languages.
  * @param ctx - context owning this executor's selection and lifetime.
- * @param config - timeout-based subcall allowance and concurrency limits.
+ * @param config - timeout-based subcall allowance, concurrency limits, and presentation; omitted fields use defaults.
  */
-export function apply(ctx: Context, config: Config): void {
+export function apply(ctx: Context, config: Partial<Config> = {}): void {
   ctx.tools.setExecutor(new PtcExecutor(ctx, config))
 }

@@ -1387,7 +1387,8 @@ describe('compact skill catalogs and query discovery', () => {
     const ctx = await setup(home)
     const schemas = ctx.tools.schemas()
     expect(schemas.map(tool => tool.name)).toEqual(['skill'])
-    expect(Object.keys((schemas[0]?.parameters as { properties: Record<string, unknown> }).properties ?? {}).sort())
+    const parameters = schemas[0]!.parameters as { properties: Record<string, unknown> }
+    expect(Object.keys(parameters.properties ?? {}).sort())
       .toEqual(['name', 'query'])
     expect(ctx.tools.get('skill')?.presentCall?.({ query: 'deploy help' })).toEqual({
       card: 'generic',
