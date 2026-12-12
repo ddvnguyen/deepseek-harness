@@ -99,10 +99,10 @@ export function validateSurfaceSpec(input: unknown): ValidationResult<SurfaceSpe
       path: s.path as string,
     }
     if (typeof s.priority === 'number') {
-      skillConfig.priority = s.priority
+      ;(skillConfig as { priority?: number }).priority = s.priority
     }
     if (typeof s.enabled === 'boolean') {
-      skillConfig.enabled = s.enabled
+      ;(skillConfig as { enabled?: boolean }).enabled = s.enabled
     }
     skillsConfig.push(skillConfig)
   }
@@ -112,10 +112,10 @@ export function validateSurfaceSpec(input: unknown): ValidationResult<SurfaceSpe
     system: promptConfig.system as string,
   }
   if (typeof promptConfig.context === 'string') {
-    promptTyped.context = promptConfig.context
+    ;(promptTyped as { context?: string }).context = promptConfig.context
   }
   if (typeof promptConfig.variables === 'object') {
-    promptTyped.variables = promptConfig.variables as Record<string, string>
+    ;(promptTyped as { variables?: Record<string, string> }).variables = promptConfig.variables as Record<string, string>
   }
 
   const typedSpec: SurfaceSpec = {

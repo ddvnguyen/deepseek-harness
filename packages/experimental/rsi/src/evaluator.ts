@@ -1,283 +1,382 @@
 /**
- * Worktree-based evaluator for isolated agent runs.
+ * Isolated worktree evaluator for RSI SurfaceSpec evaluation.
  *
- * Creates git worktrees with DSH_HOME/DSH_AGENTS_HOME isolation,
- * applies skill-filesystem patches, and extracts telemetry.
+ * Creates git worktrees under /mnt/workspace/tmp/, spawns dsh CLI with
+ * headless profile, captures NDJSON telemetry, resolves session logs,
+ * runs graders, and extracts metrics.
  */
 
-import { execSync } from 'node:child_process'
-import { existsSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
-import { join, resolve } from 'node:path'
-import type { EvaluateOptions, EvaluateResult } from './types.js'
+import type { SurfaceSpec, EvaluateOptions, EvaluateResult, ReplayTask, TelemetrySummary } from './types.js'
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { execSync, spawn } from 'node:child_process'
 import { validateSurfaceSpec } from './surface-spec.js'
 import { extractTelemetry } from './telemetry.js'
 
 /**
- * Evaluate a SurfaceSpec against a task in an isolated worktree.
- *
- * @param options - Evaluation options including spec path and task path.
- * @returns Promise resolving to EvaluateResult with telemetry.
+ * Evaluation outcome with result and telemetry.
  */
-export async function evaluate(options: EvaluateOptions): Promise<EvaluateResult> {
-  const { specPath, taskPath, baseBranch = 'HEAD', dshHome, dshAgentsHome, preserveWorktree = false, timeoutMs = 300000 } = options
-
-  // Load and validate spec
-  const specJson = readFileSync(specPath, 'utf-8')
-  const specResult = validateSurfaceSpec(JSON.parse(specJson))
-  if (!specResult.valid || !specResult.value) {
-    throw new Error(`Invalid SurfaceSpec: ${specResult.errors.join(', ')}`)
-  }
-
-  // Load task
-  const taskJson = readFileSync(taskPath, 'utf-8')
-  const task: Record<string, unknown> = JSON.parse(taskJson) as Record<string, unknown>
-
-  // Create isolated worktree
-  const worktreeDir = createWorktree(baseBranch)
-  const cleanup = preserveWorktree ? (): void => {} : (): void => rmWorktree(worktreeDir)
-
-  try {
-    // Apply setup
-    const setup = task.setup as Record<string, unknown> | undefined
-    if (setup) {
-      applySetup(worktreeDir, setup)
-    }
-
-    // Set up isolation environment
-    buildIsolatedEnv(worktreeDir, dshHome, dshAgentsHome)
-
-    // Run the agent task
-    const result = await runTask(worktreeDir, task, timeoutMs)
-
-    // Extract telemetry
-    const metrics = extractTelemetry(result.telemetryPath, result.sessionPath, result.durationMs)
-
-    const evalResult: EvaluateResult = {
-      taskId: task.id as string,
-      passed: result.passed,
-      metrics,
-      telemetryPath: result.telemetryPath,
-      sessionPath: result.sessionPath,
-    }
-    if (result.graderOutput !== undefined) {
-      evalResult.graderOutput = result.graderOutput
-    }
-    if (result.error !== undefined) {
-      evalResult.error = result.error
-    }
-    return evalResult
-  } finally {
-    cleanup()
-  }
+interface EvaluationOutcome {
+  result: EvaluateResult
+  telemetry: TelemetrySummary
 }
 
 /**
- * Create a git worktree for isolated evaluation.
+ * Create an isolated git worktree for evaluation.
  *
- * @param baseBranch - Base branch or commit to create worktree from.
- * @returns Path to the created worktree.
+ * @param repoRoot - Root of the git repository
+ * @param branchName - Name for the new branch
+ * @param baseBranch - Base branch to create from
+ * @param worktreeParent - Parent directory for worktrees
+ * @returns Path to the created worktree
  */
-function createWorktree(baseBranch: string): string {
-  const worktreeId = `rsi-eval-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-  const worktreeDir = resolve(join(process.cwd(), '.dsh-worktrees', worktreeId))
+function createWorktree(
+  repoRoot: string,
+  branchName: string,
+  baseBranch: string,
+  worktreeParent: string,
+): string {
+  const worktreePath = join(worktreeParent, `rsi-eval-${branchName}`)
 
   // Ensure parent directory exists
-  mkdirSync(join(process.cwd(), '.dsh-worktrees'), { recursive: true })
+  if (!existsSync(worktreeParent)) {
+    mkdirSync(worktreeParent, { recursive: true })
+  }
 
   // Create worktree
-  execSync(`git worktree add "${worktreeDir}" ${baseBranch}`, {
-    cwd: process.cwd(),
+  execSync(`git worktree add -b ${branchName} "${worktreePath}" ${baseBranch}`, {
+    cwd: repoRoot,
     stdio: 'pipe',
   })
 
-  return worktreeDir
+  return worktreePath
 }
 
 /**
- * Build isolated environment variables for evaluation.
+ * Remove a git worktree and its branch.
  *
- * @param worktreeDir - Path to the worktree.
- * @param dshHome - Optional custom DSH_HOME path.
- * @param dshAgentsHome - Optional custom DSH_AGENTS_HOME path.
- * @returns Environment variables for the evaluation.
+ * @param repoRoot - Root of the git repository
+ * @param worktreePath - Path to the worktree to remove
+ * @param branchName - Name of the branch to delete
  */
-function buildIsolatedEnv(
-  worktreeDir: string,
-  dshHome?: string,
-  dshAgentsHome?: string,
-): Record<string, string> {
-  const baseDshHome = dshHome ?? join(worktreeDir, '.dsh-home')
-  const baseAgentsHome = dshAgentsHome ?? join(worktreeDir, '.dsh-agents')
-
-  mkdirSync(baseDshHome, { recursive: true })
-  mkdirSync(baseAgentsHome, { recursive: true })
-
-  return {
-    DSH_HOME: baseDshHome,
-    DSH_AGENTS_HOME: baseAgentsHome,
-    DSH_WORKTREE: worktreeDir,
-    PATH: process.env.PATH ?? '',
-    NODE_ENV: 'test',
-  }
-}
-
-/**
- * Remove a worktree directory.
- *
- * @param worktreeDir - Path to worktree directory to remove
- */
-function rmWorktree(worktreeDir: string): void {
+function removeWorktree(repoRoot: string, worktreePath: string, branchName: string): void {
   try {
-    if (existsSync(worktreeDir)) {
-      rmSync(worktreeDir, { recursive: true, force: true })
-    }
-  } catch {
-    // Worktree removal is best-effort; log but don't fail evaluation
-  }
-}
-
-/**
- * Apply task setup to the worktree.
- *
- * @param worktreeDir - Path to the worktree.
- * @param setup - Task setup configuration.
- */
-function applySetup(worktreeDir: string, setup: Record<string, unknown>): void {
-  // Create files
-  if (setup.files && typeof setup.files === 'object') {
-    for (const [path, content] of Object.entries(setup.files)) {
-      const filePath = join(worktreeDir, path)
-      mkdirSync(join(filePath, '..'), { recursive: true })
-      writeFileSync(filePath, content as string, 'utf-8')
-    }
-  }
-
-  // Set up git state
-  if (setup.gitState) {
-    execSync(`git checkout ${setup.gitState}`, {
-      cwd: worktreeDir,
+    execSync(`git worktree remove --force "${worktreePath}"`, {
+      cwd: repoRoot,
       stdio: 'pipe',
     })
+    execSync(`git branch -D ${branchName}`, {
+      cwd: repoRoot,
+      stdio: 'pipe',
+    })
+  } catch {
+    // Best-effort cleanup
+  }
+}
+
+/**
+ * Apply task setup to a worktree.
+ *
+ * @param worktreePath - Path to the worktree
+ * @param task - Task definition with setup configuration
+ */
+function applySetup(worktreePath: string, task: ReplayTask): void {
+  // Create files
+  if (task.setup.files) {
+    for (const [filePath, content] of Object.entries(task.setup.files)) {
+      const fullPath = join(worktreePath, filePath)
+      const dir = fullPath.split('/').slice(0, -1).join('/')
+      if (!existsSync(dir)) {
+        mkdirSync(dir, { recursive: true })
+      }
+      writeFileSync(fullPath, content, 'utf-8')
+    }
   }
 
   // Run setup commands
-  if (Array.isArray(setup.commands)) {
-    for (const cmd of setup.commands) {
-      execSync(cmd, {
-        cwd: worktreeDir,
+  if (task.setup.commands) {
+    for (const command of task.setup.commands) {
+      execSync(command, {
+        cwd: worktreePath,
         stdio: 'pipe',
-        timeout: 60000,
       })
     }
   }
 }
 
 /**
- * Run a task in the isolated worktree.
+ * Build isolated environment variables for DSH.
  *
- * @param worktreeDir - Path to the worktree.
- * @param task - Task definition.
- * @param timeoutMs - Maximum execution time.
- * @returns Result with telemetry paths and pass/fail status.
+ * @param dshHome - Root directory for DSH_HOME isolation
+ * @param dshAgentsHome - Root directory for DSH_AGENTS_HOME isolation
+ * @param worktreePath - Path to the worktree
+ * @returns Environment variables object
+ */
+function buildIsolatedEnv(
+  dshHome: string,
+  dshAgentsHome: string,
+  worktreePath: string,
+): Record<string, string> {
+  return {
+    DSH_HOME: dshHome,
+    DSH_AGENTS_HOME: dshAgentsHome,
+    DSH_WORKTREE: worktreePath,
+    PATH: process.env.PATH ?? '/usr/bin:/bin',
+    NODE_ENV: 'test',
+  }
+}
+
+/**
+ * Generate a Cordis overlay patch from a SurfaceSpec.
+ *
+ * Creates a YAML patch file that can be passed to dsh --patch.
+ *
+ * @param spec - SurfaceSpec to convert
+ * @param outputPath - Path to write the overlay file
+ */
+function generateOverlay(spec: SurfaceSpec, outputPath: string): void {
+  const overlay = {
+    patches: [
+      {
+        id: 'system-prompt',
+        patch: {
+          config: {
+            personaPrefix: spec.prompt.system,
+          },
+        },
+      },
+    ],
+    inserts: [],
+  }
+
+  // Add skill inserts if skills are defined
+  if (spec.skills.length > 0) {
+    for (const skill of spec.skills) {
+      if (skill.enabled !== false) {
+        overlay.inserts.push({
+          id: `skill-${skill.name}`,
+          plugin: '@deepseek-ai/dsh-skill-filesystem',
+          config: {
+            customSkillDirs: [skill.path],
+            includeDefaultRoots: false,
+          },
+        })
+      }
+    }
+  }
+
+  writeFileSync(outputPath, JSON.stringify(overlay, null, 2), 'utf-8')
+}
+
+/**
+ * Resolve the session log path for a completed run.
+ *
+ * @param dshHome - DSH_HOME directory
+ * @param worktreePath - Worktree path (used as cwd for project key)
+ * @param sessionId - Session identifier
+ * @returns Path to the session log file
+ */
+function resolveSessionPath(dshHome: string, worktreePath: string, sessionId: string): string {
+  // Project key format: '--<slug>--' where slug is derived from cwd
+  const slug = worktreePath
+    .replace(/[^a-zA-Z0-9]/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 251)
+
+  const projectKey = slug ? `--${slug}--` : '_no-cwd'
+  const sessionDir = join(dshHome, 'sessions', projectKey, sessionId)
+
+  // Look for session.vN.jsonl.zstd (highest version)
+  const versions = [4, 3, 2, 1, 0]
+  for (const version of versions) {
+    const filename = version === 0
+      ? 'session.jsonl.zstd'
+      : `session.v${version}.jsonl.zstd`
+    const path = join(sessionDir, filename)
+    if (existsSync(path)) {
+      return path
+    }
+  }
+
+  // Fallback to uncompressed
+  const fallbackPath = join(sessionDir, 'session.jsonl')
+  if (existsSync(fallbackPath)) {
+    return fallbackPath
+  }
+
+  return join(sessionDir, 'session.v4.jsonl.zstd')
+}
+
+/**
+ * Run a single task in an isolated worktree.
+ *
+ * Spawns the dsh CLI with the headless profile, captures telemetry,
+ * runs the grader, and extracts metrics.
+ *
+ * @param task - Task definition
+ * @param spec - SurfaceSpec to apply
+ * @param options - Evaluation options
+ * @returns Evaluation outcome with result and telemetry
  */
 async function runTask(
-  worktreeDir: string,
-  task: Record<string, unknown>,
-  timeoutMs: number,
-): Promise<{
-  passed: boolean
-  telemetryPath: string
-  sessionPath: string
-  graderOutput?: string
-  error?: string
-  durationMs: number
-}> {
-  const telemetryPath = join(worktreeDir, '.dsh-telemetry.ndjson')
-  const sessionPath = join(worktreeDir, '.dsh-session.jsonl')
+  task: ReplayTask,
+  spec: SurfaceSpec,
+  options: EvaluateOptions,
+): Promise<EvaluationOutcome> {
+  const repoRoot = process.cwd()
+  const worktreeParent = options.worktreeParent ?? '/mnt/workspace/tmp'
+  const branchName = `rsi-eval-${task.id}-${Date.now()}`
+  const dshHome = options.dshHome ?? join(repoRoot, '.dsh-eval-home')
+  const dshAgentsHome = options.dshAgentsHome ?? join(repoRoot, '.dsh-eval-agents')
+
+  let worktreePath: string | null = null
 
   try {
-    // This is a placeholder for the actual agent execution
-    // In a real implementation, this would invoke the dsh CLI or agent API
-    // For now, we simulate a successful run
+    // Create isolated worktree
+    worktreePath = createWorktree(repoRoot, branchName, options.baseBranch ?? 'HEAD', worktreeParent)
 
-    const grader = task.grader as Record<string, unknown>
-    const graderResult = runGrader(worktreeDir, grader, timeoutMs)
+    // Apply task setup
+    applySetup(worktreePath, task)
 
-    const result: {
-      passed: boolean
-      telemetryPath: string
-      sessionPath: string
-      graderOutput?: string
-      error?: string
-      durationMs: number
-    } = {
-      passed: graderResult.passed,
+    // Generate overlay patch
+    const overlayPath = join(worktreePath, '.rsi-overlay.json')
+    generateOverlay(spec, overlayPath)
+
+    // Build isolated environment
+    const env = buildIsolatedEnv(dshHome, dshAgentsHome, worktreePath)
+
+    // Spawn dsh CLI
+    const startTime = Date.now()
+    const dshArgs = [
+      '--profile', 'headless',
+      '--json',
+      '--patch', overlayPath,
+      task.prompt,
+    ]
+
+    const dshProcess = spawn('dsh', dshArgs, {
+      cwd: worktreePath,
+      env: { ...process.env, ...env },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    })
+
+    let stdout = ''
+    let stderr = ''
+
+    dshProcess.stdout?.on('data', (data) => {
+      stdout += data.toString()
+    })
+
+    dshProcess.stderr?.on('data', (data) => {
+      stderr += data.toString()
+    })
+
+    const exitCode = await new Promise<number>((resolve) => {
+      dshProcess.on('close', resolve)
+    })
+
+    const durationMs = Date.now() - startTime
+
+    // Write telemetry to file
+    const telemetryPath = join(worktreePath, '.rsi-telemetry.ndjson')
+    writeFileSync(telemetryPath, stdout, 'utf-8')
+
+    // Resolve session path
+    // Extract session ID from NDJSON (first session event)
+    let sessionId = 'unknown'
+    const lines = stdout.trim().split('\n').filter(line => line.trim())
+    for (const line of lines) {
+      try {
+        const event = JSON.parse(line)
+        if (event.type === 'session' && event.sessionId) {
+          sessionId = event.sessionId
+          break
+        }
+      } catch {
+        // Skip malformed lines
+      }
+    }
+
+    const sessionPath = resolveSessionPath(dshHome, worktreePath, sessionId)
+
+    // Extract telemetry
+    const telemetry = extractTelemetry(stdout, sessionPath, durationMs)
+
+    // Run grader
+    let graderOutput = ''
+    let passed = false
+
+    try {
+      const graderResult = execSync(task.grader.command, {
+        cwd: worktreePath,
+        encoding: 'utf-8',
+        timeout: task.grader.timeoutMs ?? 30000,
+        stdio: 'pipe',
+      })
+      graderOutput = graderResult
+      passed = exitCode === 0 && (
+        task.grader.expectExitCode === undefined ||
+        exitCode === task.grader.expectExitCode
+      ) && (
+        task.grader.expectOutput === undefined ||
+        graderOutput.includes(task.grader.expectOutput)
+      )
+    } catch (error) {
+      graderOutput = error instanceof Error ? error.message : String(error)
+      passed = false
+    }
+
+    const result: EvaluateResult = {
+      taskId: task.id,
+      passed,
+      metrics: telemetry,
       telemetryPath,
       sessionPath,
-      durationMs: 0,
+      graderOutput,
+      error: stderr || undefined,
     }
 
-    if (graderResult.output !== undefined) {
-      result.graderOutput = graderResult.output
-    }
-
-    if (graderResult.error !== undefined) {
-      result.error = graderResult.error
-    }
-
-    return result
-  } catch (err) {
-    return {
-      passed: false,
-      telemetryPath,
-      sessionPath,
-      error: String(err),
-      durationMs: 0,
+    return { result, telemetry }
+  } finally {
+    // Clean up worktree
+    if (worktreePath && !options.preserveWorktree) {
+      removeWorktree(repoRoot, worktreePath, branchName)
     }
   }
 }
 
 /**
- * Run the grader command for a task.
+ * Evaluate a SurfaceSpec against a task in an isolated worktree.
  *
- * @param worktreeDir - Path to the worktree.
- * @param grader - Grader configuration.
- * @param timeoutMs - Maximum execution time.
- * @returns Grader result with pass/fail and output.
+ * @param specPath - Path to the SurfaceSpec JSON file
+ * @param taskPath - Path to the task definition JSON file
+ * @param options - Additional evaluation options
+ * @returns Evaluation result with telemetry
  */
-function runGrader(
-  worktreeDir: string,
-  grader: Record<string, unknown>,
-  timeoutMs: number,
-): { passed: boolean; output?: string; error?: string } {
-  if (grader.type !== 'command') {
-    return { passed: false, error: `Unknown grader type: ${grader.type}` }
+export async function evaluate(
+  specPath: string,
+  taskPath: string,
+  options: Partial<EvaluateOptions> = {},
+): Promise<EvaluateResult> {
+  // Load and validate spec
+  const specContent = readFileSync(specPath, 'utf-8')
+  const spec = JSON.parse(specContent) as SurfaceSpec
+  validateSurfaceSpec(spec)
+
+  // Load task
+  const taskContent = readFileSync(taskPath, 'utf-8')
+  const task = JSON.parse(taskContent) as ReplayTask
+
+  // Merge options
+  const fullOptions: EvaluateOptions = {
+    specPath,
+    taskPath,
+    ...options,
   }
 
-  const command = grader.command as string
-  const expectOutput = grader.expectOutput as string | undefined
-  const graderTimeout = (grader.timeoutMs as number | undefined) ?? timeoutMs
+  // Run task
+  const { result } = await runTask(task, spec, fullOptions)
 
-  try {
-    const result = execSync(command, {
-      cwd: worktreeDir,
-      encoding: 'utf-8',
-      timeout: graderTimeout,
-      stdio: 'pipe',
-    })
-
-    const passed = result.trim() === '' || (expectOutput ? result.includes(expectOutput) : true)
-
-    return {
-      passed,
-      output: result,
-    }
-  } catch (err: unknown) {
-    const error = err as { stdout?: string; stderr?: string }
-    return {
-      passed: false,
-      output: error.stdout ?? '',
-      error: error.stderr ?? String(err),
-    }
-  }
+  return result
 }
