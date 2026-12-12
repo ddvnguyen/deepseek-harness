@@ -10,11 +10,22 @@ import { projectToolSchema } from '@deepseek-ai/dsh-tools'
 import { jsonSchemaToTs } from './ts-types.ts'
 import type { ToolSdkSchema } from './ts-types.ts'
 
-/** The model-facing statement of the `codemode` collapse. Same enforcement as `ptc` (only `run_code` is directly callable), plus the on-demand discovery route: the upfront SDK declares core tools only, and every other tool is reached through the `codemode` sandbox helpers. */
+/**
+ * The model-facing statement of the `codemode` collapse. Same enforcement as
+ * `ptc` (only `run_code` is directly callable), plus the on-demand discovery
+ * route: the upfront SDK declares core tools only, and every other tool is
+ * reached through the `codemode` sandbox helpers.
+ */
 export const CODEMODE_ONLY_INSTRUCTION = '`run_code` is the only tool you can call directly — a tool call naming any other tool fails. The SDK below declares core tools only; reach every other tool from inside the program through the `codemode` helpers (`ALL_TOOLS`, `searchTools`, `describeTool`, `describeNamespace`, `api`).'
 
 /**
- * Discovery-helper guidance appended to the `tools:sdk` section under codemode only. It names the `codemode` sandbox namespace the `run_code` bridge injects for codemode runs, so the model learns the on-demand route from the same prefix-cached section that omits the non-core declarations. Discovery results return through `run_code` tool results at the append-only conversation tail — never into this section — so fetching a declaration cannot shift the Layer 1 prompt prefix.
+ * Discovery-helper guidance appended to the `tools:sdk` section under codemode
+ * only. It names the `codemode` sandbox namespace the `run_code` bridge
+ * injects for codemode runs, so the model learns the on-demand route from the
+ * same prefix-cached section that omits the non-core declarations. Discovery
+ * results return through `run_code` tool results at the append-only
+ * conversation tail — never into this section — so fetching a declaration
+ * cannot shift the Layer 1 prompt prefix.
  */
 export const CODEMODE_DISCOVERY_FOOTER = `
 
@@ -31,7 +42,11 @@ The declarations above cover core tools only. Inside the program a \`codemode\` 
 Fetch a declaration before calling an omitted tool; the fetched text arrives as a tool result, not as a prompt change.`
 
 /**
- * Core tools whose TypeScript declarations stay in the upfront `tools:sdk` prompt section under codemode; every other visible tool is omitted from the section and reached on demand through the `codemode` sandbox discovery helpers. Defaults cover core filesystem/shell/interaction tools plus the skill loader; deployments override them through the executor config.
+ * Core tools whose TypeScript declarations stay in the upfront `tools:sdk`
+ * prompt section under codemode; every other visible tool is omitted from the
+ * section and reached on demand through the `codemode` sandbox discovery
+ * helpers. Defaults cover core filesystem/shell/interaction tools plus the
+ * skill loader; deployments override them through the executor config.
  */
 export const DEFAULT_CORE_TOOLS: readonly string[] = [
   'read',
@@ -80,7 +95,10 @@ export function toolNamespace(name: string): string {
 }
 
 /**
- * Project visible definitions onto the codemode discovery catalog: the full SDK projection plus each entry's namespace. The transport resolves these per execution from the same definitions the SDK section renders, so a fetched declaration can never disagree with a declared one.
+ * Project visible definitions onto the codemode discovery catalog: the full
+ * SDK projection plus each entry's namespace. The transport resolves these
+ * per execution from the same definitions the SDK section renders, so a
+ * fetched declaration can never disagree with a declared one.
  * @param definitions - the calling execution's visible capability definitions.
  * @returns one catalog entry per definition, excluding the reserved transport.
  */
@@ -95,7 +113,11 @@ export function codemodeCatalog(definitions: readonly ToolDefinition[]): Codemod
 }
 
 /**
- * Project the codemode upfront SDK: only the configured core tool names present in the visible definitions, in stable SDK order. Core names absent from the visible set are omitted — a deployment without that tool simply declares less — so minimal compositions assemble without listing tools they never registered.
+ * Project the codemode upfront SDK: only the configured core tool names
+ * present in the visible definitions, in stable SDK order. Core names absent
+ * from the visible set are omitted — a deployment without that tool simply
+ * declares less — so minimal compositions assemble without listing tools
+ * they never registered.
  * @param definitions - the calling scope's visible capability definitions.
  * @param coreTools - the configured core tool names.
  * @returns the core-only SDK entries.
@@ -120,7 +142,10 @@ function tokenize(value: string): string[] {
 }
 
 /**
- * Score one catalog entry against query terms: exact token hits weigh name (3) over namespace (2) over description (1), with a half-weight substring fallback so prefixes and compounds still match. Deterministic for a fixed catalog and query; ties break by name in the caller.
+ * Score one catalog entry against query terms: exact token hits weigh name
+ * (3) over namespace (2) over description (1), with a half-weight substring
+ * fallback so prefixes and compounds still match. Deterministic for a fixed
+ * catalog and query; ties break by name in the caller.
  * @param entry - the catalog entry, with pre-tokenized fields.
  * @param terms - the deduplicated query tokens.
  * @returns the relevance score (0 when nothing matches).
@@ -146,10 +171,14 @@ function scoreCatalogEntry(
 }
 
 /**
- * Rank one SDK catalog against a free-text query, optionally restricted to one namespace. Zero-score entries never return; ties break by name so repeated queries are stable.
+ * Rank one SDK catalog against a free-text query, optionally restricted to
+ * one namespace. Zero-score entries never return; ties break by name so
+ * repeated queries are stable.
  * @param catalog - the full SDK projection snapshot for this run.
  * @param query - the free-text query; blank queries return no results.
- * @param options - result cap (`limit`, default {@link CODEMODE_SEARCH_DEFAULT_LIMIT}, clamped to {@link CODEMODE_SEARCH_MAX_LIMIT}) and optional namespace filter.
+ * @param options - result cap (`limit`, default
+ *   {@link CODEMODE_SEARCH_DEFAULT_LIMIT}, clamped to
+ *   {@link CODEMODE_SEARCH_MAX_LIMIT}) and optional namespace filter.
  * @returns ranked compact entries, at most `limit`.
  */
 export function searchCodemodeCatalog(
@@ -184,7 +213,8 @@ export function searchCodemodeCatalog(
 }
 
 /**
- * Render one catalog entry's full TypeScript declaration for `describeTool`: the same `jsonSchemaToTs` projection the `tools:sdk` section renders.
+ * Render one catalog entry's full TypeScript declaration for `describeTool`:
+ * the same `jsonSchemaToTs` projection the `tools:sdk` section renders.
  * @param entry - the SDK catalog entry to describe.
  * @returns the declaration text for the tool's arguments and output value.
  */
@@ -234,7 +264,11 @@ function asQueryArg(args: unknown, fn: string): { query: string; limit?: number;
 }
 
 /**
- * Build the `codemode` sandbox namespace for one `run_code` execution: the on-demand discovery surface over the run's full tool catalog. Every helper returns lossless JSON through the normal tool-result path, so fetched declarations land at the append-only conversation tail and the Layer 1 prompt prefix stays byte-stable.
+ * Build the `codemode` sandbox namespace for one `run_code` execution: the
+ * on-demand discovery surface over the run's full tool catalog. Every helper
+ * returns lossless JSON through the normal tool-result path, so fetched
+ * declarations land at the append-only conversation tail and the Layer 1
+ * prompt prefix stays byte-stable.
  * @param catalog - the full SDK projection snapshot for this run.
  * @param resolveInstructions - best-effort MCP server instructions by namespace.
  * @returns the `codemode` binding namespace for the run's binding list.

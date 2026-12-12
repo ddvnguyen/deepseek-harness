@@ -470,7 +470,11 @@ function incompleteCatalogNotice(): string {
 }
 
 /**
- * Model-facing catalog usage guidance per presentation mode and catalog size. `names-only` catalogs route description matching through `skill({ query })` instead of the upfront list; `full` and `compact` keep the name-or-description rule. The `full`-mode texts are byte-stable with the pre-compact catalog contract.
+ * Model-facing catalog usage guidance per presentation mode and catalog size.
+ * `names-only` catalogs route description matching through `skill({ query })`
+ * instead of the upfront list; `full` and `compact` keep the
+ * name-or-description rule. The `full`-mode texts are byte-stable with the
+ * pre-compact catalog contract.
  */
 function catalogGuidance(entryCount: number, mode: SkillCatalogMode): string[] {
   if (entryCount === 0) {

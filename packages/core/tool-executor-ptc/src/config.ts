@@ -12,11 +12,15 @@ export interface Config {
   /** Maximum overlapping concurrency-safe program subcalls. */
   maxParallelSubCalls: number
   /**
-   * Model presentation. `ptc` sends only `run_code` plus a generated SDK for every visible tool; `codemode` sends `run_code` plus a core-only SDK and on-demand `codemode` discovery helpers inside the sandbox.
+   * Model presentation. `ptc` sends only `run_code` plus a generated SDK for
+   * every visible tool; `codemode` sends `run_code` plus a core-only SDK and
+   * on-demand `codemode` discovery helpers inside the sandbox.
    */
   presentation: PtcPresentation
   /**
-   * Core tool names that stay declared upfront under `codemode` presentation. Only names present in the visible set are declared; absent names are omitted. Ignored under `ptc`.
+   * Core tool names that stay declared upfront under `codemode` presentation.
+   * Only names present in the visible set are declared; absent names are
+   * omitted. Ignored under `ptc`.
    */
   coreTools: string[]
 }

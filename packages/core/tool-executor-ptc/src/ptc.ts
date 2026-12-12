@@ -204,7 +204,11 @@ function resolveSandboxPolicy(ctx: Context, exec: ToolRunContext): SandboxExecut
 }
 
 /**
- * Read one MCP server's attributed instructions for codemode `describeNamespace`, resolved through the same system-prompt assembly the model sees (`mcp:<server>` section). Best-effort: assembly failures or a missing section resolve to an empty string rather than failing the discovery call — the tool list is the authoritative payload.
+ * Read one MCP server's attributed instructions for codemode
+ * `describeNamespace`, resolved through the same system-prompt assembly the
+ * model sees (`mcp:<server>` section). Best-effort: assembly failures or a
+ * missing section resolve to an empty string rather than failing the discovery
+ * call — the tool list is the authoritative payload.
  * @param ctx - executor context owning the prompt service.
  * @param server - the MCP server namespace (the `mcp__<server>__` infix).
  * @param agent - the calling agent, when the program runs on one's behalf.

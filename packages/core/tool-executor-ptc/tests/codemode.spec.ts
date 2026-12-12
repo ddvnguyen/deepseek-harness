@@ -37,10 +37,6 @@ class FakeRuntime extends PtcRuntime {
   behavior: (request: PtcRunRequest) => Promise<PtcRunResult> = () => Promise.resolve({ output: [] })
   lastRequest?: PtcRunRequest
 
-  constructor(ctx: Context) {
-    super(ctx)
-  }
-
   run(request: PtcRunRequest): Promise<PtcRunResult> {
     this.lastRequest = request
     return this.behavior(request)
@@ -190,7 +186,7 @@ describe('codemode presentation', () => {
     }
   })
 
-  it("codemode contributes exactly [run_code] and states the codemode-only rule", async () => {
+  it('codemode contributes exactly [run_code] and states the codemode-only rule', async () => {
     const { ctx, systemPrompt } = await setup({ presentation: 'codemode' })
     try {
       registerTool(ctx, 'read', 'Read a file.')
