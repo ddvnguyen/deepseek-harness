@@ -1897,7 +1897,7 @@ A fixed foreground workflow starts one fresh structured child per round; the mod
 
 ### `skill`
 
-Load the full instructions for a skill. Call it before acting on a task that names or clearly matches a skill in the session skill catalog.
+Load the full instructions for a skill. Call it before acting on a task that names or clearly matches a skill in the session skill catalog. Pass { query } to search the catalog when the catalog lists names only.
 
 ```json
 {
@@ -1905,12 +1905,13 @@ Load the full instructions for a skill. Call it before acting on a task that nam
   "properties": {
     "name": {
       "type": "string",
-      "description": "The exact skill name from the available skills list."
+      "description": "The exact skill name from the available skills list. Provide either name or query."
+    },
+    "query": {
+      "type": "string",
+      "description": "Free-text search over skill names and descriptions; returns matching names without loading bodies."
     }
-  },
-  "required": [
-    "name"
-  ]
+  }
 }
 ```
 

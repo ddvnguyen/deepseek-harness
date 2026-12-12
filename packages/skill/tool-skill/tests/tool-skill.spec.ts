@@ -1002,7 +1002,10 @@ describe('dsh-tool-skill', () => {
     expect(result.error?.info?.code).toBe('INVALID_TOOL_OUTPUT')
     const block = result.content[0]
     if (block?.type !== 'text') throw new Error('expected text tool result')
-    expect(block.text).toContain('value.resourceBase')
+    // The output schema is now a oneOf union (load shape vs search shape), so
+    // a rogue resourceBase fails branch matching rather than naming the inner
+    // path. The boundary rejection contract is the code above, not the path.
+    expect(block.text).toContain('must match exactly one oneOf branch')
   })
 
   it('returns isError for unknown, invalid, and model-disabled skills', async () => {
@@ -1236,5 +1239,205 @@ describe('user-explicit invocation injection', () => {
       .filter(message => (message.source as { kind?: string }).kind === 'skill-invocation')
       .map(message => (message.source as { name: string }).name)
     expect(invoked).toEqual(['shared-skill'])
+  })
+})
+
+describe('compact skill catalogs and query discovery', () => {
+  async function rejectsConfig(config: toolSkill.Config): Promise<string> {
+    const home = await tempDir('tool-compact-config')
+    const ctx = new Context()
+    provideWorkingDirectoryFixture(ctx, home)
+    await ctx.plugin(SystemPrompt)
+    await ctx.plugin(ToolRuntime)
+    await ctx.plugin(SessionProjectionRegistry)
+    await ctx.plugin(NativeToolExecutor)
+    await ctx.plugin(AgentRegistry)
+    await ctx.plugin(SkillRegistry)
+    await ctx.plugin(SkillFileSystem, { dshHome: join(home, '.dsh'), agentsHome: join(home, '.agents'), watch: false })
+    try {
+      await ctx.plugin(toolSkill, config)
+      return 'applied'
+    } catch (error: unknown) {
+      return error instanceof Error ? error.message : String(error)
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  }
+
+  it('validates the compact catalog and search limit configuration', async () => {
+    expect(await rejectsConfig({ catalogCompactMaxLength: 2 })).toContain('greater than or equal to 3')
+    expect(await rejectsConfig({ catalogSearchLimit: 0 })).toContain('between 1 and 50')
+    expect(await rejectsConfig({ catalogSearchLimit: 51 })).toContain('between 1 and 50')
+    expect(await rejectsConfig({ catalogSearchLimit: 1.5 })).toContain('between 1 and 50')
+    expect(await rejectsConfig({ catalogMode: 'compact', catalogSearchLimit: 8 })).toBe('applied')
+    expect(() => toolSkill.Config({ catalogMode: 'everywhere' } as never)).toThrow()
+  })
+
+  it('renders a truncated compact catalog that keeps the load guidance', async () => {
+    const home = await tempDir('tool-compact-catalog')
+    const ctx = await setup(home, { catalogMode: 'compact', catalogCompactMaxLength: 24 })
+    ctx.skills.register({
+      name: 'deploy-skill',
+      description: 'Deploys the application to the staging environment.',
+      source: 'runtime',
+      content: 'Deploy body.',
+    })
+    const prefix = await composePrefix(ctx, '/workspace')
+    expect(prefix).toHaveLength(1)
+    const message = prefix[0]
+    if (message?.role !== 'user') throw new Error('expected catalog message')
+    expect(message.source).toMatchObject({
+      kind: 'skill-catalog',
+      form: 'catalog',
+      entries: [{ name: 'deploy-skill', description: 'Deploys the applicati...' }],
+    })
+    const text = JSON.stringify(message.content)
+    expect(text).not.toContain('staging environment')
+    expect(text).toContain('call the `skill` tool with the exact skill name')
+  })
+
+  it('renders a names-only catalog and routes description matching through skill({ query })', async () => {
+    const home = await tempDir('tool-names-only')
+    const ctx = await setup(home, { catalogMode: 'names-only' })
+    ctx.skills.register({
+      name: 'deploy-skill',
+      description: 'Deploys the application to staging.',
+      source: 'runtime',
+      content: 'Deploy body.',
+    })
+    const prefix = await composePrefix(ctx, '/workspace')
+    expect(prefix).toHaveLength(1)
+    const message = prefix[0]
+    if (message?.role !== 'user') throw new Error('expected catalog message')
+    expect(message.source).toMatchObject({
+      kind: 'skill-catalog',
+      form: 'catalog',
+      entries: [{ name: 'deploy-skill', description: '' }],
+    })
+    const text = JSON.stringify(message.content)
+    expect(text).toContain('- `deploy-skill`')
+    expect(text).not.toContain('Deploys the application')
+    expect(text).toContain('{ query }')
+  })
+
+  it('publishes a names-only replacement catalog when the skill set changes', async () => {
+    const home = await tempDir('tool-names-only-update')
+    const ctx = await setup(home, { catalogMode: 'names-only' })
+    ctx.skills.register({ name: 'first-skill', description: 'First skill', source: 'runtime', content: 'First body.' })
+    const session = Session.create(brandString<SessionId>('names-only-update'))
+    const agent = sessionAgent(session)
+    openMessageTurn(session)
+
+    await fireStep(ctx, agent, 1, 1)
+    expect(catalogMessages(session)).toHaveLength(1)
+
+    ctx.skills.register({ name: 'second-skill', description: 'Second skill', source: 'runtime', content: 'Second body.' })
+    await fireStep(ctx, agent, 1, 2)
+
+    const addition = catalogMessages(session)[1]
+    if (addition?.type !== 'user/message') throw new Error('expected catalog addition')
+    expect(addition.data.source).toMatchObject({ kind: 'skill-catalog', form: 'catalog', update: true })
+    const text = JSON.stringify(addition.data.content)
+    expect(text).toContain('- `first-skill`')
+    expect(text).toContain('- `second-skill`')
+    expect(text).toContain('names only')
+  })
+
+  it('searches the catalog without loading bodies', async () => {
+    const home = await tempDir('tool-query')
+    const ctx = await setup(home)
+    ctx.skills.register({ name: 'deploy-skill', description: 'Deploys the application to staging.', source: 'runtime', content: 'Deploy body.' })
+    ctx.skills.register({ name: 'review-skill', description: 'Reviews code changes.', source: 'runtime', content: 'Review body.' })
+
+    const found = await executeToolFixture(ctx, { signal: testToolSignal, callId: brandString<ToolCallId>('q1'), name: 'skill', arguments: { query: 'staging deploy' } })
+    expect(found.isError).toBe(false)
+    if (found.isError) throw new Error('expected skill search success')
+    expect(found.value).toEqual({
+      results: [{ name: 'deploy-skill', description: 'Deploys the application to staging.' }],
+    })
+    const block = found.content[0]
+    if (block?.type !== 'text') throw new Error('expected text search result')
+    expect(block.text).toContain('- `deploy-skill`: Deploys the application to staging.')
+    expect(found.value).not.toContain('Deploy body.')
+
+    const missed = await executeToolFixture(ctx, { signal: testToolSignal, callId: brandString<ToolCallId>('q2'), name: 'skill', arguments: { query: 'unrelated zzz' } })
+    expect(missed.isError).toBe(false)
+    if (missed.isError) throw new Error('expected empty search success')
+    expect(missed.value).toEqual({ results: [] })
+    const missedBlock = missed.content[0]
+    if (missedBlock?.type !== 'text') throw new Error('expected text search result')
+    expect(missedBlock.text).toContain('No skills match that query')
+
+    const both = await executeToolFixture(ctx, { signal: testToolSignal, callId: brandString<ToolCallId>('q3'), name: 'skill', arguments: { name: 'deploy-skill', query: 'deploy' } })
+    expect(both.isError).toBe(true)
+
+    const scoped = await executeToolFixture(ctx, {
+      signal: testToolSignal,
+      callId: brandString<ToolCallId>('q6'),
+      name: 'skill',
+      arguments: { query: 'staging deploy' },
+      agent: { session: { header: { cwd: home } } } as never,
+    })
+    expect(scoped.isError).toBe(false)
+    if (scoped.isError) throw new Error('expected agent-scoped search success')
+    expect(scoped.value).toEqual({
+      results: [{ name: 'deploy-skill', description: 'Deploys the application to staging.' }],
+    })
+
+    const empty = await executeToolFixture(ctx, { signal: testToolSignal, callId: brandString<ToolCallId>('q4'), name: 'skill', arguments: { query: '  ' } })
+    expect(empty.isError).toBe(true)
+
+    const missing = await executeToolFixture(ctx, { signal: testToolSignal, callId: brandString<ToolCallId>('q5'), name: 'skill', arguments: {} })
+    expect(missing.isError).toBe(true)
+    if (!missing.isError) throw new Error('expected invalid skill name failure')
+    expect(missing.content[0]?.type).toBe('text')
+    if (missing.content[0]?.type !== 'text') throw new Error('expected text failure')
+    expect(missing.content[0].text).toContain('invalid skill name')
+  })
+
+  it('exposes name and query parameters and presents query calls distinctly', async () => {
+    const home = await tempDir('tool-query-schema')
+    const ctx = await setup(home)
+    const schemas = ctx.tools.schemas()
+    expect(schemas.map(tool => tool.name)).toEqual(['skill'])
+    const parameters = schemas[0]!.parameters as { properties: Record<string, unknown> }
+    expect(Object.keys(parameters.properties ?? {}).sort())
+      .toEqual(['name', 'query'])
+    expect(ctx.tools.get('skill')?.presentCall?.({ query: 'deploy help' })).toEqual({
+      card: 'generic',
+      title: 'Search skills for "deploy help"',
+      kind: 'read',
+      rawInput: 'deploy help',
+    })
+    expect(ctx.tools.get('skill')?.presentCall?.({ name: 'deploy-skill' })).toEqual({
+      card: 'generic',
+      title: 'Load skill deploy-skill',
+      kind: 'read',
+      rawInput: 'deploy-skill',
+    })
+  })
+
+  it('ranks skill summaries by name over description', () => {
+    const skills = [
+      { name: 'b-skill', description: 'shared words here' },
+      { name: 'a-skill', description: 'shared words here' },
+      { name: 'deploy-skill', description: 'Deploys the application.' },
+    ]
+    expect(toolSkill.searchSkillCatalog(skills, 'deploy').map(row => row.name)).toEqual(['deploy-skill'])
+    expect(toolSkill.searchSkillCatalog(skills, 'shared').map(row => row.name)).toEqual(['a-skill', 'b-skill'])
+    expect(toolSkill.searchSkillCatalog(skills, 'eploy').map(row => row.name)).toEqual(['deploy-skill'])
+    expect(toolSkill.searchSkillCatalog(skills, 'pplicat').map(row => row.name)).toEqual(['deploy-skill'])
+    expect(toolSkill.searchSkillCatalog([
+      { name: 'a-skill', description: 'shared words here' },
+      { name: 'b-skill', description: 'shared words here' },
+    ], 'shared').map(row => row.name)).toEqual(['a-skill', 'b-skill'])
+    expect(toolSkill.searchSkillCatalog([
+      { name: 'dup-skill', description: 'shared words here' },
+      { name: 'dup-skill', description: 'shared words here' },
+    ], 'shared').map(row => row.name)).toEqual(['dup-skill', 'dup-skill'])
+    expect(toolSkill.searchSkillCatalog(skills, '   ')).toEqual([])
+    expect(toolSkill.searchSkillCatalog(skills, 'deploy', 1)).toHaveLength(1)
+    expect(() => toolSkill.searchSkillCatalog(skills, 'deploy', 0)).toThrow('between 1 and 50')
+    expect(() => toolSkill.searchSkillCatalog(skills, 'deploy', 51)).toThrow('between 1 and 50')
   })
 })

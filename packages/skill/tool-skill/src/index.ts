@@ -27,6 +27,15 @@ export const name = 'tool-skill'
 export const inject = ['agents', 'tools', 'skills', 'workingDirectory']
 
 const DEFAULT_CATALOG_DESCRIPTION_MAX_LENGTH = 500
+/** Default description cap for `compact` catalog mode: one short line per skill. */
+const COMPACT_CATALOG_DESCRIPTION_MAX_LENGTH = 120
+/** Default result cap for `skill({ query })` discovery. */
+const DEFAULT_CATALOG_SEARCH_LIMIT = 8
+/** Hard result cap for `skill({ query })` discovery; bounds one discovery round-trip. */
+const CATALOG_SEARCH_MAX_LIMIT = 50
+
+/** Model-facing skill catalog presentation mode (see {@link Config.catalogMode}). */
+export type SkillCatalogMode = 'full' | 'compact' | 'names-only'
 /**
  * Durable provider and item records for one published session skill catalog. The catalog is a
  * `catalog`-form context, so it records the entries it published beside the
@@ -65,12 +74,74 @@ function catalogSourceEntries(
 export interface Config {
   /** Maximum normalized description length rendered in the session catalog; minimum 3. */
   catalogDescriptionMaxLength?: number
+  /**
+   * Catalog presentation: `full` (default) renders every model-invocable
+   * skill with its description; `compact` truncates each description to
+   * {@link Config.catalogCompactMaxLength}; `names-only` renders names alone
+   * and points the model at `skill({ query })` for descriptions. Compact
+   * modes keep the durable entry contract (`SkillCatalogSource.entries`)
+   * unchanged — only the rendered lengths shrink.
+   */
+  catalogMode?: SkillCatalogMode
+  /** Maximum normalized description length rendered in `compact` catalog mode; minimum 3. */
+  catalogCompactMaxLength?: number
+  /** Maximum results returned by `skill({ query })` discovery; an integer between 1 and 50. */
+  catalogSearchLimit?: number
 }
 
 /** Validate and default the model-facing skill catalog configuration. */
 export const Config: z<Config> = z.object({
   catalogDescriptionMaxLength: z.number().default(DEFAULT_CATALOG_DESCRIPTION_MAX_LENGTH),
+  catalogMode: z.union(['full', 'compact', 'names-only'] as const).default('full'),
+  catalogCompactMaxLength: z.number().default(COMPACT_CATALOG_DESCRIPTION_MAX_LENGTH),
+  catalogSearchLimit: z.number().default(DEFAULT_CATALOG_SEARCH_LIMIT),
 })
+
+/** Split free text into lowercase alphanumeric query tokens. */
+function tokenize(value: string): string[] {
+  return value.toLowerCase().split(/[^a-z0-9]+/g).filter(token => token.length > 0)
+}
+
+/**
+ * Rank skill summaries against a free-text query: exact name-token matches
+ * weigh 3, description-token matches weigh 1, with a half-weight substring
+ * fallback so prefixes and compounds still match. Zero-score entries never
+ * return; ties break by name so repeated queries are stable.
+ * @param skills - the model-invocable skill summaries to rank.
+ * @param query - the free-text query; blank queries return no results.
+ * @param limit - the maximum results; defaults to {@link DEFAULT_CATALOG_SEARCH_LIMIT}.
+ * @returns ranked `{ name, description }` rows, at most `limit`.
+ */
+export function searchSkillCatalog(
+  skills: readonly Pick<SkillSummary, 'name' | 'description'>[],
+  query: string,
+  limit: number = DEFAULT_CATALOG_SEARCH_LIMIT,
+): { name: string; description: string }[] {
+  if (!Number.isInteger(limit) || limit < 1 || limit > CATALOG_SEARCH_MAX_LIMIT) {
+    throw new Error(`skill search limit must be an integer between 1 and ${CATALOG_SEARCH_MAX_LIMIT}`)
+  }
+  const terms = [...new Set(tokenize(query))]
+  if (terms.length === 0) return []
+  return skills
+    .map((skill) => {
+      const nameTokens = new Set(tokenize(skill.name))
+      const descriptionTokens = new Set(tokenize(skill.description))
+      const name = skill.name.toLowerCase()
+      const description = skill.description.toLowerCase()
+      let score = 0
+      for (const term of terms) {
+        if (nameTokens.has(term)) score += 3
+        else if (name.includes(term)) score += 1.5
+        if (descriptionTokens.has(term)) score += 1
+        else if (description.includes(term)) score += 0.5
+      }
+      return { skill, score }
+    })
+    .filter(candidate => candidate.score > 0)
+    .sort((a, b) => b.score - a.score || (a.skill.name < b.skill.name ? -1 : a.skill.name > b.skill.name ? 1 : 0))
+    .slice(0, limit)
+    .map(candidate => ({ name: candidate.skill.name, description: candidate.skill.description }))
+}
 
 /**
  * Register the model-facing skill loader and its visibility-matched
@@ -81,56 +152,114 @@ export const Config: z<Config> = z.object({
 export function apply(ctx: Context, config: Config = {}): void {
   const catalogDescriptionMaxLength = config.catalogDescriptionMaxLength ?? DEFAULT_CATALOG_DESCRIPTION_MAX_LENGTH
   assertPositiveInteger('catalogDescriptionMaxLength', catalogDescriptionMaxLength, 3)
+  const catalogMode = config.catalogMode ?? 'full'
+  const catalogCompactMaxLength = config.catalogCompactMaxLength ?? COMPACT_CATALOG_DESCRIPTION_MAX_LENGTH
+  assertPositiveInteger('catalogCompactMaxLength', catalogCompactMaxLength, 3)
+  const catalogSearchLimit = config.catalogSearchLimit ?? DEFAULT_CATALOG_SEARCH_LIMIT
+  if (!Number.isInteger(catalogSearchLimit) || catalogSearchLimit < 1 || catalogSearchLimit > CATALOG_SEARCH_MAX_LIMIT) {
+    throw new Error(`tool-skill: catalogSearchLimit must be an integer between 1 and ${CATALOG_SEARCH_MAX_LIMIT}`)
+  }
+  const catalogEntryMaxLength = catalogMode === 'compact' ? catalogCompactMaxLength : catalogDescriptionMaxLength
 
   const skillTool = defineTool({
     name: 'skill',
-    description: 'Load the full instructions for a skill. Call it before acting on a task that names or clearly matches a skill in the session skill catalog.',
+    description: 'Load the full instructions for a skill. Call it before acting on a task that names or clearly matches a skill in the session skill catalog. Pass { query } to search the catalog when the catalog lists names only.',
     parameters: {
-      name: { type: 'string', required: true, description: 'The exact skill name from the available skills list.' },
+      name: { type: 'string', description: 'The exact skill name from the available skills list. Provide either name or query.' },
+      query: { type: 'string', description: 'Free-text search over skill names and descriptions; returns matching names without loading bodies.' },
     },
     output: {
       schema: {
-        type: 'object',
-        additionalProperties: false,
-        properties: {
-          name: { type: 'string', required: true },
-          provider: { type: 'string', required: true },
-          resourceBase: {
-            oneOf: [
-              {
-                type: 'object',
-                additionalProperties: false,
-                properties: {
-                  kind: { type: 'string', required: true, const: 'directory' },
-                  path: { type: 'string', required: true },
-                },
+        oneOf: [
+          {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              name: { type: 'string', required: true },
+              provider: { type: 'string', required: true },
+              resourceBase: {
+                oneOf: [
+                  {
+                    type: 'object',
+                    additionalProperties: false,
+                    properties: {
+                      kind: { type: 'string', required: true, const: 'directory' },
+                      path: { type: 'string', required: true },
+                    },
+                  },
+                  {
+                    type: 'object',
+                    additionalProperties: false,
+                    properties: {
+                      kind: { type: 'string', required: true, const: 'url' },
+                      url: { type: 'string', required: true },
+                    },
+                  },
+                  {
+                    type: 'object',
+                    additionalProperties: false,
+                    properties: {
+                      kind: { type: 'string', required: true, const: 'opaque' },
+                      description: { type: 'string', required: true },
+                    },
+                  },
+                ],
               },
-              {
-                type: 'object',
-                additionalProperties: false,
-                properties: {
-                  kind: { type: 'string', required: true, const: 'url' },
-                  url: { type: 'string', required: true },
-                },
-              },
-              {
-                type: 'object',
-                additionalProperties: false,
-                properties: {
-                  kind: { type: 'string', required: true, const: 'opaque' },
-                  description: { type: 'string', required: true },
-                },
-              },
-            ],
+              content: { type: 'string', required: true },
+            },
           },
-          content: { type: 'string', required: true },
-        },
+          {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              results: {
+                type: 'array',
+                required: true,
+                items: {
+                  type: 'object',
+                  additionalProperties: false,
+                  properties: {
+                    name: { type: 'string', required: true },
+                    description: { type: 'string', required: true },
+                  },
+                },
+              },
+            },
+          },
+        ],
       },
-      render: (_args, value) => [{ type: 'text', text: renderSkillContent(value) }],
+      render: (_args, value) => {
+        if (typeof value === 'object' && 'results' in value) {
+          const results = value.results
+          if (results.length === 0) {
+            return [{ type: 'text', text: 'No skills match that query. Try different terms or list the session skill catalog.' }]
+          }
+          return [{
+            type: 'text',
+            text: [
+              'Matching skills (summaries only — call the `skill` tool with the exact name to load one):',
+              ...results.map(result => `- \`${result.name}\`: ${result.description}`),
+            ].join('\n'),
+          }]
+        }
+        return [{ type: 'text', text: renderSkillContent(value) }]
+      },
     },
     async execute(args, exec) {
-      if (!isSkillName(args.name)) {
-        throw new ToolArgsError([`invalid skill name "${args.name}"`])
+      if (args.query !== undefined) {
+        if (typeof args.query !== 'string' || args.query.trim().length === 0) {
+          throw new ToolArgsError(['skill query must be a non-empty string'])
+        }
+        if (args.name !== undefined) {
+          throw new ToolArgsError(['skill accepts either "name" or "query", not both'])
+        }
+        const cwd = exec.agent === undefined ? undefined : await ctx.workingDirectory.ensure(exec.agent, exec.signal)
+        const lookup = { cwd, signal: exec.signal, scope: exec.agent }
+        const summaries = (await ctx.skills.list(lookup)).filter(isModelInvocable)
+        return { results: searchSkillCatalog(summaries, args.query, catalogSearchLimit) }
+      }
+      if (typeof args.name !== 'string' || !isSkillName(args.name)) {
+        throw new ToolArgsError([`invalid skill name "${String(args.name)}"`])
       }
       // The agent is its own scope key, so the lookup resolves the layered
       // registry exactly as this agent's composition sees it.
@@ -160,6 +289,9 @@ export function apply(ctx: Context, config: Config = {}): void {
       }
     },
     presentCall(args) {
+      if (args.query !== undefined) {
+        return { card: 'generic', title: `Search skills for "${args.query}"`, kind: 'read', rawInput: args.query }
+      }
       return { card: 'generic', title: `Load skill ${args.name}`, kind: 'read', rawInput: args.name }
     },
   })
@@ -228,7 +360,9 @@ export function apply(ctx: Context, config: Config = {}): void {
       : { skills: [], complete: true }
     signal.throwIfAborted()
     const skills = snapshot.skills.filter(isModelInvocable)
-    const entries = catalogSourceEntries(skills, catalogDescriptionMaxLength)
+    const entries = catalogMode === 'names-only'
+      ? skills.map(skill => ({ name: skill.name, description: '' }))
+      : catalogSourceEntries(skills, catalogEntryMaxLength)
     const incomplete = !snapshot.complete
     const digest = digestCatalogEntries(entries, incomplete)
     const history = catalogHistory(agent)
@@ -245,8 +379,8 @@ export function apply(ctx: Context, config: Config = {}): void {
         : { ...decision, messages: decision.messages.filter(message => message.id !== existing.message.id) }
     }
     const catalog = history.published
-      ? renderCatalogUpdate(entries, incomplete)
-      : renderCatalogMessage(entries, incomplete)
+      ? renderCatalogUpdate(entries, incomplete, catalogMode)
+      : renderCatalogMessage(entries, incomplete, catalogMode)
     return {
       ...decision,
       messages: existing === undefined
@@ -256,7 +390,7 @@ export function apply(ctx: Context, config: Config = {}): void {
   })
 }
 
-function renderCatalogMessage(entries: SkillCatalogSource['entries'], incomplete: boolean): UserMessage {
+function renderCatalogMessage(entries: SkillCatalogSource['entries'], incomplete: boolean, mode: SkillCatalogMode): UserMessage {
   return createUserMessage({
     content: [{
       type: 'text',
@@ -264,17 +398,16 @@ function renderCatalogMessage(entries: SkillCatalogSource['entries'], incomplete
         '<system-reminder>',
         entries.length === 0
           ? 'No skills could be confirmed in this discovery attempt.'
-          : 'A skill is a reusable set of task-specific instructions. The following skills are available in this session:',
+          : mode === 'names-only'
+            ? 'A skill is a reusable set of task-specific instructions. The following skill names are available in this session:'
+            : 'A skill is a reusable set of task-specific instructions. The following skills are available in this session:',
         '',
         '<available_skills>',
-        ...renderCatalogEntries(entries),
+        ...renderCatalogEntries(entries, mode),
         '</available_skills>',
         '',
         ...incomplete ? [incompleteCatalogNotice(), ''] : [],
-        entries.length === 0
-          ? 'Wait for an updated catalog before calling the `skill` tool. Do not infer skill instructions from an empty catalog.'
-          : "If the user names a skill, or the task clearly matches a skill's description, call the `skill` tool with the exact skill name before taking task actions. Load all applicable skills, then follow their full instructions. This catalog contains summaries only; do not infer or follow a skill's instructions until it has been loaded.",
-        'A user may also invoke a skill directly; its <skill_content> block then appears in this conversation. Follow it, and do not call the `skill` tool again for that skill.',
+        ...catalogGuidance(entries.length, mode),
         '</system-reminder>',
       ].join('\n'),
     }],
@@ -287,7 +420,7 @@ function renderCatalogMessage(entries: SkillCatalogSource['entries'], incomplete
   })
 }
 
-function renderCatalogUpdate(entries: SkillCatalogSource['entries'], incomplete: boolean): UserMessage {
+function renderCatalogUpdate(entries: SkillCatalogSource['entries'], incomplete: boolean, mode: SkillCatalogMode): UserMessage {
   const availability = entries.length === 0
     ? [
       incomplete
@@ -295,10 +428,15 @@ function renderCatalogUpdate(entries: SkillCatalogSource['entries'], incomplete:
         : 'No skills are currently available through the `skill` tool. Do not use names from earlier skill catalogs.',
       'A user may still invoke a skill directly; its <skill_content> block then appears in this conversation. Follow it, and do not call the `skill` tool for it.',
     ]
-    : [
-      'Use only names in this replacement catalog. If the user names a listed skill, or the task clearly matches its description, call the `skill` tool with the exact name before acting.',
-      'A user may also invoke a skill directly; its <skill_content> block then appears in this conversation. Follow it, and do not call the `skill` tool again for that skill.',
-    ]
+    : mode === 'names-only'
+      ? [
+        'Use only names in this replacement catalog. The catalog lists names only: call the `skill` tool with `{ query }` to match by description, then with the exact name to load it.',
+        'A user may also invoke a skill directly; its <skill_content> block then appears in this conversation. Follow it, and do not call the `skill` tool again for that skill.',
+      ]
+      : [
+        'Use only names in this replacement catalog. If the user names a listed skill, or the task clearly matches its description, call the `skill` tool with the exact name before acting.',
+        'A user may also invoke a skill directly; its <skill_content> block then appears in this conversation. Follow it, and do not call the `skill` tool again for that skill.',
+      ]
   return createUserMessage({
     content: [{
       type: 'text',
@@ -309,7 +447,7 @@ function renderCatalogUpdate(entries: SkillCatalogSource['entries'], incomplete:
           : 'The available skill catalog changed. This complete catalog replaces every earlier available-skills list in this session:',
         '',
         '<available_skills>',
-        ...renderCatalogEntries(entries),
+        ...renderCatalogEntries(entries, mode),
         '</available_skills>',
         '',
         ...incomplete ? [incompleteCatalogNotice(), ''] : [],
@@ -332,12 +470,41 @@ function incompleteCatalogNotice(): string {
 }
 
 /**
+ * Model-facing catalog usage guidance per presentation mode and catalog size.
+ * `names-only` catalogs route description matching through `skill({ query })`
+ * instead of the upfront list; `full` and `compact` keep the
+ * name-or-description rule. The `full`-mode texts are byte-stable with the
+ * pre-compact catalog contract.
+ */
+function catalogGuidance(entryCount: number, mode: SkillCatalogMode): string[] {
+  if (entryCount === 0) {
+    return [
+      'Wait for an updated catalog before calling the `skill` tool. Do not infer skill instructions from an empty catalog.',
+      'A user may also invoke a skill directly; its <skill_content> block then appears in this conversation. Follow it, and do not call the `skill` tool again for that skill.',
+    ]
+  }
+  if (mode === 'names-only') {
+    return [
+      'This catalog lists skill names only. To match by task, call the `skill` tool with `{ query }` describing the task, then call it again with the exact skill name before taking task actions. Load all applicable skills, then follow their full instructions. Do not infer or follow a skill\'s instructions until it has been loaded.',
+      'A user may also invoke a skill directly; its <skill_content> block then appears in this conversation. Follow it, and do not call the `skill` tool again for that skill.',
+    ]
+  }
+  return [
+    "If the user names a skill, or the task clearly matches a skill's description, call the `skill` tool with the exact skill name before taking task actions. Load all applicable skills, then follow their full instructions. This catalog contains summaries only; do not infer or follow a skill's instructions until it has been loaded.",
+    'A user may also invoke a skill directly; its <skill_content> block then appears in this conversation. Follow it, and do not call the `skill` tool again for that skill.',
+  ]
+}
+
+/**
  * Model-facing catalog lines, projected from the same entries the source records.
  * The pseudo-XML escaping belongs to this frame, not to the published fact, so it
  * is applied here and never stored. Names are `isSkillName`-validated and carry
  * no escapable character.
  */
-function renderCatalogEntries(entries: SkillCatalogSource['entries']): string[] {
+function renderCatalogEntries(entries: SkillCatalogSource['entries'], mode: SkillCatalogMode): string[] {
+  if (mode === 'names-only') {
+    return entries.map(entry => `- \`${entry.name}\``)
+  }
   return entries.map(entry => `- \`${entry.name}\`: ${escapeText(entry.description)}`)
 }
 
