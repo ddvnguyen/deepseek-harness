@@ -1,0 +1,19 @@
+{
+  "id": "task-002-file-creation",
+  "name": "Create a File",
+  "prompt": "Create a file called output.txt with the content 'Hello World' in it.",
+  "setup": {
+    "commands": [],
+    "files": {}
+  },
+  "grader": {
+    "type": "command",
+    "command": "test -f output.txt && cat output.txt | grep -q 'Hello World'"
+  },
+  "metrics": [
+    "promptTokens",
+    "completionTokens",
+    "steps",
+    "durationMs"
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "id": "task-003-code-fix",
+  "name": "Fix a Syntax Error",
+  "prompt": "Fix the syntax error in script.py and make it runnable.",
+  "setup": {
+    "commands": [],
+    "files": {
+      "script.py": "def hello()\n  print('Hello')\n\nhello()\n"
+    }
+  },
+  "grader": {
+    "type": "command",
+    "command": "python script.py 2>&1 | grep -q 'Hello'"
+  },
+  "metrics": [
+    "promptTokens",
+    "completionTokens",
+    "steps",
+    "durationMs"
+  ]
+}

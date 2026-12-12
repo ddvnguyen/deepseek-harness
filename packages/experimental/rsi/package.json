@@ -1,0 +1,44 @@
+{
+  "name": "@deepseek-ai/dsh-experimental-rsi",
+  "version": "0.1.0-rc.1",
+  "private": true,
+  "type": "module",
+  "description": "RSI SurfaceSpec evaluation harness for isolated dsh worktree evaluation",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ddvnguyen/deepseek-harness.git",
+    "directory": "packages/experimental/rsi"
+  },
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "import": "./lib/index.js"
+    }
+  },
+  "main": "./lib/index.js",
+  "types": "./lib/types/index.d.ts",
+  "files": [
+    "lib",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@deepseek-ai/dsh-brand": "workspace:*",
+    "@deepseek-ai/schemastery": "workspace:*"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "workspace:*",
+    "@deepseek-ai/dsh-agent": "workspace:*",
+    "@deepseek-ai/dsh-session": "workspace:*"
+  },
+  "devDependencies": {
+    "@deepseek-ai/dsh-session-persistence-jsonl": "workspace:*",
+    "@deepseek-ai/dsh-llm": "workspace:*",
+    "tsdown": "catalog:",
+    "vitest": "catalog:"
+  }
+}
