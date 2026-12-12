@@ -141,33 +141,34 @@ describe('web e2e: sidebar search alignment and row action targets', () => {
     try { await browser?.close() } finally { await scaffold?.close() }
   })
 
-  it('aligns the 32px expanded search with both edges of New session', async () => {
+  it('aligns the 32px expanded search with both edges of the workspace list', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-sidebar-search-alignment'))
     const searchButton = page.getByRole('button', { name: 'Search sessions', exact: true })
     const input = page.getByPlaceholder('Search session names', { exact: true })
     const search = input.locator('..')
-    const newSession = page.locator('button[class*="newSession"]')
+    // The New-session row is hidden, so the search aligns with the rows below it.
+    const listRow = page.locator('[data-row-key^="workspace:"]').first()
     const measure = async () => {
       const searchBox = await search.boundingBox()
-      const newSessionBox = await newSession.boundingBox()
-      if (searchBox === null || newSessionBox === null) throw new Error('sidebar controls have no layout box')
+      const rowBox = await listRow.boundingBox()
+      if (searchBox === null || rowBox === null) throw new Error('sidebar controls have no layout box')
       return {
         height: searchBox.height,
-        leftOffset: searchBox.x - newSessionBox.x,
-        rightOffset: searchBox.x + searchBox.width - newSessionBox.x - newSessionBox.width,
+        leftOffset: searchBox.x - rowBox.x,
+        rightOffset: searchBox.x + searchBox.width - rowBox.x - rowBox.width,
       }
     }
     for (const dark of [false, true]) {
       await page.evaluate(dark => document.body.toggleAttribute('data-ds-dark-theme', dark), dark)
       await expect.poll(async () => {
-        const reference = await newSession.boundingBox()
-        if (reference === null) throw new Error('New session has no layout box')
+        const reference = await listRow.boundingBox()
+        if (reference === null) throw new Error('Workspace list has no layout box')
         const controls = [searchButton, page.getByRole('button', { name: 'View options', exact: true }), page.getByRole('button', { name: 'Add workspace', exact: true })]
         const boxes = await Promise.all(controls.map(control => control.boundingBox()))
         return boxes.map(box => box === null ? null : box.x + box.width - reference.x - reference.width)
       }).toEqual(Object.values(HEADER_ACTION_RIGHT_OFFSETS))
       const labelBox = await page.locator('[class*="sectionHeader"] [class*="sectionLabel"]').boundingBox()
-      const referenceBox = await newSession.boundingBox()
+      const referenceBox = await listRow.boundingBox()
       if (labelBox === null || referenceBox === null) throw new Error('Sidebar heading has no layout box')
       expect(labelBox.x - referenceBox.x).toBe(HEADER_LABEL_OFFSET)
       await searchButton.click()
@@ -531,17 +532,15 @@ describe('web e2e: sidebar search alignment and row action targets', () => {
       const measure = () => accountButton.evaluate((element) => {
         const button = element.getBoundingClientRect()
         const style = getComputedStyle(element)
-        const newSession = document.querySelector('button[class*="newSession"]')
-        if (newSession === null) throw new Error('New session reference is missing')
-        const reference = newSession.getBoundingClientRect()
+        // The New-session row is hidden, so the account button aligns with its footer area.
         const footer = element.closest('[class*="footArea"]')?.getBoundingClientRect()
         if (footer === undefined) throw new Error('Account footer is missing')
         return {
           height: button.height, width: button.width,
           footerCenterOffset: (button.left + button.right - footer.left - footer.right) / 2,
-          leftOffset: button.left - reference.left, rightOffset: button.right - reference.right,
-          paintedLeftOffset: button.left + Number.parseFloat(style.borderLeftWidth) - reference.left,
-          paintedRightOffset: button.right - Number.parseFloat(style.borderRightWidth) - reference.right,
+          leftOffset: button.left - footer.left, rightOffset: button.right - footer.right,
+          paintedLeftOffset: button.left + Number.parseFloat(style.borderLeftWidth) - footer.left,
+          paintedRightOffset: button.right - Number.parseFloat(style.borderRightWidth) - footer.right,
         }
       })
       const wide = await measure()
@@ -556,8 +555,9 @@ describe('web e2e: sidebar search alignment and row action targets', () => {
         const rect = await accountButton.boundingBox()
         return rect === null ? null : { width: rect.width, height: rect.height }
       }).toEqual({ width: 36, height: 36 })
-      await page.locator('button[class*="newSession"]').evaluate(async (element) => {
-        await Promise.all(element.getAnimations().map(animation => animation.finished))
+      // The New-session row is hidden, so wait out the rail settle on the sidebar itself.
+      await page.locator('[data-slot="sidebar"]').evaluate(async (element) => {
+        await Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished))
       })
       const rail = await measure()
       expect(rail.footerCenterOffset).toBe(0)

@@ -8,7 +8,8 @@ import { compareOrRefreshGolden, launchWebScaffold, seedSession, watchConsole, w
 
 /** A returning rail uses its compact layout without wide-content or icon-entry animations. */
 async function assertCompactRail(sidebar: Locator): Promise<void> {
-  expect(await sidebar.getByRole('button', { name: 'New session', exact: true }).count()).toBe(1)
+  // The rail hides the New-session row; only the expand toggle remains.
+  expect(await sidebar.getByRole('button', { name: 'New session', exact: true }).count()).toBe(0)
   expect(await sidebar.evaluate((el) => {
     const root = el.firstElementChild!
     return {
@@ -43,17 +44,8 @@ it.each(['light', 'dark'] as const)('keeps the macOS drawer opaque and excludes 
       })
       expect(background.image).toBe('none')
       expect(background.color).toMatch(/^rgb\(/)
-      expect(await drawer.getByRole('button', { name: 'New session', exact: true }).last().evaluate((el) => {
-        const actual = getComputedStyle(el).backgroundColor
-        const root = document.documentElement
-        const platform = root.dataset.platform
-        delete root.dataset.platform
-        try {
-          return actual === getComputedStyle(el).backgroundColor
-        } finally {
-          root.dataset.platform = platform
-        }
-      })).toBe(true)
+      // The macOS drawer hides the New-session row, so no such button exists here.
+      expect(await drawer.getByRole('button', { name: 'New session', exact: true }).count()).toBe(0)
       const inactiveContent = page.locator('[inert], [inert] *')
       expect(await inactiveContent.count()).toBeGreaterThan(0)
       expect(await inactiveContent.evaluateAll(elements => elements
@@ -612,7 +604,7 @@ it('overlays the conversation and closes after navigation without losing its sid
         await pointerPage.setViewportSize({ width: 768, height: 844 })
         await pointerPage.locator('[data-sidebar-drawer]').waitFor({ state: 'detached' })
         const pointerSidebar = pointerPage.locator('[data-slot="sidebar"]')
-        await expect.poll(() => pointerSidebar.getByRole('button', { name: 'New session', exact: true }).count()).toBe(1)
+        await expect.poll(() => pointerSidebar.getByRole('button', { name: 'New session', exact: true }).count()).toBe(0)
         const railToggle = pointerSidebar.getByRole('button', { name: 'Open sidebar', exact: true })
         expect(await railToggle.evaluate(el => el === document.activeElement)).toBe(true)
       } finally {
