@@ -9,7 +9,6 @@ import { PtcRuntime } from '@deepseek-ai/dsh-ptc-runtime'
 import type { PtcRunRequest, PtcRunResult } from '@deepseek-ai/dsh-ptc-runtime'
 import ToolRuntime, { RUN_CODE_NAME, defineTool } from '@deepseek-ai/dsh-tools'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { type SessionId } from '@deepseek-ai/dsh-session'
 import { PtcExecutor, Config } from '@deepseek-ai/dsh-tool-executor-ptc'
 import {
   CODEMODE_SEARCH_MAX_LIMIT,
