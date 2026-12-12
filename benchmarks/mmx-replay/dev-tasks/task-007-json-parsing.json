@@ -1,0 +1,21 @@
+{
+  "id": "task-007-json-parsing",
+  "name": "Parse and Extract from JSON",
+  "prompt": "Parse the JSON file data.json and extract the 'name' field, saving it to name.txt",
+  "setup": {
+    "commands": [],
+    "files": {
+      "data.json": "{\"name\": \"Alice\", \"age\": 30, \"city\": \"New York\"}"
+    }
+  },
+  "grader": {
+    "type": "command",
+    "command": "test -f name.txt && cat name.txt | grep -q 'Alice'"
+  },
+  "metrics": [
+    "promptTokens",
+    "completionTokens",
+    "steps",
+    "durationMs"
+  ]
+}
