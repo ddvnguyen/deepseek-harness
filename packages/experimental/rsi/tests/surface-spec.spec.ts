@@ -20,21 +20,21 @@ describe('validateSurfaceSpec', () => {
     const spec = { version: '1.0.0', prompt: { system: 'test' }, skills: [], tools: {}, limits: {} }
     const result = validateSurfaceSpec(spec)
     expect(result.valid).toBe(false)
-    expect(result.errors).toContain('name is required and must be a string')
+    expect(result.errors).toContain('name: required non-empty string')
   })
 
   it('rejects missing version', () => {
     const spec = { name: 'test', prompt: { system: 'test' }, skills: [], tools: {}, limits: {} }
     const result = validateSurfaceSpec(spec)
     expect(result.valid).toBe(false)
-    expect(result.errors).toContain('version is required and must be a string')
+    expect(result.errors).toContain('version: required non-empty string')
   })
 
   it('rejects missing prompt.system', () => {
     const spec = { name: 'test', version: '1.0.0', prompt: {}, skills: [], tools: {}, limits: {} }
     const result = validateSurfaceSpec(spec)
     expect(result.valid).toBe(false)
-    expect(result.errors).toContain('prompt.system is required and must be a string')
+    expect(result.errors).toContain('prompt.system: required non-empty string')
   })
 
   it('validates skills array', () => {
@@ -61,7 +61,7 @@ describe('validateSurfaceSpec', () => {
     }
     const result = validateSurfaceSpec(spec)
     expect(result.valid).toBe(false)
-    expect(result.errors).toContain('skills must be an array')
+    expect(result.errors).toContain('skills: required array')
   })
 
   it('validates limits', () => {
@@ -88,7 +88,7 @@ describe('validateSurfaceSpec', () => {
     }
     const result = validateSurfaceSpec(spec)
     expect(result.valid).toBe(false)
-    expect(result.errors).toContain('limits must be an object')
+    expect(result.errors).toContain('limits: required object')
   })
 })
 
