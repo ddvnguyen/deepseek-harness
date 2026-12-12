@@ -1,16 +1,20 @@
 // @vitest-environment jsdom
-/** The plugin fills each region's More menu with the discovery and Creator actions. */
+/** The plugin hides the sidebar footer rows and the New-session row; other regions keep their rows. */
 import type { Context } from '@deepseek-ai/cordis'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { useState } from 'react'
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { makeTranslate, SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { Menu } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
 import type { TrackProductEvent } from '@deepseek-ai/dsh-client-product-analytics/client'
 import { EntryMenuContent } from '../src/client/EntryMenuContent.tsx'
+import { HideNewSession } from '../src/client/HideNewSession.tsx'
 import { en } from '../src/client/locales.ts'
 import { apply, inject } from '../src/client/index.ts'
 
@@ -74,6 +78,19 @@ describe('More menu rows', () => {
     expect(b.onOpen).not.toHaveBeenCalled()
   })
 
+  it.each([true, false])('hides discovery and creation in the sidebar with plugin navigation present=%s', (browsable) => {
+    const b = content({ usePluginNavigation: select => select(browsable) })
+    expect(b.view.getAllByRole('menuitem')).toHaveLength(2)
+    expect(b.view.getByRole('menuitem', { name: 'Tasks' })).toBeTruthy()
+    expect(b.view.getByRole('menuitem', { name: 'Pin Tasks to sidebar' })).toBeTruthy()
+    expect(b.view.queryByRole('menuitem', { name: 'Browse other plugins' })).toBeNull()
+    expect(b.view.queryByRole('menuitem', { name: 'Create your plugin' })).toBeNull()
+    expect(b.view.queryByRole('separator')).toBeNull()
+    expect(b.browsePlugins).not.toHaveBeenCalled()
+    expect(b.createPlugin).not.toHaveBeenCalled()
+    expect(b.onDismiss).not.toHaveBeenCalled()
+  })
+
   it('returns focus to More after keyboard pinning without opening the entry', async () => {
     const b = content()
     b.view.unmount()
@@ -121,8 +138,14 @@ describe('More menu rows', () => {
     expect(b.view.queryByRole('separator')).toBeNull()
   })
 
-  it.each(['sidebar', 'rightbar'] as const)('keeps only creation in %s without plugin navigation', (region) => {
-    const b = content({ region, entries: [], usePluginNavigation: select => select(false) })
+  it('hides both footer actions in an empty sidebar without plugin navigation', () => {
+    const b = content({ region: 'sidebar', entries: [], usePluginNavigation: select => select(false) })
+    expect(b.view.queryAllByRole('menuitem')).toEqual([])
+    expect(b.view.queryByRole('separator')).toBeNull()
+  })
+
+  it('keeps only creation in rightbar without plugin navigation', () => {
+    const b = content({ region: 'rightbar', entries: [], usePluginNavigation: select => select(false) })
     expect(b.view.getAllByRole('menuitem').map(row => row.textContent)).toEqual(['Create your plugin'])
     expect(b.view.queryByRole('separator')).toBeNull()
     fireEvent.click(b.view.getByRole('menuitem', { name: 'Create your plugin' }))
@@ -132,7 +155,23 @@ describe('More menu rows', () => {
   })
 })
 
-function Frame({ renderSlot }: PropsRenderSlots<Seats>) {
+describe('New-session row hiding', () => {
+  const hideCss = readFileSync(
+    resolve(dirname(fileURLToPath(import.meta.url)), '../src/client/hide-new-session.css'), 'utf8')
+
+  it('hides the shell row wrapper through the slot anchor', () => {
+    expect(hideCss).toContain('div:has(> [data-slot="sidebar.session.action"])')
+    expect(hideCss).toContain('display: none')
+  })
+
+  it('attaches the hiding rule around the wrapped content', () => {
+    const view = render(<HideNewSession wide><span>New session</span></HideNewSession>)
+    expect(view.getByText('New session')).toBeTruthy()
+    expect(view.container.querySelector('style')).not.toBeNull()
+  })
+})
+
+function Frame({ renderSlot }: PropsRenderSlots<Seats | 'sidebar.session.action'>) {
   const [pinned, setPinned] = useState(true)
   const [opened, setOpened] = useState('')
   const entries = [{ id: 'notes', label: 'Notes', pinned }]
@@ -145,6 +184,9 @@ function Frame({ renderSlot }: PropsRenderSlots<Seats>) {
         onDismiss: () => {},
       })}
     </div>)}
+    <div data-testid="new-session-action">
+      {renderSlot('sidebar.session.action', { wide: true }, { children: <span>New session</span> })}
+    </div>
     <output data-testid="opened">{opened}</output>
   </>
 }
@@ -172,6 +214,7 @@ async function bench(
     'sidebar.panellist.actions': { kind: 'list', scope: 'root' },
     'conversation.session.header.views.actions': { kind: 'list', scope: 'root' },
     'sidebar.right.tab.guide.actions': { kind: 'list', scope: 'root' },
+    'sidebar.session.action': { kind: 'hoc', scope: 'root' },
   }, Frame)
   const plugin = await runtime.mount({ inject: [...inject], apply })
   const view = runtime.renderRoot()
@@ -181,10 +224,10 @@ async function bench(
 describe('More menu registrations', () => {
   it('shows plugin discovery only while the Plugins page navigation is present', async () => {
     const b = await bench('en', { navigation: false })
-    const sidebar = () => within(b.view.getByRole('menu', { name: 'sidebar.panellist.actions' }))
-    expect(sidebar().queryByRole('menuitem', { name: 'Browse other plugins' })).toBeNull()
-    expect(sidebar().getByRole('menuitem', { name: 'Create your plugin' })).toBeTruthy()
-    expect(sidebar().queryByRole('separator')).toBeNull()
+    const guide = () => within(b.view.getByRole('menu', { name: 'sidebar.right.tab.guide.actions' }))
+    expect(guide().queryByRole('menuitem', { name: 'Browse other plugins' })).toBeNull()
+    expect(guide().getByRole('menuitem', { name: 'Create your plugin' })).toBeTruthy()
+    expect(guide().queryByRole('separator')).toBeNull()
     const injected = b.runtime.slots.entries('sidebar.panellist.actions')[0]!.inject!() as { browsePlugins: () => void }
     expect(() => { injected.browsePlugins() }).not.toThrow()
 
@@ -193,36 +236,48 @@ describe('More menu registrations', () => {
       apply(ctx: Context) { ctx.provide('pluginNavigation', { openList: b.openList } as never) },
     })
     await act(async () => { await Promise.resolve() })
-    fireEvent.click(sidebar().getByRole('menuitem', { name: 'Browse other plugins' }))
+    fireEvent.click(guide().getByRole('menuitem', { name: 'Browse other plugins' }))
     expect(b.openList).toHaveBeenCalledExactlyOnceWith()
 
     await navigation.dispose()
     await act(async () => { await Promise.resolve() })
-    expect(sidebar().queryByRole('menuitem', { name: 'Browse other plugins' })).toBeNull()
+    expect(guide().queryByRole('menuitem', { name: 'Browse other plugins' })).toBeNull()
   })
 
   it('registers one row set per region and removes all of them when the plugin unloads', async () => {
     const b = await bench()
     for (const seat of SEATS) {
       expect(b.runtime.slots.entries(seat).map(entry => entry.options.id)).toEqual(['entry-customization'])
+    }
+    // The pinned sidebar entry is filtered and the sidebar hides both footer rows.
+    expect(within(b.view.getByRole('menu', { name: 'sidebar.panellist.actions' })).queryByRole('menuitem')).toBeNull()
+    for (const seat of ['conversation.session.header.views.actions', 'sidebar.right.tab.guide.actions'] as const) {
       expect(within(b.view.getByRole('menu', { name: seat })).getAllByRole('menuitem').map(row => row.textContent))
         .toEqual(['Browse other plugins', 'Create your plugin'])
     }
-    const sidebar = within(b.view.getByRole('menu', { name: 'sidebar.panellist.actions' }))
-    fireEvent.click(sidebar.getByRole('menuitem', { name: 'Browse other plugins' }))
+    expect(b.runtime.slots.entries('sidebar.session.action').map(entry => entry.options.id))
+      .toEqual(['entry-customization.hide-new-session'])
+    const conversation = within(b.view.getByRole('menu', { name: 'conversation.session.header.views.actions' }))
+    fireEvent.click(conversation.getByRole('menuitem', { name: 'Browse other plugins' }))
     expect(b.openList).toHaveBeenCalledExactlyOnceWith()
     await b.plugin.dispose()
     for (const seat of SEATS) {
       expect(b.runtime.slots.entries(seat)).toEqual([])
       expect(within(b.view.getByRole('menu', { name: seat })).queryByRole('menuitem')).toBeNull()
     }
+    expect(b.runtime.slots.entries('sidebar.session.action')).toEqual([])
+  })
+
+  it('hides the New-session row while keeping its content mounted', async () => {
+    const b = await bench()
+    const action = b.view.getByTestId('new-session-action')
+    expect(within(action).getByText('New session')).toBeTruthy()
+    expect(action.querySelector('style')).not.toBeNull()
   })
 
   it.each([
-    ['en', 'sidebar.panellist.actions', 'Create a DSH plugin with a left sidebar entry.'],
     ['en', 'conversation.session.header.views.actions', 'Create a DSH conversation view plugin.'],
     ['en', 'sidebar.right.tab.guide.actions', 'Create a DSH plugin with a right sidebar entry.'],
-    ['zh', 'sidebar.panellist.actions', '创建一个带左侧栏入口的 DSH 插件。'],
     ['zh', 'conversation.session.header.views.actions', '创建一个 DSH 会话视图插件。'],
     ['zh', 'sidebar.right.tab.guide.actions', '创建一个带右侧栏入口的 DSH 插件。'],
   ] as const)('starts an unsent %s Creator draft from %s', async (language, seat, prompt) => {
@@ -235,7 +290,6 @@ describe('More menu registrations', () => {
   })
 
   it.each([
-    ['sidebar.panellist.actions', 'sidebar'],
     ['conversation.session.header.views.actions', 'conversation'],
     ['sidebar.right.tab.guide.actions', 'rightbar'],
   ] as const)('reports both footer actions of %s as the %s region before acting', async (seat, region) => {

@@ -1,4 +1,4 @@
-/** Rows for the More menus of the left sidebar, Conversation View tabs, and right-sidebar guide. */
+/** Menu rows for the sidebar, Conversation tabs, and right-sidebar guide, plus New-session row hiding. */
 import type { Context } from '@deepseek-ai/cordis'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
@@ -10,6 +10,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import { EntryMenuContent, type EntryMenuInjected, type EntryRegion } from './EntryMenuContent.tsx'
+import { HideNewSession } from './HideNewSession.tsx'
 import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
@@ -23,7 +24,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 export const inject = ['slots', 'locale', 'uiWorkspace']
 
 /**
- * Register the same menu rows into each region's More menu.
+ * Register the same menu rows into each region's More menu, and hide the
+ * sidebar New-session row through its HOC layer.
  * @param ctx - Browser context with slot, locale, and Workspace services, and the optional plugin navigation.
  */
 export function apply(ctx: Context): void {
@@ -63,4 +65,7 @@ export function apply(ctx: Context): void {
     name: 'sidebar.right.tab.guide.actions', id: 'entry-customization', locale: 'entryCustomization',
     inject: () => injected('rightbar'),
   }, EntryMenuContent))
+  ctx.slots.inject('sidebar.session.action', () => ctx.slots.register({
+    name: 'sidebar.session.action', id: 'entry-customization.hide-new-session',
+  }, HideNewSession))
 }

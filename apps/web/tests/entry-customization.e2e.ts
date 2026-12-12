@@ -1,11 +1,11 @@
-/** Default-loaded entry controls activate through the real Web profile and Loader. */
+/** The sidebar hides its New-session row and More-menu footer rows in the real Web profile and Loader. */
 import { fileURLToPath } from 'node:url'
 import { chromium, type Browser, type Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
 import { launchWebScaffold, watchConsole, type WebScaffold, type WebConsoleTripwire } from './scaffold.ts'
 import { newEnglishPage, saveFailureShot } from './support.ts'
 
-describe('default navigation entry customization', () => {
+describe('sidebar rail hiding', () => {
   let scaffold: WebScaffold | undefined
   let browser: Browser | undefined
   let page: Page
@@ -25,9 +25,11 @@ describe('default navigation entry customization', () => {
     try { await browser?.close() } finally { await scaffold?.close() }
   })
 
-  it('keeps navigation outside More and offers only browsing and creation after reload', async () => {
+  it('hides the New-session row and the sidebar More footer rows across reload', async () => {
     onTestFailed(() => saveFailureShot(page, 'entry-customization'))
     const nav = page.getByRole('navigation', { name: 'Global panels' })
+    // The New-session row paints nothing: no row button remains in the sidebar.
+    expect(await nav.locator('button[class*="newSession"]').count()).toBe(0)
     const tasks = nav.getByRole('button', { name: 'Automation tasks', exact: true })
     const more = nav.getByRole('button', { name: 'More', exact: true })
     await tasks.waitFor()
@@ -36,21 +38,18 @@ describe('default navigation entry customization', () => {
     for (const reload of [false, true]) {
       if (reload) {
         await page.reload({ waitUntil: 'load' })
+        expect(await nav.locator('button[class*="newSession"]').count()).toBe(0)
         await tasks.click()
         await page.getByRole('heading', { name: 'Automation tasks', exact: true }).waitFor()
       }
       await tasks.waitFor()
       await more.click()
       const menu = page.getByRole('menu')
-      await menu.getByRole('menuitem', { name: 'Browse other plugins', exact: true }).waitFor()
-      expect(await menu.getByRole('menuitem').allTextContents()).toEqual(['Browse other plugins', 'Create your plugin'])
-      expect(await menu.getByRole('separator').count()).toBe(0)
+      await menu.waitFor()
+      expect(await menu.getByRole('menuitem', { name: 'Browse other plugins', exact: true }).count()).toBe(0)
+      expect(await menu.getByRole('menuitem', { name: 'Create your plugin', exact: true }).count()).toBe(0)
       expect(await tasks.getAttribute('aria-current')).toBe('page')
-      await menu.getByRole('menuitem', { name: 'Browse other plugins', exact: true }).click()
-      await menu.waitFor({ state: 'detached' })
-      expect(await nav.getByRole('button', { name: 'Plugins', exact: true }).getAttribute('aria-current')).toBe('page')
-      await tasks.click()
-      await page.getByRole('heading', { name: 'Automation tasks', exact: true }).waitFor()
+      await page.keyboard.press('Escape')
     }
     expect(tripwire.pageErrors).toEqual([])
     expect(tripwire.warnings).toEqual([])

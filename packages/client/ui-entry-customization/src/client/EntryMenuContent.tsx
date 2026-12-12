@@ -29,6 +29,7 @@ type EntryMenuContentProps = PropsRuntime<'sidebar.panellist.actions'>
 
 /**
  * Render unpinned sidebar entries or folded Conversation Views, followed by discovery and Creator actions.
+ * The sidebar region keeps only its entries: its discovery and Creator rows are hidden there.
  * @param props - Owner dismissal callback, injected actions, and localized copy.
  * @returns Menu rows for the region's More menu.
  */
@@ -37,6 +38,7 @@ export function EntryMenuContent({
 }: EntryMenuContentProps) {
   const moreEntries = region === 'sidebar' ? entries.filter(entry => !entry.pinned) : region === 'conversation' ? entries : []
   const browsable = usePluginNavigation(present => present)
+  const showFooters = region !== 'sidebar'
   return <>
     {moreEntries.map(entry => <div key={entry.id} className={region === 'sidebar' ? css.sidebarEntry : undefined}>
       <MenuItemButton current={entry.active === true} icon={region === 'sidebar' ? (
@@ -59,13 +61,14 @@ export function EntryMenuContent({
         </Tooltip>
       </span>}
     </div>)}
-    {browsable && <MenuItemButton separatorBefore={moreEntries.length > 0} icon={<IconPluginPinwheelOutlineRegular size={16} />}
+    {showFooters && browsable && <MenuItemButton
+      separatorBefore={moreEntries.length > 0} icon={<IconPluginPinwheelOutlineRegular size={16} />}
       onSelect={() => { onDismiss(); browsePlugins() }}>
       {t('install')}
     </MenuItemButton>}
-    <MenuItemButton icon={<IconPlusOutlineRegular size={16} />} separatorBefore={!browsable && moreEntries.length > 0}
+    {showFooters && <MenuItemButton icon={<IconPlusOutlineRegular size={16} />} separatorBefore={!browsable && moreEntries.length > 0}
       onSelect={() => { onDismiss(); createPlugin() }}>
       {t('create')}
-    </MenuItemButton>
+    </MenuItemButton>}
   </>
 }

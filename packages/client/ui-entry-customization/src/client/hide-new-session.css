@@ -1,0 +1,4 @@
+/** Hide the sidebar New-session row from layout while keeping its content mounted. */
+div:has(> [data-slot="sidebar.session.action"]) {
+  display: none !important;
+}
