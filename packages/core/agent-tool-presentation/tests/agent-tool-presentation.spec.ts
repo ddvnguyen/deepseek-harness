@@ -91,6 +91,25 @@ describe('the tool-presentation row', () => {
     expect(plainAssembly.tools.map(tool => tool.name)).toEqual(['echo'])
   })
 
+  it('gives its own agent codemode with a core-only SDK while the rest stay native', async () => {
+    const ctx = await host()
+    const coded = await mount(ctx, { mode: 'codemode' }, 'coded')
+    const plain = await mount(ctx, { mode: 'native' }, 'plain')
+
+    const codedAssembly = await ctx.systemPrompt.assemble({ scope: coded.agent })
+    const plainAssembly = await ctx.systemPrompt.assemble({ scope: plain.agent })
+
+    expect(codedAssembly.tools.map(tool => tool.name)).toEqual([RUN_CODE_NAME])
+    // The host registers only `echo`, which is not a core tool, so the
+    // codemode upfront SDK declares nothing while the discovery footer stays.
+    const sdk = codedAssembly.sections.find(section => section.name === 'tools:sdk')?.text ?? ''
+    expect(sdk).not.toContain('echo: {')
+    expect(sdk).toContain('On-demand tool discovery')
+    const rule = codedAssembly.sections.find(section => section.name === 'tools:ptc-only')?.text ?? ''
+    expect(rule).toContain('ALL_TOOLS')
+    expect(plainAssembly.tools.map(tool => tool.name)).toEqual(['echo'])
+  })
+
   it('rejects the selected scope after its provider unloads', async () => {
     const ctx = await host()
     const { agent, row } = await mount(ctx, { mode: 'ptc' })

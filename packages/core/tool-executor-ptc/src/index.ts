@@ -10,6 +10,7 @@ import { renderToolsSdk } from './ts-types.ts'
 import { Config } from './config.ts'
 import { PtcCalls } from './ptc-calls.ts'
 import { CodeResetFailedError } from './errors.ts'
+import { CODEMODE_DISCOVERY_FOOTER, CODEMODE_ONLY_INSTRUCTION, codemodeSdkEntries } from './codemode.ts'
 
 const PTC_ONLY_INSTRUCTION = `\`${RUN_CODE_NAME}\` is the only tool you can call directly — a tool call naming any other tool fails. Reach every tool the SDK declares below from inside the program.`
 
@@ -25,8 +26,9 @@ export class PtcExecutor implements ToolExecutor {
     this.config = Config(config)
     this.calls = new PtcCalls(ctx)
     const tools = ctx.tools
+    const codemode = this.config.presentation === 'codemode'
     this.sections = [
-      { name: 'tools:ptc-only', order: ctx.systemPrompt.getSectionOrder('PTC_ONLY'), text: PTC_ONLY_INSTRUCTION, interpolate: false },
+      { name: 'tools:ptc-only', order: ctx.systemPrompt.getSectionOrder('PTC_ONLY'), text: codemode ? CODEMODE_ONLY_INSTRUCTION : PTC_ONLY_INSTRUCTION, interpolate: false },
       { name: 'tools:sdk', order: ctx.systemPrompt.getSectionOrder('TOOLS_SDK'), text: tools => this.renderSdk(tools), interpolate: false },
     ]
     this.pipeline = new ToolExecutionPipeline(ctx, {
@@ -43,10 +45,14 @@ export class PtcExecutor implements ToolExecutor {
 
   private renderSdk(tools: readonly ToolDefinition[]): string {
     const runtime = requirePtcRuntime(this.ctx)
-    return renderToolsSdk(tools.map(definition => ({
-      ...projectToolSchema(definition, false),
-      output: definition.output.schema,
-    })), runtime.programFormat)
+    if (this.config.presentation !== 'codemode') {
+      return renderToolsSdk(tools.map(definition => ({
+        ...projectToolSchema(definition, false),
+        output: definition.output.schema,
+      })), runtime.programFormat)
+    }
+    return renderToolsSdk(codemodeSdkEntries(tools, this.config.coreTools), runtime.programFormat)
+      + CODEMODE_DISCOVERY_FOOTER
   }
 
   execute(input: ToolBatchInput): Promise<ToolBatchResult> {
@@ -85,11 +91,27 @@ export class PtcExecutor implements ToolExecutor {
 }
 
 export { Config } from './config.ts'
+export type { PtcPresentation } from './config.ts'
 export { CodeRunFailedError, CodeResetFailedError } from './errors.ts'
 export type { CodeRunErrorCode } from './errors.ts'
 export type { PtcDispatchLog } from './runtime-types.ts'
 export type { PtcDispatchStartEventData, PtcDispatchEventData } from './types.ts'
 export { jsonSchemaToTs, renderToolsSdk, type ToolSdkSchema } from './ts-types.ts'
+export {
+  CODEMODE_DISCOVERY_FOOTER,
+  CODEMODE_ONLY_INSTRUCTION,
+  CODEMODE_SEARCH_DEFAULT_LIMIT,
+  CODEMODE_SEARCH_MAX_LIMIT,
+  DEFAULT_CORE_TOOLS,
+  codemodeCatalog,
+  codemodeSdkEntries,
+  createCodemodeBindings,
+  renderCodemodeDeclaration,
+  searchCodemodeCatalog,
+  toolNamespace,
+  type CodemodeCatalogEntry,
+  type CodemodeToolEntry,
+} from './codemode.ts'
 
 /** Cordis plugin name. */
 export const name = 'ptc-tool-executor'
