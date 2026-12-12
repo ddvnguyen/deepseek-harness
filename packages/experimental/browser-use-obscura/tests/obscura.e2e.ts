@@ -115,6 +115,7 @@ describe.skipIf(!available)('obscura e2e', () => {
         await new Promise(r => setTimeout(r, 50))
       }
       expect(ready).toBeDefined()
+      if (!ready) throw new Error('engine did not publish a ready file')
 
       const cdpUrl = 'ws://' + ready.host + ':' + String(ready.port) + ready.websocket_path
       expect(cdpUrl).toMatch(/^wss?:\/\//)
