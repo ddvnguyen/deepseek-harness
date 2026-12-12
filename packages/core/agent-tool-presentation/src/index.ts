@@ -25,12 +25,14 @@ export const inject = ['tools']
 export interface Config {
   /**
    * The form this agent's model sees. `native` sends every visible schema,
-   * `ptc` sends only `run_code` plus a generated SDK.
+   * `ptc` sends only `run_code` plus a generated SDK, `codemode` sends
+   * `run_code` plus a core-only SDK with on-demand `codemode` discovery
+   * helpers inside the sandbox.
    * Required rather than defaulted: the deployment default is what a preset
    * without this row already gets, so an omitted value would mean the row was
    * composed for nothing.
    */
-  mode: 'native' | 'ptc'
+  mode: 'native' | 'ptc' | 'codemode'
 }
 
 /**
@@ -39,7 +41,7 @@ export interface Config {
  */
 // oxlint-disable-next-line typescript/no-deprecated -- The compatibility schema validates its own deprecated configuration.
 export const Config: z<Config> = z.object({
-  mode: z.union(['native', 'ptc'] as const).required(),
+  mode: z.union(['native', 'ptc', 'codemode'] as const).required(),
 })
 
 /**
@@ -50,5 +52,13 @@ export const Config: z<Config> = z.object({
  */
 // oxlint-disable-next-line typescript/no-deprecated -- The compatibility plugin still accepts this configuration.
 export function apply(ctx: Context, config: Config): void {
-  ctx.plugin(config.mode === 'native' ? NativeToolExecutor : PtcToolExecutor)
+  if (config.mode === 'native') {
+    ctx.plugin(NativeToolExecutor)
+    return
+  }
+  if (config.mode === 'codemode') {
+    ctx.plugin(PtcToolExecutor, { presentation: 'codemode' })
+    return
+  }
+  ctx.plugin(PtcToolExecutor)
 }
