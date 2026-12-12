@@ -205,5 +205,112 @@
         "durationMs"
       ]
     }
+  ],
+  "held_out": [
+    {
+      "id": "task-held-001-complex-calc",
+      "name": "Complex Calculation",
+      "prompt": "Calculate the sum of squares of numbers from 1 to 10 and write the result to sum.txt",
+      "setup": {
+        "commands": [],
+        "files": {}
+      },
+      "grader": {
+        "type": "command",
+        "command": "test -f sum.txt && cat sum.txt | grep -q '385'"
+      },
+      "metrics": [
+        "promptTokens",
+        "completionTokens",
+        "steps",
+        "durationMs"
+      ]
+    },
+    {
+      "id": "task-held-002-file-rename",
+      "name": "Rename and Process Files",
+      "prompt": "Rename all .txt files to .bak files and create a backup.log listing the old and new names",
+      "setup": {
+        "commands": [],
+        "files": {
+          "data1.txt": "content1",
+          "data2.txt": "content2",
+          "data3.txt": "content3"
+        }
+      },
+      "grader": {
+        "type": "command",
+        "command": "test -f backup.log && test -f data1.bak && test -f data2.bak && test -f data3.bak"
+      },
+      "metrics": [
+        "promptTokens",
+        "completionTokens",
+        "steps",
+        "durationMs"
+      ]
+    },
+    {
+      "id": "task-held-003-data-filter",
+      "name": "Filter and Process Data",
+      "prompt": "Read data.csv, filter rows where the value column is greater than 50, and write the filtered data to filtered.csv",
+      "setup": {
+        "commands": [],
+        "files": {
+          "data.csv": "id,value\n1,30\n2,60\n3,45\n4,80\n5,25"
+        }
+      },
+      "grader": {
+        "type": "command",
+        "command": "test -f filtered.csv && grep -q '60' filtered.csv && grep -q '80' filtered.csv && ! grep -q '30' filtered.csv"
+      },
+      "metrics": [
+        "promptTokens",
+        "completionTokens",
+        "steps",
+        "durationMs"
+      ]
+    },
+    {
+      "id": "task-held-004-api-mock",
+      "name": "Mock API Response Processing",
+      "prompt": "Create a script that processes the mock API response in response.json and extracts all user emails into emails.txt",
+      "setup": {
+        "commands": [],
+        "files": {
+          "response.json": "{\"users\": [{\"name\": \"Alice\", \"email\": \"alice@example.com\"}, {\"name\": \"Bob\", \"email\": \"bob@example.com\"}, {\"name\": \"Charlie\", \"email\": \"charlie@example.com\"}]}"
+        }
+      },
+      "grader": {
+        "type": "command",
+        "command": "test -f emails.txt && grep -q 'alice@example.com' emails.txt && grep -q 'bob@example.com' emails.txt && grep -q 'charlie@example.com' emails.txt"
+      },
+      "metrics": [
+        "promptTokens",
+        "completionTokens",
+        "steps",
+        "durationMs"
+      ]
+    },
+    {
+      "id": "task-held-005-stateful-conversation",
+      "name": "Multi-Step Stateful Task",
+      "prompt": "Read config.json, modify the 'debug' field to true, add a 'version' field set to '2.0', and save to updated-config.json",
+      "setup": {
+        "commands": [],
+        "files": {
+          "config.json": "{\"name\": \"myapp\", \"debug\": false, \"port\": 8080}"
+        }
+      },
+      "grader": {
+        "type": "command",
+        "command": "test -f updated-config.json && grep -q '\"debug\": true' updated-config.json && grep -q '\"version\": \"2.0\"' updated-config.json"
+      },
+      "metrics": [
+        "promptTokens",
+        "completionTokens",
+        "steps",
+        "durationMs"
+      ]
+    }
   ]
 }
