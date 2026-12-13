@@ -1262,7 +1262,7 @@ it.skipIf(MODE === 'record')('shows the local changes of the Session by scope an
   await page.getByRole('alert').filter({ hasText: '已提交评审' }).waitFor()
   await expect.poll(() => pendingThread.getByText('待提交', { exact: true }).count(), { timeout: 20_000 }).toBe(0)
   await compareOrRefreshGolden(join(EXPECTED, 'review-record.expected.md'),
-    await captureStableAria(page, '[data-forge-thread="new-1"]', scaffold.workspaceCwd), MODE)
+    await captureStableAria(page, '[data-forge-thread="new-1"]', scaffold.workspaceCwd, { normalizeAge: true }), MODE)
   const mutations = (await readFile(join(root, 'mutations.jsonl'), 'utf8')).trim().split('\n').map((line): unknown => JSON.parse(line))
   expect(mutations).toEqual([
     { field: 'addPullRequestReview', variables: { pull: 'pull-7', commit: HEAD7,
