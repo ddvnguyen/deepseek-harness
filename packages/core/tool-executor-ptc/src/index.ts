@@ -10,7 +10,7 @@ import { renderToolsSdk } from './ts-types.ts'
 import { Config } from './config.ts'
 import { PtcCalls } from './ptc-calls.ts'
 import { CodeResetFailedError } from './errors.ts'
-import { CODEMODE_DISCOVERY_FOOTER, CODEMODE_ONLY_INSTRUCTION, codemodeSdkEntries } from './codemode.ts'
+import { CODEMODE_DISCOVERY_FOOTER, CODEMODE_ONLY_INSTRUCTION, codemodeSdkEntries, resolveNativeTools } from './codemode.ts'
 
 const PTC_ONLY_INSTRUCTION = `\`${RUN_CODE_NAME}\` is the only tool you can call directly — a tool call naming any other tool fails. Reach every tool the SDK declares below from inside the program.`
 
@@ -26,32 +26,70 @@ export class PtcExecutor implements ToolExecutor {
     this.config = Config(config)
     this.calls = new PtcCalls(ctx)
     const tools = ctx.tools
-    const codemode = this.config.presentation === 'codemode'
+    const nativeNames = new Set(this.config.nativeTools)
     this.sections = [
-      { name: 'tools:ptc-only', order: ctx.systemPrompt.getSectionOrder('PTC_ONLY'), text: codemode ? CODEMODE_ONLY_INSTRUCTION : PTC_ONLY_INSTRUCTION, interpolate: false },
+      { name: 'tools:ptc-only', order: ctx.systemPrompt.getSectionOrder('PTC_ONLY'), text: tools => this.onlyInstruction(tools), interpolate: false },
       { name: 'tools:sdk', order: ctx.systemPrompt.getSectionOrder('TOOLS_SDK'), text: tools => this.renderSdk(tools), interpolate: false },
     ]
     this.pipeline = new ToolExecutionPipeline(ctx, {
       get: (name, scope, toolSet) => name === RUN_CODE_NAME ? this.requirePtcTransport() : tools.executable(name, scope, toolSet),
-      reject: (name, nested) => !nested && name !== RUN_CODE_NAME
-        ? new ToolNotFoundError(name, `only \`${RUN_CODE_NAME}\` is callable directly — call \`${name}\` from inside a \`${RUN_CODE_NAME}\` program instead`)
+      reject: (name, nested) => !nested && name !== RUN_CODE_NAME && !nativeNames.has(name)
+        ? new ToolNotFoundError(name, this.directCallError(name))
         : undefined,
     })
   }
 
-  describe(_tools: readonly ToolDefinition[]): ToolModelInput {
-    return { schemas: [projectToolSchema(this.requirePtcTransport(), false)], knownNames: [RUN_CODE_NAME] }
+  describe(tools: readonly ToolDefinition[]): ToolModelInput {
+    const native = resolveNativeTools(tools, this.config.nativeTools)
+    return {
+      schemas: [projectToolSchema(this.requirePtcTransport(), false), ...native.map(definition => projectToolSchema(definition, false))],
+      knownNames: [RUN_CODE_NAME, ...native.map(definition => definition.name)],
+    }
+  }
+
+  /**
+   * Model-facing refusal naming every directly callable tool. Without
+   * `nativeTools` this is the long-standing `run_code`-only refusal.
+   * @param name - the rejected directly-called tool name.
+   * @returns the refusal text pointing the model at the `run_code` route.
+   */
+  private directCallError(name: string): string {
+    if (this.config.nativeTools.length === 0) {
+      return `only \`${RUN_CODE_NAME}\` is callable directly — call \`${name}\` from inside a \`${RUN_CODE_NAME}\` program instead`
+    }
+    const direct = [RUN_CODE_NAME, ...this.config.nativeTools].map(tool => `\`${tool}\``).join(', ')
+    return `only ${direct} are callable directly — call \`${name}\` from inside a \`${RUN_CODE_NAME}\` program instead`
+  }
+
+  /**
+   * Directly-callable rule for the `tools:ptc-only` section. Without resolved
+   * native tools this is the static `ptc`/`codemode` rule; otherwise it names
+   * the separately-declared tools and points every other tool at its route.
+   * @param tools - the calling scope's visible capability definitions.
+   * @returns the rule text for this assembly.
+   */
+  private onlyInstruction(tools: readonly ToolDefinition[]): string {
+    const native = resolveNativeTools(tools, this.config.nativeTools)
+    if (native.length === 0) return this.config.presentation === 'codemode' ? CODEMODE_ONLY_INSTRUCTION : PTC_ONLY_INSTRUCTION
+    const direct = [RUN_CODE_NAME, ...native.map(definition => definition.name)].map(tool => `\`${tool}\``).join(', ')
+    const declared = native.map(definition => `\`${definition.name}\``).join(', ')
+    const route = this.config.presentation === 'codemode'
+      ? `The SDK below declares core tools only, excluding ${declared}; reach every other tool from inside the program through the \`codemode\` helpers (\`ALL_TOOLS\`, \`searchTools\`, \`describeTool\`, \`describeNamespace\`, \`api\`).`
+      : 'Reach every other tool the SDK declares below from inside the program.'
+    return `${direct} are the only tools you can call directly — a tool call naming any other tool fails. ${declared} are declared as separate tool schemas. ${route}`
   }
 
   private renderSdk(tools: readonly ToolDefinition[]): string {
     const runtime = requirePtcRuntime(this.ctx)
+    const native = new Set(resolveNativeTools(tools, this.config.nativeTools).map(definition => definition.name))
+    const programOnly = tools.filter(definition => !native.has(definition.name))
     if (this.config.presentation !== 'codemode') {
-      return renderToolsSdk(tools.map(definition => ({
+      return renderToolsSdk(programOnly.map(definition => ({
         ...projectToolSchema(definition, false),
         output: definition.output.schema,
       })), runtime.programFormat)
     }
-    return renderToolsSdk(codemodeSdkEntries(tools, this.config.coreTools), runtime.programFormat)
+    return renderToolsSdk(codemodeSdkEntries(programOnly, this.config.coreTools), runtime.programFormat)
       + CODEMODE_DISCOVERY_FOOTER
   }
 
@@ -103,10 +141,12 @@ export {
   CODEMODE_SEARCH_DEFAULT_LIMIT,
   CODEMODE_SEARCH_MAX_LIMIT,
   DEFAULT_CORE_TOOLS,
+  DEFAULT_NATIVE_TOOLS,
   codemodeCatalog,
   codemodeSdkEntries,
   createCodemodeBindings,
   renderCodemodeDeclaration,
+  resolveNativeTools,
   searchCodemodeCatalog,
   toolNamespace,
   type CodemodeCatalogEntry,

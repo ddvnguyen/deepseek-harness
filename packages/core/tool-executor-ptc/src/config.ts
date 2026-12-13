@@ -23,6 +23,16 @@ export interface Config {
    * omitted. Ignored under `ptc`.
    */
   coreTools: string[]
+  /**
+   * Tool names that stay directly callable alongside `run_code` under `ptc`
+   * and `codemode` presentation. Resolved against the visible set in
+   * configured order; absent names are omitted. Resolved tools are declared
+   * as separate schemas and omitted from the upfront `tools:sdk` section.
+   * Defaults to empty (only `run_code` is directly callable); deployments
+   * adopting the codemode control-plane split set the control-plane names
+   * (`ask_user_question`, `exit_plan_mode`, `todo_write`, `skill`).
+   */
+  nativeTools: string[]
 }
 
 /** Validated timeout-based call allowance and concurrency; parallelism of one makes subcalls serial. */
@@ -31,4 +41,5 @@ export const Config: z<Partial<Config>, Config> = z.object({
   maxParallelSubCalls: z.natural().min(1).default(10),
   presentation: z.union(['ptc', 'codemode'] as const).default('ptc'),
   coreTools: z.array(z.string().min(1)).min(1).default([...DEFAULT_CORE_TOOLS]),
+  nativeTools: z.array(z.string().min(1)).default([]),
 })

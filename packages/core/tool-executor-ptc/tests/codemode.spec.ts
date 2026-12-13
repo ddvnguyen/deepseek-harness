@@ -16,10 +16,12 @@ import { PtcExecutor, Config } from '@deepseek-ai/dsh-tool-executor-ptc'
 import {
   CODEMODE_SEARCH_MAX_LIMIT,
   DEFAULT_CORE_TOOLS,
+  DEFAULT_NATIVE_TOOLS,
   codemodeCatalog,
   codemodeSdkEntries,
   createCodemodeBindings,
   renderCodemodeDeclaration,
+  resolveNativeTools,
   searchCodemodeCatalog,
   toolNamespace,
   type CodemodeToolEntry,
@@ -56,6 +58,7 @@ function printed(value: unknown): PtcRunResult {
 interface SetupOptions {
   presentation?: 'ptc' | 'codemode'
   coreTools?: string[]
+  nativeTools?: string[]
   runtime?: false
 }
 
@@ -67,6 +70,7 @@ async function setup(options: SetupOptions = {}) {
   const executor = new PtcExecutor(ctx, {
     ...options.presentation !== undefined ? { presentation: options.presentation } : {},
     ...options.coreTools !== undefined ? { coreTools: options.coreTools } : {},
+    ...options.nativeTools !== undefined ? { nativeTools: options.nativeTools } : {},
   })
   ctx.tools.setExecutor(executor)
   let runtime: FakeRuntime | undefined
@@ -181,6 +185,19 @@ describe('codemode presentation', () => {
     expect(() => Config({ presentation: 'both' } as never)).toThrow()
     expect(() => Config({ coreTools: [] })).toThrow()
     expect(() => Config({ coreTools: ['read', 42 as never] })).toThrow()
+  })
+
+  it('recommends the control-plane native set and defaults to no native tools', () => {
+    expect([...DEFAULT_NATIVE_TOOLS].sort()).toEqual(
+      ['ask_user_question', 'exit_plan_mode', 'skill', 'todo_write'].sort(),
+    )
+    expect(Config({}).nativeTools).toEqual([])
+  })
+
+  it('validates native tools in configuration', () => {
+    expect(Config({ nativeTools: ['skill'] }).nativeTools).toEqual(['skill'])
+    expect(() => Config({ nativeTools: [''] })).toThrow()
+    expect(() => Config({ nativeTools: ['skill', 42 as never] })).toThrow()
   })
 
   it("mode 'ptc' declares every tool and carries no discovery footer (non-regression)", async () => {
@@ -363,6 +380,94 @@ describe('codemode presentation', () => {
       await ctx.fiber.dispose()
     }
   })
+
+  it('keeps control-plane tools directly callable under ptc with nativeTools', async () => {
+    const { ctx, systemPrompt } = await setup({ presentation: 'ptc', nativeTools: ['skill'] })
+    try {
+      const calls = registerTool(ctx, 'skill', 'Load the full instructions for a skill.')
+      registerTool(ctx, 'read', 'Read a file from the workspace.')
+      registerTool(ctx, 'workflow', 'Run a multi-step deployment workflow.')
+      const assembly = await systemPrompt.assemble()
+      expect(assembly.tools.map(tool => tool.name)).toEqual([RUN_CODE_NAME, 'skill'])
+      const sdk = assembly.sections.find(section => section.name === 'tools:sdk')
+      expect(sdk?.text).toContain('read: {')
+      expect(sdk?.text).not.toContain('skill: {')
+      const rule = assembly.sections.find(section => section.name === 'tools:ptc-only')
+      expect(rule?.text).toContain('`run_code`, `skill` are the only tools you can call directly')
+      expect(rule?.text).toContain('declared as separate tool schemas')
+      expect(rule?.text).not.toContain('ALL_TOOLS')
+      const direct = await executeCall(ctx, {
+        signal: testToolSignal,
+        callId: brandString<ToolCallId>('call-1'),
+        name: 'skill',
+        arguments: { value: 'hello' },
+      })
+      expect(direct.isError).toBe(false)
+      expect(calls).toEqual([{ value: 'hello' }])
+      const refused = await executeCall(ctx, {
+        signal: testToolSignal,
+        callId: brandString<ToolCallId>('call-2'),
+        name: 'workflow',
+        arguments: { value: 'hello' },
+      })
+      expect(refused.isError).toBe(true)
+      expect(refused.error?.info?.code).toBe('UNKNOWN_TOOL')
+      expect(refused.error?.message).toContain('only `run_code`, `skill` are callable directly')
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('keeps control-plane tools directly callable under codemode with nativeTools', async () => {
+    const { ctx, systemPrompt } = await setup({ presentation: 'codemode', nativeTools: ['skill'] })
+    try {
+      const calls = registerTool(ctx, 'skill', 'Load the full instructions for a skill.')
+      registerTool(ctx, 'read', 'Read a file from the workspace.')
+      registerTool(ctx, 'workflow', 'Run a multi-step deployment workflow.')
+      const assembly = await systemPrompt.assemble()
+      expect(assembly.tools.map(tool => tool.name)).toEqual([RUN_CODE_NAME, 'skill'])
+      const sdk = assembly.sections.find(section => section.name === 'tools:sdk')
+      expect(sdk?.text).toContain('read: {')
+      expect(sdk?.text).not.toContain('skill: {')
+      expect(sdk?.text).toContain('On-demand tool discovery')
+      const rule = assembly.sections.find(section => section.name === 'tools:ptc-only')
+      expect(rule?.text).toContain('`run_code`, `skill` are the only tools you can call directly')
+      expect(rule?.text).toContain('core tools only')
+      expect(rule?.text).toContain('ALL_TOOLS')
+      const direct = await executeCall(ctx, {
+        signal: testToolSignal,
+        callId: brandString<ToolCallId>('call-1'),
+        name: 'skill',
+        arguments: { value: 'hello' },
+      })
+      expect(direct.isError).toBe(false)
+      expect(calls).toEqual([{ value: 'hello' }])
+      const refused = await executeCall(ctx, {
+        signal: testToolSignal,
+        callId: brandString<ToolCallId>('call-2'),
+        name: 'workflow',
+        arguments: { value: 'hello' },
+      })
+      expect(refused.isError).toBe(true)
+      expect(refused.error?.info?.code).toBe('UNKNOWN_TOOL')
+      expect(refused.error?.message).toContain('only `run_code`, `skill` are callable directly')
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('omits native names that are not registered instead of declaring them', async () => {
+    const { ctx, systemPrompt } = await setup({ presentation: 'codemode', nativeTools: ['does-not-exist'] })
+    try {
+      registerTool(ctx, 'read', 'Read a file.')
+      const assembly = await systemPrompt.assemble()
+      expect(assembly.tools.map(tool => tool.name)).toEqual([RUN_CODE_NAME])
+      const rule = assembly.sections.find(section => section.name === 'tools:ptc-only')
+      expect(rule?.text).toContain(`\`${RUN_CODE_NAME}\` is the only tool you can call directly`)
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
 })
 
 describe('codemodeSdkEntries', () => {
@@ -389,6 +494,33 @@ describe('codemodeSdkEntries', () => {
     })
     expect(codemodeSdkEntries([transport, read], ['read', 'does-not-exist']).map(entry => entry.name)).toEqual(['read'])
     expect(codemodeCatalog([transport, read]).map(entry => entry.name)).toEqual(['read'])
+  })
+})
+
+describe('resolveNativeTools', () => {
+  it('keeps configured order, collapses duplicates, and omits absent names', () => {
+    const read = defineTool({
+      name: 'read',
+      description: 'Read a file.',
+      parameters: {},
+      output: {
+        schema: { type: 'string' },
+        render: (_args, value) => [{ type: 'text', text: value }],
+      },
+      execute: () => Promise.resolve('read'),
+    })
+    const skill = defineTool({
+      name: 'skill',
+      description: 'Load a skill.',
+      parameters: {},
+      output: {
+        schema: { type: 'string' },
+        render: (_args, value) => [{ type: 'text', text: value }],
+      },
+      execute: () => Promise.resolve('skill'),
+    })
+    expect(resolveNativeTools([read, skill], []).map(definition => definition.name)).toEqual([])
+    expect(resolveNativeTools([read, skill], ['skill', 'read', 'skill', 'does-not-exist']).map(definition => definition.name)).toEqual(['skill', 'read'])
   })
 })
 

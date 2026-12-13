@@ -59,6 +59,21 @@ export const DEFAULT_CORE_TOOLS: readonly string[] = [
   'skill',
 ]
 
+/**
+ * Control-plane / session-lifecycle tools the codemode split keeps directly
+ * callable beside `run_code`: human gates (`ask_user_question`,
+ * `exit_plan_mode`) must terminate the turn outside a program, and tiny
+ * session-state tools (`todo_write`, `skill`) cost less than a `run_code`
+ * round-trip. Data, file, shell, and MCP tools stay program-only. Deployments
+ * opt in through the executor `nativeTools` config; the default is empty.
+ */
+export const DEFAULT_NATIVE_TOOLS: readonly string[] = [
+  'ask_user_question',
+  'exit_plan_mode',
+  'todo_write',
+  'skill',
+]
+
 /** Default result cap for `codemode` query discovery (`searchTools`, `api`). */
 export const CODEMODE_SEARCH_DEFAULT_LIMIT = 8
 
@@ -134,6 +149,23 @@ export function codemodeSdkEntries(definitions: readonly ToolDefinition[], coreT
   return coreTools
     .map(name => byName.get(name))
     .filter((entry): entry is ToolSdkSchema => entry !== undefined)
+}
+
+/**
+ * Resolve the configured directly-callable tool names against the visible
+ * definitions: configured order, duplicates collapsed, absent names omitted.
+ * A deployment naming a tool it never registered simply declares less.
+ * @param definitions - the calling scope's visible capability definitions.
+ * @param nativeTools - the configured directly-callable tool names.
+ * @returns the visible definitions staying directly callable, in configured order.
+ */
+export function resolveNativeTools(definitions: readonly ToolDefinition[], nativeTools: readonly string[]): ToolDefinition[] {
+  const byName = new Map<string, ToolDefinition>()
+  for (const definition of definitions) byName.set(definition.name, definition)
+  return [...new Set(nativeTools)].flatMap((name) => {
+    const definition = byName.get(name)
+    return definition === undefined ? [] : [definition]
+  })
 }
 
 /** Split free text into lowercase alphanumeric query tokens. */
