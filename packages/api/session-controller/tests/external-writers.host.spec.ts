@@ -56,8 +56,8 @@ async function harness(): Promise<{ ctx: Context; agents: ApiSessionAgentControl
 function writerHeld(ctx: Context, sessionId: SessionId): () => void {
   ctx.sessions.create(sessionId, { meta: { cwd: '/workspace' } })
   return ctx.provide('sessionPersistence', testSessionPersistence(ctx, {
-    list: () => Promise.resolve([{ version: 1, id: sessionId, createdAt: 1, isSeeded: false, cwd: '/workspace' }]),
-    inspect: () => Promise.resolve({ meta: { version: 1, id: sessionId, createdAt: 1, isSeeded: false, cwd: '/workspace' }, events: [] }),
+    list: () => Promise.resolve([{ version: 4, id: sessionId, createdAt: 1, isSeeded: false, cwd: '/workspace' }]),
+    inspect: () => Promise.resolve({ meta: { version: 4, id: sessionId, createdAt: 1, isSeeded: false, cwd: '/workspace' }, events: [] }),
   }) as never)
 }
 
