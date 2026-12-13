@@ -14,7 +14,7 @@ import type { SessionRequestId } from '../src/types.ts'
 import { installSessionReadTestServices, testSessionPersistence } from './test-remote.ts'
 
 const SESSION = brandString<SessionId>('external-session')
-const USER_SOURCE = { kind: 'user', rpcId: 'req-1' as SessionRequestId }
+const USER_SOURCE = { kind: 'user', rpcId: 'req-1' as SessionRequestId } as const
 
 function promptRequest(content: Parameters<SessionCommandController['prompt']>[0]['content']) {
   return {
@@ -87,7 +87,7 @@ describe('ExternalWriterRegistry', () => {
     vi.spyOn(ctx.agents, 'resume').mockRejectedValue(new SessionAlreadyOwnedError(SESSION))
 
     const registry = new ExternalWriterRegistry(ctx)
-    const delegate = vi.fn(() => ({ status: 'accepted' }))
+    const delegate = vi.fn(() => ({ status: 'accepted' as const }))
     registry.register(delegate)
 
     await expect(controller.prompt(promptRequest([{ type: 'text', text: 'hello' }]), USER_SOURCE)).resolves.toEqual({ accepted: true })
@@ -136,7 +136,7 @@ describe('ExternalWriterRegistry', () => {
       controller.prompt(
         promptRequest([
           { type: 'text', text: 'hello' },
-          { type: 'file', receiptId: 'receipt-123' },
+          { type: 'file', receiptId: 'receipt-123' as never },
         ]),
         USER_SOURCE,
       ),
@@ -151,9 +151,9 @@ describe('ExternalWriterRegistry', () => {
     vi.spyOn(ctx.agents, 'resume').mockRejectedValue(new SessionAlreadyOwnedError(SESSION))
 
     const registry = new ExternalWriterRegistry(ctx)
-    const first = vi.fn(() => ({ status: 'unclaimed' }))
-    const second = vi.fn(() => ({ status: 'rejected', reason: 'second delegate busy' }))
-    const third = vi.fn(() => ({ status: 'accepted' }))
+    const first = vi.fn(() => ({ status: 'unclaimed' as const }))
+    const second = vi.fn(() => ({ status: 'rejected' as const, reason: 'second delegate busy' }))
+    const third = vi.fn(() => ({ status: 'accepted' as const }))
 
     registry.register(first)
     registry.register(second)
@@ -171,8 +171,8 @@ describe('ExternalWriterRegistry', () => {
     vi.spyOn(ctx.agents, 'resume').mockRejectedValue(new SessionAlreadyOwnedError(SESSION))
 
     const registry = new ExternalWriterRegistry(ctx)
-    const first = vi.fn(() => ({ status: 'unclaimed' }))
-    const second = vi.fn(() => ({ status: 'accepted' }))
+    const first = vi.fn(() => ({ status: 'unclaimed' as const }))
+    const second = vi.fn(() => ({ status: 'accepted' as const }))
 
     const disposeFirst = registry.register(first)
     registry.register(second)
