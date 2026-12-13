@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Context } from '@deepseek-ai/cordis'
 import Schema from '@deepseek-ai/schemastery'
-import { mountSessionMcp } from '@deepseek-ai/dsh-experimental-browser-use-runtime/mcp'
+import { mountSessionMcp, validateBrowserMcpConfig } from '@deepseek-ai/dsh-experimental-browser-use-runtime/mcp'
 import type {} from '@deepseek-ai/dsh-working-directory'
 
 /** Cordis identity for the Obscura browser provider. */
@@ -73,24 +73,6 @@ export const Config: Schema<ObscuraAttachConfig | (Omit<ObscuraLaunchConfig, 'br
 ])
 
 /**
- * Reject an invalid mode/endpoint combination before acquiring browser resources.
- * @param config - schema-validated browser selection.
- * @throws when attachment lacks a usable debugging endpoint.
- */
-function validateConfig(config: Config): void {
-  if (config.mode !== 'attach') return
-  let endpoint: URL
-  try {
-    endpoint = new URL(config.endpoint)
-  } catch (error) {
-    throw new Error('browser endpoint must be a valid HTTP(S) or WS(S) URL', { cause: error })
-  }
-  if (!['http:', 'https:', 'ws:', 'wss:'].includes(endpoint.protocol) || /\s/u.test(config.endpoint)) {
-    throw new Error('browser endpoint must be a valid HTTP(S) or WS(S) URL without whitespace')
-  }
-}
-
-/**
  * Resolve the pinned Playwright MCP entry that bridges the engine's CDP endpoint.
  * @returns Absolute path to the upstream CLI script.
  */
@@ -105,11 +87,12 @@ function playwrightCli(): string {
  * @param config - validated browser choice and engine settings.
  */
 export function apply(ctx: Context, config: Config): void {
-  validateConfig(config)
   const env = Object.fromEntries(Object.keys(process.env)
     .filter(key => key.toUpperCase().startsWith('PLAYWRIGHT_MCP_'))
     .map(key => [key, '']))
   if (config.mode === 'attach') {
+    // The runtime's validator owns the endpoint rules shared with the Playwright provider.
+    validateBrowserMcpConfig(config)
     mountSessionMcp(ctx, {
       name: 'obscura',
       exclusive: true,
@@ -121,6 +104,7 @@ export function apply(ctx: Context, config: Config): void {
     return
   }
   const supervisor = fileURLToPath(import.meta.resolve('@deepseek-ai/dsh-browser-use-obscura/supervisor'))
+  /* v8 ignore next -- Config's launch schema always supplies the bridge; the fallback only defends a widened config type. */
   const bridge = config.bridge ?? 'playwright'
   const args = [
     supervisor,

@@ -80,3 +80,33 @@ it('rejects an unknown bridge name', () => {
   }).toThrow()
   expect(mountSessionMcp).not.toHaveBeenCalled()
 })
+
+it('falls back to the engine and Bun environment paths', () => {
+  vi.stubEnv('OBSCURA_PATH', '/env/obscura')
+  vi.stubEnv('BUN_PATH', '/env/bun')
+  Provider.apply(new Context(), Provider.Config({ mode: 'launch' }))
+  const options = vi.mocked(mountSessionMcp).mock.calls[0]![1]
+  expect(options.command).toBe('/env/bun')
+  expect(options.args).toContain('/env/obscura')
+})
+
+it('passes an explicit tool-call timeout through both modes', () => {
+  Provider.apply(new Context(), Provider.Config({ mode: 'launch', toolCallTimeoutMs: 2500 }))
+  expect(vi.mocked(mountSessionMcp).mock.calls[0]![1].toolCallTimeoutMs).toBe(2500)
+  Provider.apply(new Context(), Provider.Config({ mode: 'attach', endpoint: 'http://127.0.0.1:9222', toolCallTimeoutMs: 3000 }))
+  expect(vi.mocked(mountSessionMcp).mock.calls[1]![1].toolCallTimeoutMs).toBe(3000)
+})
+
+it('leaves the tool-call timeout unset when the configuration omits it', () => {
+  Provider.apply(new Context(), Provider.Config({ mode: 'launch' }))
+  expect(vi.mocked(mountSessionMcp).mock.calls[0]![1]).not.toHaveProperty('toolCallTimeoutMs')
+})
+
+it('withholds inherited Playwright MCP overrides from the connector environment', () => {
+  vi.stubEnv('PLAYWRIGHT_MCP_TOKEN', 'secret')
+  vi.stubEnv('playwright_mcp_lowercase', 'secret')
+  vi.stubEnv('UNRELATED_SETTING', 'kept')
+  Provider.apply(new Context(), Provider.Config({ mode: 'launch' }))
+  const options = vi.mocked(mountSessionMcp).mock.calls[0]![1]
+  expect(options.env).toStrictEqual({ PLAYWRIGHT_MCP_TOKEN: '', playwright_mcp_lowercase: '' })
+})
