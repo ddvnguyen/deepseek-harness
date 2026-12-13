@@ -24,8 +24,8 @@ it('defaults a launch to the playwright bridge without stealth or private-networ
   expect(options).toMatchObject({
     name: 'obscura',
     exclusive: false,
-    command: expect.stringContaining('bun'),
   })
+  expect(options.command).toContain('bun')
   expect(options.args).toContain('--bridge')
   expect(options.args).toContain('playwright')
   expect(options.args).not.toContain('--stealth')

@@ -3,7 +3,7 @@ description: "通过 Obscura 隐身引擎操作 Chromium，每个实时 Session 
 kind: "package-reference"
 ---
 
-# @deepseek-ai/dsh-experimental-browser-use-obscura
+# @deepseek-ai/dsh-browser-use-obscura
 
 [English](README.md) | 中文
 
@@ -29,7 +29,7 @@ kind: "package-reference"
 
 ```yaml
 - name: '@deepseek-ai/dsh-browser-use'
-- name: '@deepseek-ai/dsh-experimental-browser-use-obscura'
+- name: '@deepseek-ai/dsh-browser-use-obscura'
   config:
     mode: launch
     bridge: playwright
@@ -49,7 +49,7 @@ kind: "package-reference"
 | `bunPath` | `BUN_PATH`，其后 `PATH` | 运行监督进程的 Bun 可执行文件 |
 | `toolCallTimeoutMs` | MCP 客户端默认值 | 每次调用的超时毫秒数 |
 
-引擎默认阻止回环与私有地址。本地页面与测试夹具需要 `allowPrivateNetwork: true`。[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-experimental-browser-use-obscura)列出了可接受字段。
+引擎默认阻止回环与私有地址。本地页面与测试夹具需要 `allowPrivateNetwork: true`。[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-browser-use-obscura)列出了可接受字段。
 
 ### Headless RSI 叠加层
 
@@ -67,7 +67,7 @@ dsh --profile headless --patch ./packages/experimental/browser-use-obscura/cordi
 
 `apply()` 从不调用 `ctx.browserUse.register`：共享运行时的 `mountSessionMcp` 每个提供方实例只负责一次注册。在 launch 模式下，MCP 服务器命令是 Bun 运行 `src/supervisor.ts`，因此每个实时 Session 都会在自己的工作目录中获得一个监督进程。监督进程在那里创建私有临时目录，启动 `obscura serve --port 0 --host 127.0.0.1 --ready-file …`，并等待发布的 `{host, port, websocket_path}` 记录。随后它以 `--browser chromium --cdp-endpoint ws://…` 启动固定版本的 Playwright MCP CLI，并保持标准输入、输出与错误继承，因此 MCP 流量从不经过监督进程。当桥接进程退出、宿主向其发送信号或标准输入关闭时，监督进程终止引擎的进程组（`SIGTERM` → 宽限 → `SIGKILL`）并删除自己的临时目录。
 
-共享的[浏览器运行时](../browser-use-runtime/README.md)负责等待式 Agent 初始化、按 Session 串行化与清理；[MCP 客户端](../../mcp/mcp-client/README.md)负责传输、发现与结果投影。附加模式使用宿主 Node 可执行文件运行 Playwright MCP 服务器，且不启动引擎。
+共享的[浏览器运行时](../browser-use-runtime/README.zh.md)负责等待式 Agent 初始化、按 Session 串行化与清理；[MCP 客户端](../../mcp/mcp-client/README.zh.md)负责传输、发现与结果投影。附加模式使用宿主 Node 可执行文件运行 Playwright MCP 服务器，且不启动引擎。
 
 监督进程以 TypeScript 发布并在 Bun 下运行，因为它必须把引擎与桥接进程作为一个受监督的整体启动。因此已发布的包要求启动浏览器的宿主具备 Bun。
 

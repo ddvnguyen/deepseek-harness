@@ -120,7 +120,7 @@ export function apply(ctx: Context, config: Config): void {
     })
     return
   }
-  const supervisor = fileURLToPath(import.meta.resolve('@deepseek-ai/dsh-experimental-browser-use-obscura/supervisor'))
+  const supervisor = fileURLToPath(import.meta.resolve('@deepseek-ai/dsh-browser-use-obscura/supervisor'))
   const bridge = config.bridge ?? 'playwright'
   const args = [
     supervisor,

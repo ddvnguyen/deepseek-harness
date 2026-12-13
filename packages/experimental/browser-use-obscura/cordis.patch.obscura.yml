@@ -12,7 +12,7 @@
       name: '@deepseek-ai/dsh-browser-use'
 
     - id: browser-use-obscura
-      name: '@deepseek-ai/dsh-experimental-browser-use-obscura'
+      name: '@deepseek-ai/dsh-browser-use-obscura'
       config:
         mode: launch
         bridge: playwright

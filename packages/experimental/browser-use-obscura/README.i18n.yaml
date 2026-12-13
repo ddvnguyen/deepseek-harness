@@ -1,0 +1,49 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/browser-use-obscura/README.md
+/:
+  en: 29fff9fe7dcfb82d
+  zh: 9909711aaa3037db
+/deepseek-ai-dsh-browser-use-obscura:
+  en: 2f3373a5a391a85d
+  zh: fe33823587674dcc
+/deepseek-ai-dsh-browser-use-obscura/summary:
+  en: 51bd815ee4360631
+  zh: d526686aba999af4
+/deepseek-ai-dsh-browser-use-obscura/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: b4b497013d57051e
+/deepseek-ai-dsh-browser-use-obscura/use-this-package:
+  en: 2c2ed7638b2fe2e5
+  zh: 61146c20b6ea024c
+/deepseek-ai-dsh-browser-use-obscura/use-this-package/headless-rsi-overlay:
+  en: 7d7209c98bf31e92
+  zh: 0d5ec8cf26f67bc7
+/deepseek-ai-dsh-browser-use-obscura/understand-the-implementation:
+  en: 309c3ad1b6f6f34f
+  zh: b08f21a7b275922d
+/deepseek-ai-dsh-browser-use-obscura/further-exploration:
+  en: 2e37d4480ee13a38
+  zh: ed82150faa4c3574
+/deepseek-ai-dsh-browser-use-obscura/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-browser-use-obscura/model-experience/browser-tools-and-screenshots:
+  en: 1adc972910db543b
+  zh: 7a06e0d265f19499
+/deepseek-ai-dsh-browser-use-obscura/model-experience/browser-tools-and-screenshots/what-the-model-sees:
+  en: 7a283e5382f2ac13
+  zh: 7035118994580c63
+/deepseek-ai-dsh-browser-use-obscura/model-experience/browser-tools-and-screenshots/token-effect:
+  en: bc6d5d5db77d5fc3
+  zh: 7e8fbda159322c4d
+/deepseek-ai-dsh-browser-use-obscura/model-experience/browser-tools-and-screenshots/kv-cache-effect:
+  en: 78e073e3705b02d9
+  zh: a21b0e61fdd2be77
+/deepseek-ai-dsh-browser-use-obscura/known-limitations-and-deferred-work:
+  en: ec80fef512f0fdf6
+  zh: cb4adb35fa8de794
+/deepseek-ai-dsh-browser-use-obscura/known-limitations-and-deferred-work/dev-note:
+  en: f1945ccbaabc4bae
+  zh: 1a52b25a10c5e291

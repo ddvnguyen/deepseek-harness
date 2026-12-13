@@ -1,7 +1,7 @@
 {
-  "name": "@deepseek-ai/dsh-experimental-browser-use-obscura",
+  "name": "@deepseek-ai/dsh-browser-use-obscura",
   "description": "Experimental per-Session headless Chromium browser tools through the Obscura stealth engine",
-  "version": "0.2.1-rc.2",
+  "version": "0.2.2-rc.5",
   "publishConfig": {
     "access": "public"
   },
@@ -24,11 +24,12 @@
     "./locale/*.json": "./locale/*.json"
   },
   "files": [
-    "cordis.patch.obscura.yml",
     "locale/*.json",
     "lib/index.js",
     "lib/types/**/*.d.ts",
-    "src/supervisor.ts"
+    "lib/types/**/*.d.ts.map",
+    "lib/**/*.js.map",
+    "src"
   ],
   "license": "MIT",
   "dependencies": {

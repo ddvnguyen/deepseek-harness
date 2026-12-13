@@ -21,6 +21,43 @@ interface McpMessage {
   error?: { message?: string }
 }
 
+/** Narrow an unknown JSON value to an MCP message shape. */
+function isMcpMessage(value: unknown): value is McpMessage {
+  return typeof value === 'object' && value !== null
+}
+
+/** Minimal CDP surface the engine test drives; avoids importing Playwright types. */
+interface CdpPage {
+  goto(url: string, options?: { waitUntil?: string; timeout?: number }): Promise<unknown>
+  title(): Promise<string>
+  evaluate<R>(fn: () => R): Promise<R>
+  screenshot(): Promise<Buffer>
+}
+
+/** Minimal browser-context surface the engine test drives. */
+interface CdpContext {
+  newPage(): Promise<CdpPage>
+}
+
+/** Minimal browser surface the engine test drives. */
+interface CdpBrowser {
+  contexts(): CdpContext[]
+  newContext(): Promise<CdpContext>
+  close(): Promise<void>
+}
+
+/** Minimal Playwright module surface the engine test resolves from the repo root. */
+interface CdpChromiumModule {
+  chromium: { connectOverCDP(cdpUrl: string): Promise<CdpBrowser> }
+}
+
+/** Narrow an unknown JSON value to the engine readiness record. */
+function isReadyRecord(value: unknown): value is { host: string; port: number; websocket_path: string } {
+  if (typeof value !== 'object' || value === null) return false
+  const record = value as Record<string, unknown>
+  return typeof record.host === 'string' && typeof record.port === 'number' && typeof record.websocket_path === 'string'
+}
+
 /**
  * Minimal MCP stdio client for one provider process.
  * Standard input carries requests; standard output carries newline-delimited JSON.
@@ -39,7 +76,9 @@ class McpChannel {
         this.buffer = this.buffer.slice(newlineIndex + 1)
         if (line.length === 0) continue
         try {
-          const msg: McpMessage = JSON.parse(line)
+          const parsed: unknown = JSON.parse(line)
+          if (!isMcpMessage(parsed)) continue
+          const msg = parsed
           if (msg.id !== undefined && this.pending.has(msg.id)) {
             const entry = this.pending.get(msg.id)!
             this.pending.delete(msg.id)
@@ -107,8 +146,8 @@ describe.skipIf(!available)('obscura e2e', () => {
       const deadline = Date.now() + 20_000
       while (Date.now() < deadline && ready === undefined) {
         try {
-          const parsed = JSON.parse(readFileSync(readyFile, 'utf8'))
-          if (typeof parsed?.host === 'string' && typeof parsed?.port === 'number' && typeof parsed?.websocket_path === 'string') {
+          const parsed: unknown = JSON.parse(readFileSync(readyFile, 'utf8'))
+          if (isReadyRecord(parsed)) {
             ready = parsed
           }
         } catch { /* not yet */ }
@@ -124,8 +163,8 @@ describe.skipIf(!available)('obscura e2e', () => {
       const { createRequire } = await import('node:module')
       const require = createRequire(import.meta.url)
       const playwrightCorePath = require.resolve('playwright-core', { paths: [repoRoot] })
-      const { chromium } = await import(playwrightCorePath)
-      const browser = await chromium.connectOverCDP(cdpUrl)
+      const { chromium } = await import(playwrightCorePath) as unknown as CdpChromiumModule
+      const browser: CdpBrowser = await chromium.connectOverCDP(cdpUrl)
       const context = browser.contexts()[0] ?? await browser.newContext()
       const page = await context.newPage()
 

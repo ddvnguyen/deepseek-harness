@@ -176,7 +176,7 @@ function stop(child: ChildProcess | undefined, signal: NodeJS.Signals): void {
 async function exited(child: ChildProcess | undefined, timeoutMs: number): Promise<void> {
   if (child === undefined || child.exitCode !== null || child.signalCode !== null) return
   await Promise.race([
-    new Promise<void>(resolve => child.once('exit', () => resolve())),
+    new Promise<void>(resolve => child.once('exit', () => { resolve() })),
     new Promise<void>(resolve => setTimeout(resolve, timeoutMs)),
   ])
 }
@@ -223,7 +223,7 @@ async function main(): Promise<number> {
       bridge = spawn(options.executable, ['mcp', ...engineFlags(options)], { stdio: 'inherit' })
       const code = await new Promise<number>((resolve, reject) => {
         bridge?.once('error', reject)
-        bridge?.once('exit', exitCode => resolve(exitCode ?? 1))
+        bridge?.once('exit', (exitCode) => { resolve(exitCode ?? 1) })
       })
       return await shutdown(code)
     }
@@ -238,7 +238,7 @@ async function main(): Promise<number> {
     console.error(`obscura supervisor: engine pid ${String(engine.pid)}`)
     const engineExit = new Promise<number>((resolve, reject) => {
       engine?.once('error', reject)
-      engine?.once('exit', exitCode => resolve(exitCode ?? 1))
+      engine?.once('exit', (exitCode) => { resolve(exitCode ?? 1) })
     })
     const ready = await Promise.race([
       waitReady(readyFile),
@@ -255,7 +255,7 @@ async function main(): Promise<number> {
     ], { stdio: 'inherit' })
     const code = await new Promise<number>((resolve, reject) => {
       bridge?.once('error', reject)
-      bridge?.once('exit', exitCode => resolve(exitCode ?? 1))
+      bridge?.once('exit', (exitCode) => { resolve(exitCode ?? 1) })
     })
     return await shutdown(code)
   } catch (error) {

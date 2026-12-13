@@ -3,7 +3,7 @@ description: "Operate Chromium through Obscura's stealth engine with one supervi
 kind: "package-reference"
 ---
 
-# @deepseek-ai/dsh-experimental-browser-use-obscura
+# @deepseek-ai/dsh-browser-use-obscura
 
 English | [中文](README.zh.md)
 
@@ -29,7 +29,7 @@ Mount both entries before creating or resuming a Session, in a profile compositi
 
 ```yaml
 - name: '@deepseek-ai/dsh-browser-use'
-- name: '@deepseek-ai/dsh-experimental-browser-use-obscura'
+- name: '@deepseek-ai/dsh-browser-use-obscura'
   config:
     mode: launch
     bridge: playwright
@@ -49,7 +49,7 @@ Mount both entries before creating or resuming a Session, in a profile compositi
 | `bunPath` | `BUN_PATH`, then `PATH` | Bun executable that runs the supervisor |
 | `toolCallTimeoutMs` | MCP client default | Per-call timeout in milliseconds |
 
-The engine blocks loopback and private addresses by default. Local pages and test fixtures need `allowPrivateNetwork: true`. The [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-experimental-browser-use-obscura) lists accepted fields.
+The engine blocks loopback and private addresses by default. Local pages and test fixtures need `allowPrivateNetwork: true`. The [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-browser-use-obscura) lists accepted fields.
 
 ### Headless RSI overlay
 
