@@ -12,6 +12,7 @@ import type { Agent, PreStepDecision } from '@deepseek-ai/dsh-agent'
 import { defineTool, ToolArgsError } from '@deepseek-ai/dsh-tools'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { SessionSeq, type UserMessage } from '@deepseek-ai/dsh-session'
+import { searchSkillCatalog, CATALOG_SEARCH_MAX_LIMIT, DEFAULT_CATALOG_SEARCH_LIMIT } from './search.ts'
 import {
   escapeText,
   isModelInvocable,
@@ -29,10 +30,6 @@ export const inject = ['agents', 'tools', 'skills', 'workingDirectory']
 const DEFAULT_CATALOG_DESCRIPTION_MAX_LENGTH = 500
 /** Default description cap for `compact` catalog mode: one short line per skill. */
 const COMPACT_CATALOG_DESCRIPTION_MAX_LENGTH = 120
-/** Default result cap for `skill({ query })` discovery. */
-const DEFAULT_CATALOG_SEARCH_LIMIT = 8
-/** Hard result cap for `skill({ query })` discovery; bounds one discovery round-trip. */
-const CATALOG_SEARCH_MAX_LIMIT = 50
 
 /** Model-facing skill catalog presentation mode (see {@link Config.catalogMode}). */
 export type SkillCatalogMode = 'full' | 'compact' | 'names-only'
@@ -96,52 +93,6 @@ export const Config: z<Config> = z.object({
   catalogCompactMaxLength: z.number().default(COMPACT_CATALOG_DESCRIPTION_MAX_LENGTH),
   catalogSearchLimit: z.number().default(DEFAULT_CATALOG_SEARCH_LIMIT),
 })
-
-/** Split free text into lowercase alphanumeric query tokens. */
-function tokenize(value: string): string[] {
-  return value.toLowerCase().split(/[^a-z0-9]+/g).filter(token => token.length > 0)
-}
-
-/**
- * Rank skill summaries against a free-text query: exact name-token matches
- * weigh 3, description-token matches weigh 1, with a half-weight substring
- * fallback so prefixes and compounds still match. Zero-score entries never
- * return; ties break by name so repeated queries are stable.
- * @param skills - the model-invocable skill summaries to rank.
- * @param query - the free-text query; blank queries return no results.
- * @param limit - the maximum results; defaults to {@link DEFAULT_CATALOG_SEARCH_LIMIT}.
- * @returns ranked `{ name, description }` rows, at most `limit`.
- */
-export function searchSkillCatalog(
-  skills: readonly Pick<SkillSummary, 'name' | 'description'>[],
-  query: string,
-  limit: number = DEFAULT_CATALOG_SEARCH_LIMIT,
-): { name: string; description: string }[] {
-  if (!Number.isInteger(limit) || limit < 1 || limit > CATALOG_SEARCH_MAX_LIMIT) {
-    throw new Error(`skill search limit must be an integer between 1 and ${CATALOG_SEARCH_MAX_LIMIT}`)
-  }
-  const terms = [...new Set(tokenize(query))]
-  if (terms.length === 0) return []
-  return skills
-    .map((skill) => {
-      const nameTokens = new Set(tokenize(skill.name))
-      const descriptionTokens = new Set(tokenize(skill.description))
-      const name = skill.name.toLowerCase()
-      const description = skill.description.toLowerCase()
-      let score = 0
-      for (const term of terms) {
-        if (nameTokens.has(term)) score += 3
-        else if (name.includes(term)) score += 1.5
-        if (descriptionTokens.has(term)) score += 1
-        else if (description.includes(term)) score += 0.5
-      }
-      return { skill, score }
-    })
-    .filter(candidate => candidate.score > 0)
-    .sort((a, b) => b.score - a.score || (a.skill.name < b.skill.name ? -1 : a.skill.name > b.skill.name ? 1 : 0))
-    .slice(0, limit)
-    .map(candidate => ({ name: candidate.skill.name, description: candidate.skill.description }))
-}
 
 /**
  * Register the model-facing skill loader and its visibility-matched

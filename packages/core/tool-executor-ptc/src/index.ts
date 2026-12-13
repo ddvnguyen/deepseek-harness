@@ -135,23 +135,7 @@ export type { CodeRunErrorCode } from './errors.ts'
 export type { PtcDispatchLog } from './runtime-types.ts'
 export type { PtcDispatchStartEventData, PtcDispatchEventData } from './types.ts'
 export { jsonSchemaToTs, renderToolsSdk, type ToolSdkSchema } from './ts-types.ts'
-export {
-  CODEMODE_DISCOVERY_FOOTER,
-  CODEMODE_ONLY_INSTRUCTION,
-  CODEMODE_SEARCH_DEFAULT_LIMIT,
-  CODEMODE_SEARCH_MAX_LIMIT,
-  DEFAULT_CORE_TOOLS,
-  DEFAULT_NATIVE_TOOLS,
-  codemodeCatalog,
-  codemodeSdkEntries,
-  createCodemodeBindings,
-  renderCodemodeDeclaration,
-  resolveNativeTools,
-  searchCodemodeCatalog,
-  toolNamespace,
-  type CodemodeCatalogEntry,
-  type CodemodeToolEntry,
-} from './codemode.ts'
+export type { CodemodeCatalogEntry, CodemodeToolEntry } from './codemode.ts'
 
 /** Cordis plugin name. */
 export const name = 'ptc-tool-executor'

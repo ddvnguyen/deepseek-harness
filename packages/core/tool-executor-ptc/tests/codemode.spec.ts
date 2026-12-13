@@ -25,7 +25,7 @@ import {
   searchCodemodeCatalog,
   toolNamespace,
   type CodemodeToolEntry,
-} from '@deepseek-ai/dsh-tool-executor-ptc'
+} from '@deepseek-ai/dsh-tool-executor-ptc/src/codemode.ts'
 
 const testToolSignal = new AbortController().signal
 
