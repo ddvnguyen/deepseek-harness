@@ -398,6 +398,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Lists the Session composition\'s user-invocable skills without activating a cold Agent.',
   },
   {
+    key: 'externalWriters',
+    pkg: 'api-session-controller',
+    title: 'External writer delegate registry',
+    mode: 'service',
+    note: 'Opt-in host registry allowing plugins to claim prompts for externally owned Sessions on session/writer-held.',
+  },
+  {
     key: 'jobController',
     pkg: 'api-job-controller',
     title: 'Host job Remote controller',
