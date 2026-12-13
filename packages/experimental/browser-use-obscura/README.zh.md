@@ -7,7 +7,7 @@ kind: "package-reference"
 
 [English](README.md) | 中文
 
-## 摘要
+## 概述
 
 使用 [Obscura](https://github.com/h4ckf0r0day/obscura) 作为该 Session 的浏览器引擎。提供方在一个小型 Bun 监督进程下为每个实时 Session 启动一个引擎，等待其 CDP 端点就绪，然后通过固定版本的 Playwright MCP 服务器（或 Obscura 原生 MCP 服务器）把它暴露给模型。销毁 Session 时，监督进程会停止该引擎的精确进程组。这个已发布的实验性包只有在被显式挂载时才会启用。
 
@@ -115,7 +115,7 @@ dsh --profile headless --patch ./packages/experimental/browser-use-obscura/cordi
 - 工具 Schema 跟随固定版本的实验性依赖，不提供 DSH 稳定性承诺。
 
 <a id="dev-note"></a>
-### 开发说明
+### 开发备注
 
 <details>
 <summary>维护者工作上下文——点击展开</summary>

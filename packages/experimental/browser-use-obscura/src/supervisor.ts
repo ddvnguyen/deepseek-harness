@@ -127,6 +127,20 @@ function isReadyInfo(value: unknown): value is ReadyInfo {
 }
 
 /**
+ * Read the engine's readiness file, treating a missing or partial file as "not yet".
+ * @param path - readiness file the engine writes.
+ * @returns The parsed payload, or `undefined` while the file is absent or incomplete.
+ */
+function readReadyFile(path: string): unknown {
+  try {
+    return JSON.parse(readFileSync(path, 'utf8'))
+  } catch (_notPublishedYet) {
+    // The engine publishes the file atomically once; a missing or partial read means "not yet".
+    return undefined
+  }
+}
+
+/**
  * Await the engine's atomically published readiness file.
  * @param path - readiness file the engine writes.
  * @returns The published address.
@@ -135,15 +149,27 @@ function isReadyInfo(value: unknown): value is ReadyInfo {
 async function waitReady(path: string): Promise<ReadyInfo> {
   const deadline = Date.now() + READY_TIMEOUT_MS
   while (Date.now() < deadline) {
-    try {
-      const parsed: unknown = JSON.parse(readFileSync(path, 'utf8'))
-      if (isReadyInfo(parsed)) return parsed
-    } catch {
-      // The engine writes the file once; a missing or partial read means "not yet".
-    }
+    const parsed = readReadyFile(path)
+    if (isReadyInfo(parsed)) return parsed
     await new Promise<void>(resolve => setTimeout(resolve, READY_POLL_MS))
   }
   throw new Error(`obscura did not publish a ready file at ${path} within ${READY_TIMEOUT_MS} ms`)
+}
+
+/**
+ * Signal one owned process group.
+ * @param pid - leader PID of the detached group.
+ * @param signal - termination signal.
+ * @returns Whether the group received the signal.
+ */
+function signalGroup(pid: number, signal: NodeJS.Signals): boolean {
+  try {
+    process.kill(-pid, signal)
+  } catch (_groupGone) {
+    // The process group is already gone or the child was never detached; signal the child directly.
+    return false
+  }
+  return true
 }
 
 /**
@@ -153,18 +179,11 @@ async function waitReady(path: string): Promise<ReadyInfo> {
  */
 function stop(child: ChildProcess | undefined, signal: NodeJS.Signals): void {
   if (child === undefined || child.exitCode !== null || child.signalCode !== null) return
-  if (child.pid !== undefined) {
-    try {
-      process.kill(-child.pid, signal)
-      return
-    } catch {
-      // The group is already gone or was never detached.
-    }
-  }
+  if (child.pid !== undefined && signalGroup(child.pid, signal)) return
   try {
     child.kill(signal)
-  } catch {
-    // Exit raced the signal.
+  } catch (_exitRacedSignal) {
+    // The child exited between the liveness check and the signal; nothing is left to stop.
   }
 }
 
@@ -265,9 +284,16 @@ async function main(): Promise<number> {
   }
 }
 
-try {
-  process.exitCode = await main()
-} catch (error) {
-  console.error('obscura supervisor failed:', error)
-  process.exitCode = 1
+/**
+ * Start the supervisor and record its exit code without a module-scope await.
+ */
+async function start(): Promise<void> {
+  try {
+    process.exitCode = await main()
+  } catch (error) {
+    console.error('obscura supervisor failed:', error)
+    process.exitCode = 1
+  }
 }
+
+void start()

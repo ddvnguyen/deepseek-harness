@@ -1,6 +1,6 @@
 /** Real Obscura engine checks: CDP control, supervisied MCP bridge, and exact process reaping. */
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { createServer, type Server } from 'node:http'
 import { once } from 'node:events'
@@ -58,6 +58,26 @@ function isReadyRecord(value: unknown): value is { host: string; port: number; w
   return typeof record.host === 'string' && typeof record.port === 'number' && typeof record.websocket_path === 'string'
 }
 
+/** Parse one JSON payload, treating a non-JSON diagnostic line as carrying no message. */
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch (_notJson) {
+    // A bridge diagnostic line is plain text, not a JSON-RPC message.
+    return undefined
+  }
+}
+
+/** Read a file as text, treating an absent or partially written file as "not yet". */
+function readText(path: string): string | undefined {
+  try {
+    return readFileSync(path, 'utf8')
+  } catch (_notPublishedYet) {
+    // The engine publishes the readiness file atomically; an absent file means "not yet".
+    return undefined
+  }
+}
+
 /**
  * Minimal MCP stdio client for one provider process.
  * Standard input carries requests; standard output carries newline-delimited JSON.
@@ -75,17 +95,13 @@ class McpChannel {
         const line = this.buffer.slice(0, newlineIndex)
         this.buffer = this.buffer.slice(newlineIndex + 1)
         if (line.length === 0) continue
-        try {
-          const parsed: unknown = JSON.parse(line)
-          if (!isMcpMessage(parsed)) continue
-          const msg = parsed
-          if (msg.id !== undefined && this.pending.has(msg.id)) {
-            const entry = this.pending.get(msg.id)!
-            this.pending.delete(msg.id)
-            entry.resolve(msg)
-          }
-        } catch {
-          // Non-JSON lines are diagnostic output; skip them.
+        const parsed = parseJson(line)
+        if (!isMcpMessage(parsed)) continue
+        const msg = parsed
+        if (msg.id !== undefined && this.pending.has(msg.id)) {
+          const entry = this.pending.get(msg.id)!
+          this.pending.delete(msg.id)
+          entry.resolve(msg)
         }
       }
     })
@@ -141,16 +157,12 @@ describe.skipIf(!available)('obscura e2e', () => {
 
     try {
       // Wait for readiness file
-      const { readFileSync } = await import('node:fs')
       let ready: { host: string; port: number; websocket_path: string } | undefined
       const deadline = Date.now() + 20_000
       while (Date.now() < deadline && ready === undefined) {
-        try {
-          const parsed: unknown = JSON.parse(readFileSync(readyFile, 'utf8'))
-          if (isReadyRecord(parsed)) {
-            ready = parsed
-          }
-        } catch { /* not yet */ }
+        const text = readText(readyFile)
+        const parsed = text === undefined ? undefined : parseJson(text)
+        if (isReadyRecord(parsed)) ready = parsed
         await new Promise(r => setTimeout(r, 50))
       }
       expect(ready).toBeDefined()
@@ -163,8 +175,8 @@ describe.skipIf(!available)('obscura e2e', () => {
       const { createRequire } = await import('node:module')
       const require = createRequire(import.meta.url)
       const playwrightCorePath = require.resolve('playwright-core', { paths: [repoRoot] })
-      const { chromium } = await import(playwrightCorePath) as unknown as CdpChromiumModule
-      const browser: CdpBrowser = await chromium.connectOverCDP(cdpUrl)
+      const playwrightCore = await import(playwrightCorePath) as CdpChromiumModule
+      const browser: CdpBrowser = await playwrightCore.chromium.connectOverCDP(cdpUrl)
       const context = browser.contexts()[0] ?? await browser.newContext()
       const page = await context.newPage()
 
@@ -182,7 +194,7 @@ describe.skipIf(!available)('obscura e2e', () => {
     } finally {
       engine.kill('SIGTERM')
       await new Promise(r => setTimeout(r, 2000))
-      try { engine.kill('SIGKILL') } catch { /* already gone */ }
+      try { engine.kill('SIGKILL') } catch (_alreadyExited) { /* The process already exited; there is nothing left to signal. */ }
       server.close()
     }
   }, 60_000)
@@ -223,9 +235,9 @@ describe.skipIf(!available)('obscura e2e', () => {
       const [exitCode] = await once(supervisor, 'exit') as [number | null]
       expect(exitCode).toBe(0) // Supervisor exits cleanly after SIGTERM
     } finally {
-      try { supervisor.kill('SIGTERM') } catch { /* already gone */ }
+      try { supervisor.kill('SIGTERM') } catch (_alreadyExited) { /* The supervisor already exited; there is nothing left to signal. */ }
       await new Promise(r => setTimeout(r, 2000))
-      try { supervisor.kill('SIGKILL') } catch { /* already gone */ }
+      try { supervisor.kill('SIGKILL') } catch (_alreadyExited) { /* The supervisor already exited; there is nothing left to signal. */ }
     }
   }, 90_000)
 
@@ -259,9 +271,9 @@ describe.skipIf(!available)('obscura e2e', () => {
       const [exitCode] = await once(supervisor, 'exit') as [number | null]
       expect(exitCode).not.toBeNull()
     } finally {
-      try { supervisor.kill('SIGTERM') } catch { /* already gone */ }
+      try { supervisor.kill('SIGTERM') } catch (_alreadyExited) { /* The supervisor already exited; there is nothing left to signal. */ }
       await new Promise(r => setTimeout(r, 2000))
-      try { supervisor.kill('SIGKILL') } catch { /* already gone */ }
+      try { supervisor.kill('SIGKILL') } catch (_alreadyExited) { /* The supervisor already exited; there is nothing left to signal. */ }
     }
   }, 60_000)
 })

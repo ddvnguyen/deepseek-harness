@@ -77,7 +77,7 @@ export const Config: Schema<ObscuraAttachConfig | (Omit<ObscuraLaunchConfig, 'br
  * @param config - schema-validated browser selection.
  * @throws when attachment lacks a usable debugging endpoint.
  */
-export function validateConfig(config: Config): void {
+function validateConfig(config: Config): void {
   if (config.mode !== 'attach') return
   let endpoint: URL
   try {
