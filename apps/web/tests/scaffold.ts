@@ -1604,16 +1604,27 @@ export async function readPersistedEvents(scaffold: WebScaffold, id: SessionId):
  * (26333 tok/s for a 3 ms stream).
  */
 /**
- * Relative-time buckets rendered by a dated row, in both dictionaries.
+ * Relative-time buckets rendered by a dated row, in every dictionary.
  *
  * Opt-in per capture: a session-tree golden asserts its own literal age (a
  * fresh row reads `now`, an older one does not), so collapsing the vocabulary
  * everywhere would delete that assertion. A region whose rows are dated from
- * live wall-clock state asks for it instead. Anchored on an aria label's
- * closing quote, where the bucket is always last.
+ * live wall-clock state asks for it instead. The buckets sit either inside an
+ * aria label — quoted, the bucket last — or inside a `- text:` node, so the
+ * match cannot lean on the closing quote the way a label-only pattern can.
+ *
+ * The CJK branches therefore require the trailing `前` every CJK relative age
+ * carries (`2 个月前`, `3 天前`, `2か月前`); without it a bare `\d+月` would also
+ * eat the month of a `12月13日 22:04` clock and break the timestamp token
+ * below. The Latin branches take the compact label form (`2h`, `3mo`) and
+ * swallow a following `ago` when the sentence spells it out. A now-word
+ * matches only at a token edge so `known` survives.
  */
-const ARIA_AGE =
-  /(?:now|\d+min|\d+h|\d+d|\d+mo|\d+y|刚刚|\d+分钟|\d+小时|\d+天|\d+个月|\d+年)(?=")/g
+const ARIA_AGE = new RegExp([
+  String.raw`(?<![\w/])\d+\s*(?:个月|分钟|小时|天|年|か月|ヶ月|秒)\s*前`,
+  String.raw`(?<![\w/])\d+\s*(?:min|h|d|mo|y)\b(?:\s*ago)?`,
+  String.raw`(?<!\w)(?:刚刚|たった今|ahora mismo|à l’instant|gerade eben|только что|agora mesmo|just now|now)(?!\w)`,
+].join('|'), 'g')
 
 function normalizeAria(snapshot: string, workspaceCwd: string, age: boolean): string {
   // The session heading renders the workspace's basename, not the full
