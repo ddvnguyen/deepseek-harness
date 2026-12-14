@@ -1619,6 +1619,9 @@ export async function readPersistedEvents(scaffold: WebScaffold, id: SessionId):
  * below. The Latin branches take the compact label form (`2h`, `3mo`) and
  * swallow a following `ago` when the sentence spells it out. A now-word
  * matches only at a token edge so `known` survives.
+ *
+ * Verified against the English and zh-CN relative-time vocabularies used by the
+ * forge-panel and reference-composer snapshots (M-913).
  */
 const ARIA_AGE = new RegExp([
   String.raw`(?<![\w/])\d+\s*(?:个月|分钟|小时|天|年|か月|ヶ月|秒)\s*前`,
