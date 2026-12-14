@@ -494,6 +494,53 @@ export type Config = LocalConfig
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-bash-sandbox -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-browser-use-obscura -->
+<a id="deepseek-aidsh-browser-use-obscura"></a>
+
+## `@deepseek-ai/dsh-browser-use-obscura`
+
+- `inject`: `browserUse` · `agents` · `tools` · `systemPrompt` · `workingDirectory`
+- `source`: [`packages/experimental/browser-use-obscura/src/index.ts:50`](../packages/experimental/browser-use-obscura/src/index.ts)
+
+```ts config-catalog
+/** Fixed launch or attachment choice for the Obscura provider. */
+export type Config = ObscuraLaunchConfig | ObscuraAttachConfig
+
+/** Launch one Obscura engine per live Session and bridge it to MCP. */
+export interface ObscuraLaunchConfig extends ObscuraCommonConfig {
+  /** Launch a new isolated engine for each live Session. */
+  mode: 'launch'
+}
+
+/** Attach one live Session to an externally owned Obscura browser. */
+export interface ObscuraAttachConfig extends Omit<ObscuraCommonConfig, 'bridge' | 'stealth' | 'allowPrivateNetwork' | 'executablePath'> {
+  /** Exclusively attach one live Session to an existing browser. */
+  mode: 'attach'
+  /** HTTP(S) debugging URL or WS(S) browser debugging endpoint. */
+  endpoint: string
+}
+
+/** Engine and bridge settings shared by both browser modes. */
+interface ObscuraCommonConfig {
+  /** MCP bridge; `playwright` drives a launched engine through `@playwright/mcp`. */
+  bridge?: ObscuraBridge
+  /** Enable the engine's stealth identity. */
+  stealth?: boolean
+  /** Permit browser fetches to loopback and private addresses; off by default. */
+  allowPrivateNetwork?: boolean
+  /** Obscura executable; omission searches `OBSCURA_PATH`, then `PATH`. */
+  executablePath?: string
+  /** Bun executable that runs the per-Session supervisor; omission searches `BUN_PATH`, then `PATH`. */
+  bunPath?: string
+  /** Per-call timeout override in milliseconds; omission uses the MCP client default. */
+  toolCallTimeoutMs?: number
+}
+
+/** MCP server that exposes the engine's browser to the model. */
+export type ObscuraBridge = 'playwright' | 'native'
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-browser-use-obscura -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-client-connection -->
 <a id="deepseek-aidsh-client-connection"></a>
 
