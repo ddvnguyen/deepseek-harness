@@ -1439,6 +1439,11 @@ interface ToolOutputMap {
       description: string;
     };
     content: string;
+  } | {
+    results: {
+      name: string;
+      description: string;
+    }[];
   };
   subagent: {
     kind: "activation";

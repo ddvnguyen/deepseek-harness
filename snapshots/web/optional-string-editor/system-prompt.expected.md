@@ -1456,6 +1456,11 @@ interface ToolOutputMap {
       description: string;
     };
     content: string;
+  } | {
+    results: {
+      name: string;
+      description: string;
+    }[];
   };
   str_replace_editor: string;
   subagent: {
