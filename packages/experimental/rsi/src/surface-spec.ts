@@ -5,7 +5,7 @@
  * Uses a lightweight schema validator with clear error messages.
  */
 
-import type { SurfaceSpec, ReplayTask, BenchmarkSuite, SkillConfig, PromptConfig } from './types.js'
+import type { SurfaceSpec, ReplayTask, BenchmarkSuite } from './types.js'
 
 /**
  * Validation result with detailed errors.
@@ -91,10 +91,10 @@ export function validateSurfaceSpec(input: unknown): ValidationResult<SurfaceSpe
   const skillsArray = Array.isArray(spec.skills) ? spec.skills : []
 
   // Build skills config with proper typing for optional properties
-  const skillsConfig: SkillConfig[] = []
+  const skillsConfig: SurfaceSpec['skills'] = []
   for (const skill of skillsArray) {
     const s = skill as Record<string, unknown>
-    const skillConfig: SkillConfig = {
+    const skillConfig: SurfaceSpec['skills'][number] = {
       name: s.name as string,
       path: s.path as string,
     }
@@ -108,7 +108,7 @@ export function validateSurfaceSpec(input: unknown): ValidationResult<SurfaceSpe
   }
 
   // Build prompt config with proper typing for optional properties
-  const promptTyped: PromptConfig = {
+  const promptTyped: SurfaceSpec['prompt'] = {
     system: promptConfig.system as string,
   }
   if (typeof promptConfig.context === 'string') {

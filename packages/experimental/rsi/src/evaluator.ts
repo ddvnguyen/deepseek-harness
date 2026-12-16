@@ -146,7 +146,7 @@ function generateOverlay(spec: SurfaceSpec, outputPath: string): void {
         },
       },
     ],
-    inserts: [],
+    inserts: [] as Array<Record<string, unknown>>,
   }
 
   // Add skill inserts if skills are defined

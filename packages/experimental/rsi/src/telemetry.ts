@@ -104,7 +104,7 @@ export function extractCompactionsFromSession(sessionPath: string): CompactionDe
         }
       } else if (eventType === 'compaction/end' && currentCompaction) {
         currentCompaction.tokensAfter = 0
-        currentCompaction.tokensFreed = currentCompaction.tokensBefore - currentCompaction.tokensAfter
+        currentCompaction.tokensFreed = (currentCompaction.tokensBefore ?? 0) - currentCompaction.tokensAfter
       } else if (eventType === 'compaction/summary' && currentCompaction) {
         const data = 'data' in event ? event.data : undefined
         if (typeof data === 'object' && data !== null && 'summary' in data) {
@@ -114,7 +114,7 @@ export function extractCompactionsFromSession(sessionPath: string): CompactionDe
         const data = 'data' in event ? event.data : undefined
         if (typeof data === 'object' && data !== null && 'shadowedTokenCount' in data) {
           const pruned = Number(data.shadowedTokenCount) || 0
-          currentCompaction.tokensFreed += pruned
+          currentCompaction.tokensFreed = (currentCompaction.tokensFreed ?? 0) + pruned
         }
       }
     } catch {

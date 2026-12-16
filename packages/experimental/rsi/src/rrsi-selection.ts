@@ -68,7 +68,7 @@ export interface SelectionResult {
   /** Candidates rejected and why. */
   rejected: Array<{ candidate: RRSICandidate; reason: string }>
   /** Best candidate by score (if any accepted). */
-  best?: RRSICandidate
+  best?: RRSICandidate | undefined
 }
 
 /**

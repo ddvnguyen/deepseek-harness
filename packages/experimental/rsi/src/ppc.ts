@@ -54,11 +54,11 @@ export interface PPCResult {
   /** All probes with their results. */
   probes: PPCProbe[]
   /** Winning probe (if any). */
-  winner?: PPCProbe
+  winner?: PPCProbe | undefined
   /** Composed patch from winning probe. */
-  composed_patch?: string
+  composed_patch?: string | undefined
   /** EXPERIENCE.md entry for the winner. */
-  experience_entry?: string
+  experience_entry?: string | undefined
   /** Error if PPC failed. */
   error?: string
 }

@@ -56,8 +56,8 @@ export interface EvaluateResult {
   metrics: TelemetrySummary
   telemetryPath: string
   sessionPath: string
-  graderOutput?: string
-  error?: string
+  graderOutput?: string | undefined
+  error?: string | undefined
 }
 
 /**

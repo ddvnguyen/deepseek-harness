@@ -7,18 +7,12 @@
 
 export type {
   SurfaceSpec,
-  PromptConfig,
-  SkillConfig,
-  ToolConfig,
-  LimitsConfig,
   EvaluateOptions,
   EvaluateResult,
   TelemetrySummary,
   StepDetail,
   CompactionDetail,
   ReplayTask,
-  TaskSetup,
-  GraderConfig,
   BenchmarkSuite,
 } from './types.js'
 
@@ -58,8 +52,11 @@ export {
 // Stage 2B: RRSI search loop modules
 export {
   calibrate,
-  type CalibrationResult,
+  writeReport,
+  type CalibrationRun,
   type TaskCalibration,
+  type CalibrationReport,
+  type CalibrationOptions,
 } from './calibration.js'
 
 export {

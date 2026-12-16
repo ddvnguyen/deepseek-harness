@@ -23,9 +23,9 @@ export interface CalibrationRun {
   /** Telemetry extracted from this run. */
   telemetry: TelemetrySummary
   /** Raw grader output. */
-  graderOutput?: string
+  graderOutput?: string | undefined
   /** Error if the run failed. */
-  error?: string
+  error?: string | undefined
 }
 
 /**
@@ -126,7 +126,7 @@ export async function calibrate(options: CalibrationOptions): Promise<Calibratio
     const passedCount = runs.filter(r => r.passed).length
     const passRate = passedCount / runs.length
     const totalTokens = runs.map(r => r.telemetry.totalTokens)
-    const s0 = median(passedCount)
+    const s0 = median(runs.map(r => (r.passed ? 1 : 0)))
     const c0 = median(totalTokens)
     const delta = std(totalTokens)
 
@@ -187,7 +187,7 @@ function median(values: number[]): number {
   if (values.length === 0) return 0
   const sorted = [...values].sort((a, b) => a - b)
   const mid = Math.floor(sorted.length / 2)
-  return sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid]
+  return sorted.length % 2 === 0 ? ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2 : (sorted[mid] ?? 0)
 }
 
 /**

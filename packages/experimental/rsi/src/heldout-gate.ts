@@ -6,8 +6,6 @@
  * held-out validation. Held-out failure rejects the candidate.
  */
 
-import { readFileSync } from 'node:fs'
-import type { BenchmarkSuite } from './types.js'
 import { runBenchmark } from './replay.js'
 import type { RRSICandidate } from './rrsi-selection.js'
 
@@ -58,8 +56,6 @@ export async function validateHeldout(options: HeldoutOptions): Promise<HeldoutV
   const { heldoutSuitePath, specPath, candidate: _candidate, candidateId } = options
 
   try {
-    const _suite = JSON.parse(readFileSync(heldoutSuitePath, 'utf-8')) as BenchmarkSuite
-
     // Run held-out benchmark
     const results = await runBenchmark(heldoutSuitePath, specPath, {})
 
