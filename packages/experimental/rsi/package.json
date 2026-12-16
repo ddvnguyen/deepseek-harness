@@ -29,7 +29,7 @@
   ],
   "scripts": {
     "build": "tsdown",
-    "test": "vitest run"
+    "test": "vitest run --root ../../.. packages/experimental/rsi/tests"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "workspace:~"

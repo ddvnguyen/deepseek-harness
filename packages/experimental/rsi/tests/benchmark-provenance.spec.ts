@@ -4,11 +4,17 @@ import { describe, expect, it } from 'vitest'
 import { parseBenchmarkSuite, validateReplayTask } from '../src/surface-spec.js'
 
 const suiteUrl = new URL('../../../../benchmarks/mmx-replay/benchmark-suite.json', import.meta.url)
-const suite = parseBenchmarkSuite(readFileSync(suiteUrl, 'utf-8'))
+const suiteText = readFileSync(suiteUrl, 'utf-8')
+const rawSuite = JSON.parse(suiteText) as Record<string, unknown>
+const suite = parseBenchmarkSuite(suiteText)
 if (!suite.valid || !suite.value) {
   throw new Error(`Benchmark suite invalid: ${suite.errors.join(', ')}`)
 }
 const tasks = [...suite.value.tasks, ...suite.value.heldOut]
+
+/** Keys permitted in committed replay JSON; generator scaffolding is not among them. */
+const ALLOWED_TASK_KEYS = new Set(['id', 'name', 'kind', 'source', 'prompt', 'setup', 'grader', 'metrics'])
+const ALLOWED_SUITE_KEYS = new Set(['id', 'name', 'description', 'version', 'tasks', 'held_out'])
 
 /**
  * Compute the git blob id of exact file text without spawning git.
@@ -46,6 +52,42 @@ describe('curated replay suite provenance', () => {
     expect(kinds.has('tool-loop')).toBe(true)
     expect(kinds.has('compaction-pressure')).toBe(true)
     expect(kinds.has('multi-step')).toBe(true)
+  })
+
+  it('commits no generator scaffolding, duplicate files or hidden answer keys', () => {
+    expect(Object.keys(rawSuite).every(key => ALLOWED_SUITE_KEYS.has(key))).toBe(true)
+    for (const [folder, set] of [
+      ['dev-tasks', suite.value!.tasks],
+      ['held-out-tasks', suite.value!.heldOut],
+    ] as const) {
+      for (const task of set) {
+        const url = new URL(`../../../../benchmarks/mmx-replay/${folder}/${task.id}.json`, import.meta.url)
+        const raw = JSON.parse(readFileSync(url, 'utf-8')) as Record<string, unknown>
+        expect(Object.keys(raw).every(key => ALLOWED_TASK_KEYS.has(key)), `${task.id} has scaffolding keys`).toBe(true)
+        const setup = raw.setup as { files?: Record<string, string> }
+        expect(Object.keys(setup.files ?? {}).some(name => /^verify.*\.py$/.test(name)),
+          `${task.id} ships an answer-key checker in setup.files`).toBe(false)
+        expect(task.grader.command, `${task.id} grader reads a setup-file checker`).not.toMatch(/verify[-_a-z]*\.py/)
+      }
+    }
+    // Grader checks for compaction tasks must live only in grader.command.
+    for (const task of tasks.filter(task => task.kind === 'compaction-pressure')) {
+      expect(task.grader.command).toContain('python3 -')
+      expect(task.grader.command).toContain('answer.txt')
+    }
+  })
+
+  it('keeps held-out commits and pinned paths disjoint from dev tasks', () => {
+    const devPairs = new Set(suite.value!.tasks.map(task => `${task.source?.repo}:${task.source?.commit}`))
+    const heldPairs = suite.value!.heldOut.map(task => `${task.source?.repo}:${task.source?.commit}`)
+    expect(heldPairs.filter(pair => devPairs.has(pair))).toEqual([])
+    const devPaths = new Set(suite.value!.tasks.map(
+      task => `${task.source?.repo}:${task.source?.commit}:${task.source?.path}`,
+    ))
+    const heldPaths = suite.value!.heldOut.map(
+      task => `${task.source?.repo}:${task.source?.commit}:${task.source?.path}`,
+    )
+    expect(heldPaths.filter(path => devPaths.has(path))).toEqual([])
   })
 
   it('rejects toy tasks: every prompt names a pinned repo path or source commit', () => {
