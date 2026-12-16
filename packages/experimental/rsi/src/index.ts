@@ -94,3 +94,26 @@ export {
   type PPCConfig,
   type PPCResult,
 } from './ppc.js'
+
+export {
+  appendHistory,
+  readHistory,
+  stallCheck,
+  K_COMPONENTS,
+  type HistoryEntry,
+  type HistoryOptions,
+} from './history.js'
+
+export {
+  hasExperience,
+  writeExperience,
+  rebuildIndex,
+  type ExperienceEntry,
+} from './experience.js'
+
+export {
+  runRRSIRound,
+  type RRSIRoundConfig,
+  type RRSIRoundResult,
+  type RRSICandidatePatch,
+} from './rrsi-loop.js'

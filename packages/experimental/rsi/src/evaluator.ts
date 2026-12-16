@@ -10,7 +10,7 @@ import type { SurfaceSpec, EvaluateOptions, EvaluateResult, ReplayTask, Telemetr
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { execSync, spawn } from 'node:child_process'
-import { validateSurfaceSpec } from './surface-spec.js'
+import { validateSurfaceSpec, validateReplayTask } from './surface-spec.js'
 import { extractTelemetry } from './telemetry.js'
 
 /**
@@ -135,34 +135,36 @@ function buildIsolatedEnv(
  * @param outputPath - Path to write the overlay file
  */
 function generateOverlay(spec: SurfaceSpec, outputPath: string): void {
-  const overlay = {
-    patches: [
-      {
-        id: 'system-prompt',
-        patch: {
-          config: {
-            personaPrefix: spec.prompt.system,
-          },
-        },
+  // The --patch loader requires a top-level array of PatchOptions entries
+  // (each either { id, config } to patch a row, or { insert: [...] }).
+  const overlay: Array<Record<string, unknown>> = []
+
+  // System prompt patch (targets the agent-instructions row if present)
+  if (spec.prompt.system) {
+    overlay.push({
+      id: 'system-prompt',
+      config: {
+        personaPrefix: spec.prompt.system,
       },
-    ],
-    inserts: [] as Array<Record<string, unknown>>,
+    })
   }
 
-  // Add skill inserts if skills are defined
-  if (spec.skills.length > 0) {
-    for (const skill of spec.skills) {
-      if (skill.enabled !== false) {
-        overlay.inserts.push({
-          id: `skill-${skill.name}`,
-          plugin: '@deepseek-ai/dsh-skill-filesystem',
-          config: {
-            customSkillDirs: [skill.path],
-            includeDefaultRoots: false,
-          },
-        })
-      }
+  // Skill inserts
+  const skillInserts: Array<Record<string, unknown>> = []
+  for (const skill of spec.skills) {
+    if (skill.enabled !== false) {
+      skillInserts.push({
+        id: `skill-${skill.name}`,
+        name: '@deepseek-ai/dsh-skill-filesystem',
+        config: {
+          customSkillDirs: [skill.path],
+          includeDefaultRoots: false,
+        },
+      })
     }
+  }
+  if (skillInserts.length > 0) {
+    overlay.push({ insert: skillInserts })
   }
 
   writeFileSync(outputPath, JSON.stringify(overlay, null, 2), 'utf-8')
@@ -227,8 +229,11 @@ async function runTask(
   const repoRoot = process.cwd()
   const worktreeParent = options.worktreeParent ?? '/mnt/workspace/tmp'
   const branchName = `rsi-eval-${task.id}-${Date.now()}`
-  const dshHome = options.dshHome ?? join(repoRoot, '.dsh-eval-home')
-  const dshAgentsHome = options.dshAgentsHome ?? join(repoRoot, '.dsh-eval-agents')
+  // Isolate DSH_HOME / DSH_AGENTS_HOME per run by default so candidates do not
+  // share state (review issue 5).
+  const runSuffix = `${task.id}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  const dshHome = options.dshHome ?? join(repoRoot, `.dsh-eval-home-${runSuffix}`)
+  const dshAgentsHome = options.dshAgentsHome ?? join(repoRoot, `.dsh-eval-agents-${runSuffix}`)
 
   let worktreePath: string | null = null
 
@@ -361,12 +366,21 @@ export async function evaluate(
 ): Promise<EvaluateResult> {
   // Load and validate spec
   const specContent = readFileSync(specPath, 'utf-8')
-  const spec = JSON.parse(specContent) as SurfaceSpec
-  validateSurfaceSpec(spec)
+  const parsedSpec = JSON.parse(specContent)
+  const specResult = validateSurfaceSpec(parsedSpec)
+  if (!specResult.valid || !specResult.value) {
+    throw new Error(`Invalid SurfaceSpec: ${specResult.errors.join(', ')}`)
+  }
+  const spec = specResult.value
 
-  // Load task
+  // Load and validate task
   const taskContent = readFileSync(taskPath, 'utf-8')
-  const task = JSON.parse(taskContent) as ReplayTask
+  const parsedTask = JSON.parse(taskContent)
+  const taskResult = validateReplayTask(parsedTask)
+  if (!taskResult.valid || !taskResult.value) {
+    throw new Error(`Invalid ReplayTask: ${taskResult.errors.join(', ')}`)
+  }
+  const task = taskResult.value
 
   // Merge options
   const fullOptions: EvaluateOptions = {

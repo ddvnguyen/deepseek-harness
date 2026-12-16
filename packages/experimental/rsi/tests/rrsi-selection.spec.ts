@@ -170,7 +170,7 @@ describe('computeDeltaC', () => {
       stepDetails: [], compactionDetails: [] }
 
     const delta = computeDeltaC(baseline, candidate)
-    expect(delta).toBe(10) // 60 - 50
+    expect(delta).toBe(20) // 170 - 150 (billed step_end.usage total)
   })
 })
 

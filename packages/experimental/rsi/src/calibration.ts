@@ -10,7 +10,7 @@
 
 import { readFileSync, writeFileSync } from 'node:fs'
 import type { BenchmarkSuite, TelemetrySummary } from './types.js'
-import { runBenchmark } from './replay.js'
+import { runTask } from './replay.js'
 
 /**
  * Result of one calibration run (one harness invocation against one task).
@@ -105,13 +105,8 @@ export async function calibrate(options: CalibrationOptions): Promise<Calibratio
     const runs: CalibrationRun[] = []
 
     for (let i = 0; i < runsPerTask; i++) {
-      // Run the full benchmark suite once; we only use this task's result
-      const results = await runBenchmark(suitePath, specPath, {})
-
-      const result = results.find(r => r.taskId === task.id)
-      if (!result) {
-        throw new Error(`Calibration run ${i + 1} for task ${task.id} returned no result`)
-      }
+      // Run only this task (not the whole suite) per repeat
+      const result = await runTask(suitePath, task.id, specPath, {})
 
       runs.push({
         taskId: task.id,
@@ -146,9 +141,9 @@ export async function calibrate(options: CalibrationOptions): Promise<Calibratio
   const c0_total = median(taskCalibrations.map(t => t.c0))
   const delta_total = median(taskCalibrations.map(t => t.delta))
 
-  // Check reversal condition: if delta swamps meaningful differences
-  // Meaningful difference threshold: if delta > reversalThreshold * |S_0|, noise dominates
-  const reversal_triggered = s0_total > 0 && delta_total > reversalThreshold * Math.abs(s0_total)
+  // Reversal condition: noise floor (tokens) swamps baseline token cost.
+  // Compare like units (token std-dev vs token baseline), not tokens vs 0..1 score.
+  const reversal_triggered = c0_total > 0 && delta_total > reversalThreshold * Math.abs(c0_total)
 
   const report: CalibrationReport = {
     runsPerTask,

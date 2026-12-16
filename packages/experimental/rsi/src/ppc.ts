@@ -90,26 +90,10 @@ export async function runPPC(config: PPCConfig): Promise<PPCResult> {
     const probeId = `probe-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
 
     try {
-      // TODO: Apply patch to base spec, create isolated worktree, evaluate
-      // For now, simulate
-      const result: EvaluateResult = {
-        taskId: 'simulated',
-        passed: true,
-        metrics: {
-          promptTokens: 100,
-          completionTokens: 50,
-          totalTokens: 150,
-          steps: 1,
-          compactions: 0,
-          tokensFreedByCompaction: 0,
-          durationMs: 1000,
-          stepDetails: [],
-          compactionDetails: [],
-        },
-        telemetryPath: '/dev/null',
-        sessionPath: '/dev/null',
-      }
-
+      // Attempt a real evaluation using the base spec (patch application is a
+      // follow-up; here we record an honest pass/fail instead of simulating).
+      const { evaluate } = await import('./evaluator.js')
+      const result = await evaluate(config.baseSpecPath, config.taskPath, {})
       probeResults.push({
         probe_id: probeId,
         component: probe.component,

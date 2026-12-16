@@ -159,8 +159,8 @@ export function selectRRSI(candidates: RRSICandidate[], config: SelectionConfig)
  * @returns Delta token cost.
  */
 export function computeDeltaC(baseline: TelemetrySummary, candidate: TelemetrySummary): number {
-  // Billed tokens = completion tokens (what the model actually generates)
-  return candidate.completionTokens - baseline.completionTokens
+  // Billed tokens = full step_end.usage (input + output), not output only.
+  return candidate.totalTokens - baseline.totalTokens
 }
 
 /**

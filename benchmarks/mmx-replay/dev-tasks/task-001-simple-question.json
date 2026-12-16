@@ -1,7 +1,7 @@
 {
   "id": "task-001-simple-question",
   "name": "Simple Question Answering",
-  "prompt": "What is 2 + 2? Reply with just the number.",
+  "prompt": "What is 2 + 2? Write the answer (just the number) to a file called result.txt.",
   "setup": {
     "commands": [],
     "files": {}
