@@ -220,6 +220,45 @@ export interface CompactionDetail {
 }
 
 /**
+ * Repository a replay task is pinned to. Only these three repositories are
+ * part of the M-855 replay corpus; add others only with an Owner decision.
+ */
+export type ReplayTaskRepo = 'deepseek-harness' | 'moct' | 'multica-x'
+
+/** Why a replay task exists in the suite. */
+export type ReplayTaskKind = 'fix' | 'multi-step' | 'tool-loop' | 'compaction-pressure'
+
+/**
+ * Byte-exact provenance for one replay task. `blobSha` is the git blob hash of
+ * the content stored at `setup.files[path]`; a verifier can recompute it
+ * offline without network access to the source repository.
+ */
+export interface ReplayTaskSource {
+  repo: ReplayTaskRepo
+  /** Full 40-hex commit id in the source repository. */
+  commit: string
+  /** Path of the pinned file in the source repository. */
+  path: string
+  /** Git blob SHA-1 of the exact embedded content at `path`. */
+  blobSha: string
+  /** Full 40-hex id of the pre-fix commit for fix-style tasks. */
+  parentCommit?: string
+  /** Exact excerpt recorded by hash when only one function/file was embedded. */
+  excerpt?: {
+    sha256: string
+    lines: [number, number]
+  }
+  /** Pinned acceptance test file and its blob hash. */
+  test?: {
+    path: string
+    commit: string
+    blobSha: string
+  }
+  /** Additional pinned paths embedded by a multi-file task. */
+  paths?: string[]
+}
+
+/**
  * Replay task definition.
  */
 export interface ReplayTask {
@@ -239,6 +278,10 @@ export interface ReplayTask {
     timeoutMs?: number
   }
   metrics: string[]
+  /** Pinned upstream provenance; required for the curated M-868 suite. */
+  source?: ReplayTaskSource
+  /** Trigger category (tool-loop and compaction-pressure exercise guards). */
+  kind?: ReplayTaskKind
 }
 
 /**

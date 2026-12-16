@@ -152,7 +152,9 @@ await runBenchmark('benchmarks/mmx-replay/benchmark-suite.json', 'surface.json')
 await runBenchmark('benchmarks/mmx-replay/benchmark-suite.json', 'surface.json', { includeHeldOut: true })
 ```
 
-Every task prompt names the exact artifact its grader checks (a prompt/grader mismatch fails review). The suite mixes single-step transforms, multi-file refactors, a tool-loop rename task (6 files, exercising `repeat-tool-reminder` thresholds), and two large-context extraction tasks that pressure compaction.
+Every task prompt names the exact artifact its grader checks (a prompt/grader mismatch fails review). The 10 dev and 5 held-out tasks are pinned byte-for-byte to real commits in `deepseek-harness`, `moct`, and `multica-x`; each task carries `source.repo`, `source.commit`, `source.path` and a git blob SHA-1 so provenance is verifiable offline. `source.parentCommit` marks the pre-fix state used as setup; `source.test` records the pinned upstream acceptance test; `source.excerpt` records an exact function/file excerpt by SHA-256.
+
+The corpus mixes `fix` (real upstream bug fixes graded by the commit's own `node:test` or `python3 -I` test), `multi-step`, `tool-loop` (repeated edits across six real scripts with a per-file log, exercising `repeat-tool-reminder`), and `compaction-pressure` (chunked reads of real 40 KB session logs and schemas). Every grader was checked to fail on the pre-fix setup and pass on the pinned fixed state; graders use only Node/Python standard libraries and POSIX tools, with scratch inside the isolated worktree. `packages/experimental/rsi/tests/benchmark-provenance.spec.ts` re-verifies blob hashes, task counts, repository coverage and suite/per-task agreement.
 
 ## Known Limitations and Deferred Work
 

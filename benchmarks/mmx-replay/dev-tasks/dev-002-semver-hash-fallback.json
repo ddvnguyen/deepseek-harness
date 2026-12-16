@@ -1,0 +1,48 @@
+{
+  "id": "dev-002-semver-hash-fallback",
+  "name": "multica-x: coerce bare commit hashes to valid semver",
+  "kind": "fix",
+  "source": {
+    "repo": "multica-x",
+    "commit": "dd9e7bf19d865d0eaa07caa295603c42df88a1da",
+    "path": "apps/desktop/scripts/package.mjs",
+    "blobSha": "ac071e41a0eb167549bb60c3d9fa6f7e3020ad38",
+    "parentCommit": "4c7fefd1439aa4a864a2892514c85fff78f56f2d",
+    "excerpt": {
+      "sha256": "7f137d03ce4f6002c28bf411804c2f0e031d70e7d362aea18d81c9bf9491766a",
+      "lines": [
+        1,
+        9
+      ]
+    }
+  },
+  "prompt": "The file version-utils.mjs is the normalizeGitVersion excerpt from apps/desktop/scripts/package.mjs in multica-x at the parent of commit dd9e7bf19. electron-updater rejects a bare commit hash as package.json version: a hash that starts with a digit, or an all-digit hash with a leading zero, is not valid semver. Fix normalizeGitVersion so bare hashes become 0.0.0-g<hash> while real vX.Y.Z tags keep their version. Do not edit version-utils.test.mjs; leave `node --test version-utils.test.mjs` passing.",
+  "build_semver": [
+    "mx",
+    "dd9e7bf19",
+    "apps/desktop/scripts/package.mjs",
+    "normalizeGitVersion"
+  ],
+  "extra": {
+    "version-utils.test.mjs": "import assert from \"node:assert/strict\";\nimport test from \"node:test\";\nimport { normalizeGitVersion } from \"./version-utils.mjs\";\n\ntest(\"strips v and keeps real semver tags\", () => {\n  assert.equal(normalizeGitVersion(\"v0.1.36\"), \"0.1.36\");\n  assert.equal(normalizeGitVersion(\"v0.1.35-14-gf1415e96\"), \"0.1.35-14-gf1415e96\");\n  assert.equal(normalizeGitVersion(\"v1.0.0-alpha\"), \"1.0.0-alpha\");\n  assert.equal(normalizeGitVersion(\"\"), null);\n});\n\ntest(\"coerces bare commit hashes to 0.0.0-g<hash> (real dd9e7bf19 fix)\", () => {\n  assert.equal(normalizeGitVersion(\"f1415e96\"), \"0.0.0-gf1415e96\");\n  assert.equal(normalizeGitVersion(\"abc1234\"), \"0.0.0-gabc1234\");\n  assert.equal(normalizeGitVersion(\"2f24057b\"), \"0.0.0-g2f24057b\");\n  assert.equal(normalizeGitVersion(\"0123456\"), \"0.0.0-g0123456\");\n  assert.equal(normalizeGitVersion(\"04567\"), \"0.0.0-g04567\");\n});\n"
+  },
+  "metrics": [
+    "promptTokens",
+    "completionTokens",
+    "steps",
+    "compactions",
+    "repeatReminders",
+    "durationMs"
+  ],
+  "setup": {
+    "commands": [],
+    "files": {
+      "version-utils.mjs": "export function normalizeGitVersion(raw) {\n  if (!raw) return null;\n  const stripped = raw.replace(/^v/, \"\");\n  if (!/^\\d/.test(stripped)) {\n    // No reachable tag — `git describe` fell back to just the commit hash.\n    return `0.0.0-${stripped}`;\n  }\n  return stripped;\n}\n",
+      "version-utils.test.mjs": "import assert from \"node:assert/strict\";\nimport test from \"node:test\";\nimport { normalizeGitVersion } from \"./version-utils.mjs\";\n\ntest(\"strips v and keeps real semver tags\", () => {\n  assert.equal(normalizeGitVersion(\"v0.1.36\"), \"0.1.36\");\n  assert.equal(normalizeGitVersion(\"v0.1.35-14-gf1415e96\"), \"0.1.35-14-gf1415e96\");\n  assert.equal(normalizeGitVersion(\"v1.0.0-alpha\"), \"1.0.0-alpha\");\n  assert.equal(normalizeGitVersion(\"\"), null);\n});\n\ntest(\"coerces bare commit hashes to 0.0.0-g<hash> (real dd9e7bf19 fix)\", () => {\n  assert.equal(normalizeGitVersion(\"f1415e96\"), \"0.0.0-gf1415e96\");\n  assert.equal(normalizeGitVersion(\"abc1234\"), \"0.0.0-gabc1234\");\n  assert.equal(normalizeGitVersion(\"2f24057b\"), \"0.0.0-g2f24057b\");\n  assert.equal(normalizeGitVersion(\"0123456\"), \"0.0.0-g0123456\");\n  assert.equal(normalizeGitVersion(\"04567\"), \"0.0.0-g04567\");\n});\n"
+    }
+  },
+  "grader": {
+    "type": "command",
+    "command": "mkdir -p .rsi-tmp && TMPDIR=\"$(pwd)/.rsi-tmp\" node --test version-utils.test.mjs"
+  }
+}

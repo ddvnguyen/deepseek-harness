@@ -5,8 +5,115 @@
  * Uses a lightweight schema validator with clear error messages.
  */
 
-import type { SurfaceSpec, ReplayTask, BenchmarkSuite, KSurfaces, SkillSurfaceEntry, ModelPin } from './types.js'
+import type {
+  SurfaceSpec,
+  ReplayTask,
+  ReplayTaskKind,
+  ReplayTaskRepo,
+  ReplayTaskSource,
+  BenchmarkSuite,
+  KSurfaces,
+  SkillSurfaceEntry,
+  ModelPin,
+} from './types.js'
 import { K_SURFACE_NAMES } from './types.js'
+
+/** Repositories allowed in the curated M-868 replay corpus. */
+const REPLAY_REPOS: readonly ReplayTaskRepo[] = ['deepseek-harness', 'moct', 'multica-x']
+
+/** Trigger categories used by the curated suite. */
+const REPLAY_KINDS: readonly ReplayTaskKind[] = ['fix', 'multi-step', 'tool-loop', 'compaction-pressure']
+
+/**
+ * Check a full lowercase git object id.
+ *
+ * @param value - Value to test.
+ * @returns Whether the value is a 40-hex commit or blob id.
+ */
+function isObjectId(value: unknown): value is string {
+  return typeof value === 'string' && /^[0-9a-f]{40}$/.test(value)
+}
+
+/**
+ * Validate byte-exact replay provenance.
+ *
+ * @param input - Raw `source` value.
+ * @param errors - Error collector.
+ * @returns Typed provenance, or `undefined` when absent.
+ */
+function validateTaskSource(input: unknown, errors: string[]): ReplayTaskSource | undefined {
+  if (input === undefined) return undefined
+  if (!isRecord(input)) {
+    errors.push('source: must be an object')
+    return undefined
+  }
+  let ok = true
+  if (!REPLAY_REPOS.includes(input.repo as ReplayTaskRepo)) {
+    errors.push(`source.repo: must be one of ${REPLAY_REPOS.join(', ')}`)
+    ok = false
+  }
+  for (const key of ['commit', 'blobSha'] as const) {
+    if (!isObjectId(input[key])) {
+      errors.push(`source.${key}: must be a 40-hex git object id`)
+      ok = false
+    }
+  }
+  if (typeof input.path !== 'string' || input.path.trim() === '') {
+    errors.push('source.path: required non-empty string')
+    ok = false
+  }
+  if (input.parentCommit !== undefined && !isObjectId(input.parentCommit)) {
+    errors.push('source.parentCommit: must be a 40-hex git object id')
+    ok = false
+  }
+  if (input.paths !== undefined && (!Array.isArray(input.paths)
+    || input.paths.some(path => typeof path !== 'string' || path.trim() === ''))) {
+    errors.push('source.paths: must be an array of non-empty strings')
+    ok = false
+  }
+  if (input.excerpt !== undefined) {
+    if (!isRecord(input.excerpt)
+      || typeof input.excerpt.sha256 !== 'string'
+      || !/^[0-9a-f]{64}$/.test(input.excerpt.sha256)
+      || !Array.isArray(input.excerpt.lines)
+      || input.excerpt.lines.length !== 2
+      || input.excerpt.lines.some(line => !Number.isInteger(line))) {
+      errors.push('source.excerpt: requires sha256 (64-hex) and lines [number, number]')
+      ok = false
+    }
+  }
+  if (input.test !== undefined) {
+    const test = input.test
+    if (!isRecord(test)
+      || typeof test.path !== 'string' || test.path.trim() === ''
+      || !isObjectId(test.commit) || !isObjectId(test.blobSha)) {
+      errors.push('source.test: requires path, 40-hex commit and blobSha')
+      ok = false
+    }
+  }
+  if (!ok) return undefined
+  const source: ReplayTaskSource = {
+    repo: input.repo as ReplayTaskRepo,
+    commit: input.commit as string,
+    path: input.path as string,
+    blobSha: input.blobSha as string,
+  }
+  if (typeof input.parentCommit === 'string') source.parentCommit = input.parentCommit
+  if (Array.isArray(input.paths)) source.paths = input.paths as string[]
+  if (isRecord(input.excerpt)) {
+    const lines = input.excerpt.lines as [number, number]
+    source.excerpt = { sha256: input.excerpt.sha256 as string, lines }
+  }
+  if (isRecord(input.test)) {
+    const test = input.test
+    source.test = {
+      path: test.path as string,
+      commit: test.commit as string,
+      blobSha: test.blobSha as string,
+    }
+  }
+  return source
+}
 
 /**
  * Validation result with detailed errors.
@@ -451,13 +558,35 @@ export function validateReplayTask(input: unknown): ValidationResult<ReplayTask>
   // Metrics array
   if (!Array.isArray(task.metrics)) {
     errors.push('metrics: required array of strings')
+  } else if (task.metrics.some(metric => typeof metric !== 'string')) {
+    errors.push('metrics: every entry must be a string')
   }
+
+  let kind: ReplayTaskKind | undefined
+  if (task.kind !== undefined) {
+    if (!REPLAY_KINDS.includes(task.kind as ReplayTaskKind)) {
+      errors.push(`kind: must be one of ${REPLAY_KINDS.join(', ')}`)
+    } else {
+      kind = task.kind as ReplayTaskKind
+    }
+  }
+  const source = validateTaskSource(task.source, errors)
 
   if (errors.length > 0) {
     return { valid: false, errors }
   }
 
-  return { valid: true, value: task as unknown as ReplayTask, errors: [] }
+  const value: ReplayTask = {
+    id: task.id as string,
+    name: task.name as string,
+    prompt: task.prompt as string,
+    setup: task.setup as ReplayTask['setup'],
+    grader: task.grader as ReplayTask['grader'],
+    metrics: task.metrics as string[],
+  }
+  if (kind !== undefined) value.kind = kind
+  if (source !== undefined) value.source = source
+  return { valid: true, value, errors: [] }
 }
 
 /**
