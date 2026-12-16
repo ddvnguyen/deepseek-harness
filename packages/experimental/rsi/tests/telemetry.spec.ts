@@ -1,25 +1,24 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { extractStepsFromTelemetry, extractCompactionsFromSession, calculateTelemetrySummary, extractTelemetry } from '../src/telemetry.js'
-import { writeFileSync, unlinkSync, mkdirSync } from 'node:fs'
+import { writeFileSync, unlinkSync, mkdirSync, existsSync, readdirSync, rmdirSync } from 'node:fs'
 import { join } from 'node:path'
-import type { TelemetrySummary } from '../src/types.js'
 
 describe('telemetry', () => {
   const testDir = join(process.cwd(), '.test-telemetry')
 
   beforeAll(() => {
-    if (!require('node:fs').existsSync(testDir)) {
+    if (!existsSync(testDir)) {
       mkdirSync(testDir, { recursive: true })
     }
   })
 
   afterAll(() => {
     try {
-      const files = require('node:fs').readdirSync(testDir)
+      const files = readdirSync(testDir)
       for (const file of files) {
         unlinkSync(join(testDir, file))
       }
-      require('node:fs').rmdirSync(testDir)
+      rmdirSync(testDir)
     } catch {
       // Best-effort cleanup
     }

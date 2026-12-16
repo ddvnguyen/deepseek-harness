@@ -146,7 +146,7 @@ function generateOverlay(spec: SurfaceSpec, outputPath: string): void {
         },
       },
     ],
-    inserts: [],
+    inserts: [] as Array<{ id: string; plugin: string; config: Record<string, unknown> }>,
   }
 
   // Add skill inserts if skills are defined
@@ -264,11 +264,11 @@ async function runTask(
     let stdout = ''
     let stderr = ''
 
-    dshProcess.stdout?.on('data', (data) => {
+    dshProcess.stdout.on('data', (data: Buffer) => {
       stdout += data.toString()
     })
 
-    dshProcess.stderr?.on('data', (data) => {
+    dshProcess.stderr.on('data', (data: Buffer) => {
       stderr += data.toString()
     })
 
@@ -288,8 +288,15 @@ async function runTask(
     const lines = stdout.trim().split('\n').filter(line => line.trim())
     for (const line of lines) {
       try {
-        const event = JSON.parse(line)
-        if (event.type === 'session' && event.sessionId) {
+        const event: unknown = JSON.parse(line)
+        if (
+          typeof event === 'object' &&
+          event !== null &&
+          'type' in event &&
+          event.type === 'session' &&
+          'sessionId' in event &&
+          typeof event.sessionId === 'string'
+        ) {
           sessionId = event.sessionId
           break
         }
@@ -334,7 +341,7 @@ async function runTask(
       telemetryPath,
       sessionPath,
       graderOutput,
-      error: stderr || undefined,
+      ...(stderr ? { error: stderr } : {}),
     }
 
     return { result, telemetry }

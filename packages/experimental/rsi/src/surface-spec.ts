@@ -123,8 +123,8 @@ export function validateSurfaceSpec(input: unknown): ValidationResult<SurfaceSpe
     version: spec.version as string,
     prompt: promptTyped,
     skills: skillsConfig,
-    tools: spec.tools as Record<string, unknown>,
-    limits: spec.limits as Record<string, unknown>,
+    tools: spec.tools as SurfaceSpec['tools'],
+    limits: spec.limits as SurfaceSpec['limits'],
   }
 
   if (typeof spec.metadata === 'object') {
@@ -237,7 +237,7 @@ export function validateBenchmarkSuite(input: unknown): ValidationResult<Benchma
  */
 export function parseSurfaceSpec(json: string): ValidationResult<SurfaceSpec> {
   try {
-    const input = JSON.parse(json)
+    const input: unknown = JSON.parse(json)
     return validateSurfaceSpec(input)
   } catch (err) {
     return { valid: false, errors: [`JSON parse error: ${String(err)}`] }
@@ -252,7 +252,7 @@ export function parseSurfaceSpec(json: string): ValidationResult<SurfaceSpec> {
  */
 export function parseBenchmarkSuite(json: string): ValidationResult<BenchmarkSuite> {
   try {
-    const input = JSON.parse(json)
+    const input: unknown = JSON.parse(json)
     return validateBenchmarkSuite(input)
   } catch (err) {
     return { valid: false, errors: [`JSON parse error: ${String(err)}`] }

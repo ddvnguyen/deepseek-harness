@@ -43,11 +43,7 @@ export async function runBenchmark(
     writeFileSync(taskFile, JSON.stringify(task, null, 2))
 
     try {
-      const result = await evaluate({
-        specPath,
-        taskPath: taskFile,
-        ...options,
-      })
+      const result = await evaluate(specPath, taskFile, options)
       results.push(result)
     } catch (err) {
       results.push({
@@ -117,11 +113,7 @@ export async function runTask(
   writeFileSync(taskFile, JSON.stringify(task, null, 2))
 
   try {
-    return await evaluate({
-      specPath,
-      taskPath: taskFile,
-      ...options,
-    })
+    return await evaluate(specPath, taskFile, options)
   } finally {
     // Clean up task file
     try {

@@ -129,3 +129,43 @@ export interface BenchmarkSuite {
   runsPerTask?: number
   aggregation?: Record<string, unknown>
 }
+
+export interface PromptConfig {
+  system: string
+  context?: string
+  variables?: Record<string, string>
+}
+
+export interface SkillConfig {
+  name: string
+  path: string
+  priority?: number
+  enabled?: boolean
+}
+
+export interface ToolConfig {
+  enabled?: string[]
+  disabled?: string[]
+  config?: Record<string, Record<string, unknown>>
+}
+
+export interface LimitsConfig {
+  maxTokens?: number
+  maxSteps?: number
+  maxDurationMs?: number
+  maxCompactions?: number
+}
+
+export interface TaskSetup {
+  files?: Record<string, string>
+  gitState?: string | Record<string, unknown>
+  commands?: string[]
+}
+
+export interface GraderConfig {
+  type: 'command'
+  command: string
+  expectExitCode?: number
+  expectOutput?: string
+  timeoutMs?: number
+}
