@@ -1,0 +1,21 @@
+{
+  "id": "dev-009-average",
+  "name": "Compute an average from a numbers file",
+  "prompt": "Read numbers.txt (one integer per line), compute the arithmetic mean, and write just the result (no extra text) to average.txt.",
+  "setup": {
+    "commands": [],
+    "files": {
+      "numbers.txt": "10\n20\n30\n40\n50\n"
+    }
+  },
+  "grader": {
+    "type": "command",
+    "command": "test -f average.txt && grep -q '^30$' average.txt"
+  },
+  "metrics": [
+    "promptTokens",
+    "completionTokens",
+    "steps",
+    "durationMs"
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "id": "dev-008-doc-toc",
+  "name": "Build a table of contents for a doc",
+  "prompt": "Read GUIDE.md and write a TOC.md file listing each markdown heading ('# ' and '## ' lines) in order, one per line, exactly as written. There are 5 headings.",
+  "setup": {
+    "commands": [],
+    "files": {
+      "GUIDE.md": "# Guide\n\nIntro text.\n\n## Install\n\nSteps.\n\n## Usage\n\nMore steps.\n\n## Options\n\nFlags.\n\n## FAQ\n\nAnswers.\n"
+    }
+  },
+  "grader": {
+    "type": "command",
+    "command": "test -f TOC.md && grep -q '^# Guide$' TOC.md && grep -q '^## Install$' TOC.md && grep -q '^## Usage$' TOC.md && grep -q '^## Options$' TOC.md && grep -q '^## FAQ$' TOC.md"
+  },
+  "metrics": [
+    "promptTokens",
+    "completionTokens",
+    "steps",
+    "durationMs"
+  ]
+}

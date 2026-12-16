@@ -6,6 +6,15 @@
  */
 
 export type {
+  KSurfaceName,
+  KSurfaces,
+  DshInstructionsSurface,
+  DshSystemPromptSurface,
+  DshGuardSurface,
+  DshCompactionSurface,
+  DshToolsModeSurface,
+  SkillSurfaceEntry,
+  ModelPin,
   SurfaceSpec,
   PromptConfig,
   SkillConfig,
@@ -21,6 +30,7 @@ export type {
   GraderConfig,
   BenchmarkSuite,
 } from './types.js'
+export { K_SURFACE_NAMES } from './types.js'
 
 export {
   validateSurfaceSpec,
@@ -34,17 +44,40 @@ export {
 export {
   captureSpec,
   compareSnapshots,
+  dumpConfigSchema,
+  dumpConfig,
+  parseDumpedRows,
+  diffDumpedConfigs,
+  guardOverlayWholeRowReplacement,
+  defaultDumpRunner,
   type ConfigSnapshot,
   type ConfigDiffResult,
+  type DumpedRow,
+  type DumpDiffResult,
+  type DumpRunner,
 } from './config-diff.js'
 
 export {
+  buildIsolatedEnv,
+  buildOverlayEntries,
+  renderOverlayYaml,
+  generateOverlay,
+  encodeSegmentForEval,
+  projectKeyForEval,
+  resolveSessionPath,
+  extractSessionId,
+  buildDshArgs,
+  runGrader,
   evaluate,
+  RSI_DEFAULT_TMP_ROOT,
+  RSI_PERMISSION_MODE,
+  type GraderVerdict,
 } from './evaluator.js'
 
 export {
   extractStepsFromTelemetry,
   extractCompactionsFromSession,
+  countRepeatReminders,
   calculateTelemetrySummary,
   extractTelemetry,
 } from './telemetry.js'
@@ -53,4 +86,5 @@ export {
   runBenchmark,
   runTask,
   aggregateResults,
+  type ReplayOptions,
 } from './replay.js'

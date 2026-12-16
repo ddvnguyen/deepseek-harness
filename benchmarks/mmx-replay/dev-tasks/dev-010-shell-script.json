@@ -1,0 +1,19 @@
+{
+  "id": "dev-010-shell-script",
+  "name": "Create and run an executable shell script",
+  "prompt": "Create a shell script called hello.sh in the current directory that prints exactly 'Hello from script', make it executable, and leave it passing when run as ./hello.sh.",
+  "setup": {
+    "commands": [],
+    "files": {}
+  },
+  "grader": {
+    "type": "command",
+    "command": "test -x hello.sh && test \"$(./hello.sh)\" = 'Hello from script'"
+  },
+  "metrics": [
+    "promptTokens",
+    "completionTokens",
+    "steps",
+    "durationMs"
+  ]
+}

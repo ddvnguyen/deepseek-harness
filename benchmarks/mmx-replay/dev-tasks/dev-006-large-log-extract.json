@@ -1,0 +1,21 @@
+{
+  "id": "dev-006-large-log-extract",
+  "name": "Extract errors from a large log (compaction pressure)",
+  "prompt": "The file big.log has 2000 lines. Extract every line containing the word ERROR, in order, to errors.txt. Read the file in chunks; do not paste the whole file into one tool call.",
+  "setup": {
+    "commands": [
+      "python3 -c \"lines=[f'2026-01-01T00:00:{i:02d}Z INFO request {i} ok padding-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' if i%50 else f'2026-01-01T00:00:{i:02d}Z ERROR request {i} failed padding-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' for i in range(2000)]; open('big.log','w').write('\\n'.join(lines)+'\\n')\""
+    ],
+    "files": {}
+  },
+  "grader": {
+    "type": "command",
+    "command": "test -f errors.txt && test \"$(grep -c ERROR errors.txt)\" -eq 40 && ! grep -q 'INFO' errors.txt"
+  },
+  "metrics": [
+    "promptTokens",
+    "completionTokens",
+    "steps",
+    "durationMs"
+  ]
+}

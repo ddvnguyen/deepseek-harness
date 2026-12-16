@@ -1,0 +1,19 @@
+{
+  "id": "held-001-sum-squares",
+  "name": "Sum of squares to file",
+  "prompt": "Compute the sum of the squares of the integers from 1 to 10 and write just the result (no extra text) to sum.txt.",
+  "setup": {
+    "commands": [],
+    "files": {}
+  },
+  "grader": {
+    "type": "command",
+    "command": "test -f sum.txt && grep -q '^385$' sum.txt"
+  },
+  "metrics": [
+    "promptTokens",
+    "completionTokens",
+    "steps",
+    "durationMs"
+  ]
+}

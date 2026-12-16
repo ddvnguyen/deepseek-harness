@@ -1,0 +1,21 @@
+{
+  "id": "held-004-wordcount",
+  "name": "Count words in a file",
+  "prompt": "Count the whitespace-separated words in input.txt using only POSIX tools and write just the count (no extra text) to wordcount.txt.",
+  "setup": {
+    "commands": [],
+    "files": {
+      "input.txt": "alpha beta gamma\ndelta epsilon\nzeta"
+    }
+  },
+  "grader": {
+    "type": "command",
+    "command": "test -f wordcount.txt && grep -q '^6$' wordcount.txt"
+  },
+  "metrics": [
+    "promptTokens",
+    "completionTokens",
+    "steps",
+    "durationMs"
+  ]
+}

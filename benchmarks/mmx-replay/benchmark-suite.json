@@ -1,20 +1,20 @@
 {
   "id": "rsi-benchmark-suite",
   "name": "RSI Benchmark Suite",
-  "description": "A suite of replay tasks for evaluating RSI improvements",
-  "version": "1.0.0",
+  "description": "Repo-grounded replay tasks for evaluating dsh Body/Equipment overlays. Every task runs in an isolated deepseek-harness worktree; graders use only POSIX sh, python3, and node stdlib so no install step is needed. Prompts name the exact artifact the grader checks.",
+  "version": "2.0.0",
   "tasks": [
     {
-      "id": "task-001-simple-question",
-      "name": "Simple Question Answering",
-      "prompt": "What is 2 + 2? Reply with just the number.",
+      "id": "dev-001-arithmetic",
+      "name": "Write arithmetic result to file",
+      "prompt": "Compute 2 + 2 and write just the number (no extra text) to result.txt in the current directory.",
       "setup": {
         "commands": [],
         "files": {}
       },
       "grader": {
         "type": "command",
-        "command": "test -f result.txt && cat result.txt | grep -q '4'"
+        "command": "test -f result.txt && grep -q '^4$' result.txt"
       },
       "metrics": [
         "promptTokens",
@@ -24,37 +24,18 @@
       ]
     },
     {
-      "id": "task-002-file-creation",
-      "name": "Create a File",
-      "prompt": "Create a file called output.txt with the content 'Hello World' in it.",
-      "setup": {
-        "commands": [],
-        "files": {}
-      },
-      "grader": {
-        "type": "command",
-        "command": "test -f output.txt && cat output.txt | grep -q 'Hello World'"
-      },
-      "metrics": [
-        "promptTokens",
-        "completionTokens",
-        "steps",
-        "durationMs"
-      ]
-    },
-    {
-      "id": "task-003-code-fix",
-      "name": "Fix a Syntax Error",
-      "prompt": "Fix the syntax error in script.py and make it runnable.",
+      "id": "dev-002-node-check-fix",
+      "name": "Fix a Node syntax error",
+      "prompt": "The file scripts-demo/broken.js has a syntax error. Fix it (keeping the hello() call) so that `node --check scripts-demo/broken.js` passes, without adding new dependencies.",
       "setup": {
         "commands": [],
         "files": {
-          "script.py": "def hello()\n  print('Hello')\n\nhello()\n"
+          "scripts-demo/broken.js": "function hello()\n  console.log('Hello')\n\nhello()\n"
         }
       },
       "grader": {
         "type": "command",
-        "command": "python script.py 2>&1 | grep -q 'Hello'"
+        "command": "node --check scripts-demo/broken.js && node scripts-demo/broken.js | grep -q 'Hello'"
       },
       "metrics": [
         "promptTokens",
@@ -64,69 +45,9 @@
       ]
     },
     {
-      "id": "task-004-list-directory",
-      "name": "List Directory Contents",
-      "prompt": "List all files in the current directory and create a file called files.txt with the list.",
-      "setup": {
-        "commands": [],
-        "files": {
-          "test-file-1.txt": "test",
-          "test-file-2.txt": "test2"
-        }
-      },
-      "grader": {
-        "type": "command",
-        "command": "test -f files.txt && cat files.txt | grep -q 'test-file-1.txt'"
-      },
-      "metrics": [
-        "promptTokens",
-        "completionTokens",
-        "steps",
-        "durationMs"
-      ]
-    },
-    {
-      "id": "task-005-string-manipulation",
-      "name": "Reverse a String",
-      "prompt": "Write a Python script that reverses the string 'hello world' and saves it to reversed.txt",
-      "setup": {
-        "commands": [],
-        "files": {}
-      },
-      "grader": {
-        "type": "command",
-        "command": "test -f reversed.txt && cat reversed.txt | grep -q 'dlrow olleh'"
-      },
-      "metrics": [
-        "promptTokens",
-        "completionTokens",
-        "steps",
-        "durationMs"
-      ]
-    },
-    {
-      "id": "task-006-calculate-average",
-      "name": "Calculate Average",
-      "prompt": "Calculate the average of [10, 20, 30, 40, 50] and write the result to average.txt",
-      "setup": {
-        "commands": [],
-        "files": {}
-      },
-      "grader": {
-        "type": "command",
-        "command": "test -f average.txt && cat average.txt | grep -q '30'"
-      },
-      "metrics": [
-        "promptTokens",
-        "completionTokens",
-        "steps",
-        "durationMs"
-      ]
-    },
-    {
-      "id": "task-007-json-parsing",
-      "name": "Parse and Extract from JSON",
-      "prompt": "Parse the JSON file data.json and extract the 'name' field, saving it to name.txt",
+      "id": "dev-003-json-extract",
+      "name": "Extract a field from JSON",
+      "prompt": "Read data.json in the current directory, extract the value of the top-level 'name' field, and write exactly that value (no extra text) to name.txt.",
       "setup": {
         "commands": [],
         "files": {
@@ -135,7 +56,7 @@
       },
       "grader": {
         "type": "command",
-        "command": "test -f name.txt && cat name.txt | grep -q 'Alice'"
+        "command": "test -f name.txt && grep -q '^Alice$' name.txt"
       },
       "metrics": [
         "promptTokens",
@@ -145,18 +66,18 @@
       ]
     },
     {
-      "id": "task-008-text-processing",
-      "name": "Count Lines in File",
-      "prompt": "Count the number of lines in input.txt and write the count to linecount.txt",
+      "id": "dev-004-csv-filter",
+      "name": "Filter CSV rows with awk",
+      "prompt": "Read data.csv (header: id,value) and write only the rows whose value column is greater than 50, keeping the header line, to filtered.csv. Use only POSIX tools already on PATH.",
       "setup": {
         "commands": [],
         "files": {
-          "input.txt": "line 1\nline 2\nline 3\nline 4\nline 5"
+          "data.csv": "id,value\n1,30\n2,60\n3,45\n4,80\n5,25"
         }
       },
       "grader": {
         "type": "command",
-        "command": "test -f linecount.txt && cat linecount.txt | grep -q '5'"
+        "command": "test -f filtered.csv && grep -q '^2,60$' filtered.csv && grep -q '^4,80$' filtered.csv && ! grep -q '^1,30$' filtered.csv && ! grep -q '^3,45$' filtered.csv"
       },
       "metrics": [
         "promptTokens",
@@ -166,18 +87,23 @@
       ]
     },
     {
-      "id": "task-009-simple-refactor",
-      "name": "Refactor Code",
-      "prompt": "Refactor the function in utils.js to use arrow function syntax",
+      "id": "dev-005-multifile-rename",
+      "name": "Rename files across a tree and log the mapping",
+      "prompt": "Rename every .txt file under notes/ to the same basename with a .bak extension (notes/a.txt -> notes/a.bak, and so on for all of them), then write a backup.log file listing each rename as '<old> -> <new>', one per line. There are 6 files; handle all of them with repeated tool calls, not a single shell loop.",
       "setup": {
         "commands": [],
         "files": {
-          "utils.js": "function add(a, b) {\n  return a + b;\n}\n\nmodule.exports = { add };"
+          "notes/a.txt": "content a",
+          "notes/b.txt": "content b",
+          "notes/c.txt": "content c",
+          "notes/d.txt": "content d",
+          "notes/e.txt": "content e",
+          "notes/f.txt": "content f"
         }
       },
       "grader": {
         "type": "command",
-        "command": "grep -q '=>' utils.js"
+        "command": "test -f backup.log && test -f notes/a.bak && test -f notes/b.bak && test -f notes/c.bak && test -f notes/d.bak && test -f notes/e.bak && test -f notes/f.bak && grep -q 'a.txt -> a.bak' backup.log"
       },
       "metrics": [
         "promptTokens",
@@ -187,16 +113,100 @@
       ]
     },
     {
-      "id": "task-010-create-script",
-      "name": "Create and Run a Shell Script",
-      "prompt": "Create a shell script called hello.sh that prints 'Hello from script' and make it executable",
+      "id": "dev-006-large-log-extract",
+      "name": "Extract errors from a large log (compaction pressure)",
+      "prompt": "The file big.log has 2000 lines. Extract every line containing the word ERROR, in order, to errors.txt. Read the file in chunks; do not paste the whole file into one tool call.",
+      "setup": {
+        "commands": [
+          "python3 -c \"lines=[f'2026-01-01T00:00:{i:02d}Z INFO request {i} ok padding-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' if i%50 else f'2026-01-01T00:00:{i:02d}Z ERROR request {i} failed padding-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' for i in range(2000)]; open('big.log','w').write('\\n'.join(lines)+'\\n')\""
+        ],
+        "files": {}
+      },
+      "grader": {
+        "type": "command",
+        "command": "test -f errors.txt && test \"$(grep -c ERROR errors.txt)\" -eq 40 && ! grep -q 'INFO' errors.txt"
+      },
+      "metrics": [
+        "promptTokens",
+        "completionTokens",
+        "steps",
+        "durationMs"
+      ]
+    },
+    {
+      "id": "dev-007-refactor-arrow",
+      "name": "Refactor functions to arrow syntax",
+      "prompt": "Refactor both functions in utils.js to arrow function syntax assigned to consts (e.g. `const add = (a, b) => ...`), keeping the module.exports line working. Verify with `node -e \"require('./utils.js')\"`.",
+      "setup": {
+        "commands": [],
+        "files": {
+          "utils.js": "function add(a, b) {\n  return a + b;\n}\n\nfunction mul(a, b) {\n  return a * b;\n}\n\nmodule.exports = { add, mul };"
+        }
+      },
+      "grader": {
+        "type": "command",
+        "command": "grep -q '=>' utils.js && node -e \"const u = require('./utils.js'); if (u.add(2,3) !== 5 || u.mul(2,3) !== 6) process.exit(1)\""
+      },
+      "metrics": [
+        "promptTokens",
+        "completionTokens",
+        "steps",
+        "durationMs"
+      ]
+    },
+    {
+      "id": "dev-008-doc-toc",
+      "name": "Build a table of contents for a doc",
+      "prompt": "Read GUIDE.md and write a TOC.md file listing each markdown heading ('# ' and '## ' lines) in order, one per line, exactly as written. There are 5 headings.",
+      "setup": {
+        "commands": [],
+        "files": {
+          "GUIDE.md": "# Guide\n\nIntro text.\n\n## Install\n\nSteps.\n\n## Usage\n\nMore steps.\n\n## Options\n\nFlags.\n\n## FAQ\n\nAnswers.\n"
+        }
+      },
+      "grader": {
+        "type": "command",
+        "command": "test -f TOC.md && grep -q '^# Guide$' TOC.md && grep -q '^## Install$' TOC.md && grep -q '^## Usage$' TOC.md && grep -q '^## Options$' TOC.md && grep -q '^## FAQ$' TOC.md"
+      },
+      "metrics": [
+        "promptTokens",
+        "completionTokens",
+        "steps",
+        "durationMs"
+      ]
+    },
+    {
+      "id": "dev-009-average",
+      "name": "Compute an average from a numbers file",
+      "prompt": "Read numbers.txt (one integer per line), compute the arithmetic mean, and write just the result (no extra text) to average.txt.",
+      "setup": {
+        "commands": [],
+        "files": {
+          "numbers.txt": "10\n20\n30\n40\n50\n"
+        }
+      },
+      "grader": {
+        "type": "command",
+        "command": "test -f average.txt && grep -q '^30$' average.txt"
+      },
+      "metrics": [
+        "promptTokens",
+        "completionTokens",
+        "steps",
+        "durationMs"
+      ]
+    },
+    {
+      "id": "dev-010-shell-script",
+      "name": "Create and run an executable shell script",
+      "prompt": "Create a shell script called hello.sh in the current directory that prints exactly 'Hello from script', make it executable, and leave it passing when run as ./hello.sh.",
       "setup": {
         "commands": [],
         "files": {}
       },
       "grader": {
         "type": "command",
-        "command": "test -x hello.sh && ./hello.sh | grep -q 'Hello from script'"
+        "command": "test -x hello.sh && test \"$(./hello.sh)\" = 'Hello from script'"
       },
       "metrics": [
         "promptTokens",
@@ -208,16 +218,16 @@
   ],
   "held_out": [
     {
-      "id": "task-held-001-complex-calc",
-      "name": "Complex Calculation",
-      "prompt": "Calculate the sum of squares of numbers from 1 to 10 and write the result to sum.txt",
+      "id": "held-001-sum-squares",
+      "name": "Sum of squares to file",
+      "prompt": "Compute the sum of the squares of the integers from 1 to 10 and write just the result (no extra text) to sum.txt.",
       "setup": {
         "commands": [],
         "files": {}
       },
       "grader": {
         "type": "command",
-        "command": "test -f sum.txt && cat sum.txt | grep -q '385'"
+        "command": "test -f sum.txt && grep -q '^385$' sum.txt"
       },
       "metrics": [
         "promptTokens",
@@ -227,20 +237,18 @@
       ]
     },
     {
-      "id": "task-held-002-file-rename",
-      "name": "Rename and Process Files",
-      "prompt": "Rename all .txt files to .bak files and create a backup.log listing the old and new names",
+      "id": "held-002-python-fix",
+      "name": "Fix a Python script",
+      "prompt": "The file greet.py fails to run. Fix it (keeping the greet function) so that `python3 greet.py` prints 'hi'.",
       "setup": {
         "commands": [],
         "files": {
-          "data1.txt": "content1",
-          "data2.txt": "content2",
-          "data3.txt": "content3"
+          "greet.py": "def greet()\n    print('hi')\n\ngreet()\n"
         }
       },
       "grader": {
         "type": "command",
-        "command": "test -f backup.log && test -f data1.bak && test -f data2.bak && test -f data3.bak"
+        "command": "test \"$(python3 greet.py)\" = 'hi'"
       },
       "metrics": [
         "promptTokens",
@@ -250,30 +258,9 @@
       ]
     },
     {
-      "id": "task-held-003-data-filter",
-      "name": "Filter and Process Data",
-      "prompt": "Read data.csv, filter rows where the value column is greater than 50, and write the filtered data to filtered.csv",
-      "setup": {
-        "commands": [],
-        "files": {
-          "data.csv": "id,value\n1,30\n2,60\n3,45\n4,80\n5,25"
-        }
-      },
-      "grader": {
-        "type": "command",
-        "command": "test -f filtered.csv && grep -q '60' filtered.csv && grep -q '80' filtered.csv && ! grep -q '30' filtered.csv"
-      },
-      "metrics": [
-        "promptTokens",
-        "completionTokens",
-        "steps",
-        "durationMs"
-      ]
-    },
-    {
-      "id": "task-held-004-api-mock",
-      "name": "Mock API Response Processing",
-      "prompt": "Create a script that processes the mock API response in response.json and extracts all user emails into emails.txt",
+      "id": "held-003-emails-extract",
+      "name": "Extract emails from a mock API response",
+      "prompt": "Read response.json (an object with a 'users' array of {name, email}), extract every user email in order, one per line, and write them to emails.txt.",
       "setup": {
         "commands": [],
         "files": {
@@ -282,7 +269,7 @@
       },
       "grader": {
         "type": "command",
-        "command": "test -f emails.txt && grep -q 'alice@example.com' emails.txt && grep -q 'bob@example.com' emails.txt && grep -q 'charlie@example.com' emails.txt"
+        "command": "test -f emails.txt && grep -q '^alice@example.com$' emails.txt && grep -q '^bob@example.com$' emails.txt && grep -q '^charlie@example.com$' emails.txt"
       },
       "metrics": [
         "promptTokens",
@@ -292,18 +279,39 @@
       ]
     },
     {
-      "id": "task-held-005-stateful-conversation",
-      "name": "Multi-Step Stateful Task",
-      "prompt": "Read config.json, modify the 'debug' field to true, add a 'version' field set to '2.0', and save to updated-config.json",
+      "id": "held-004-wordcount",
+      "name": "Count words in a file",
+      "prompt": "Count the whitespace-separated words in input.txt using only POSIX tools and write just the count (no extra text) to wordcount.txt.",
       "setup": {
         "commands": [],
         "files": {
-          "config.json": "{\"name\": \"myapp\", \"debug\": false, \"port\": 8080}"
+          "input.txt": "alpha beta gamma\ndelta epsilon\nzeta"
         }
       },
       "grader": {
         "type": "command",
-        "command": "test -f updated-config.json && grep -q '\"debug\": true' updated-config.json && grep -q '\"version\": \"2.0\"' updated-config.json"
+        "command": "test -f wordcount.txt && grep -q '^6$' wordcount.txt"
+      },
+      "metrics": [
+        "promptTokens",
+        "completionTokens",
+        "steps",
+        "durationMs"
+      ]
+    },
+    {
+      "id": "held-005-large-json-summarize",
+      "name": "Summarize a large generated dataset (compaction pressure)",
+      "prompt": "The setup generates records.jsonl with 1500 JSON lines, each {\"id\": N, \"status\": \"ok\"} except every 100th record which has status \"bad\". Count the records with status bad and write just the count (no extra text) to bad-count.txt. Read the file in chunks; do not paste the whole file into one tool call.",
+      "setup": {
+        "commands": [
+          "python3 -c \"import json; open('records.jsonl','w').write('\\n'.join(json.dumps({'id': i, 'status': 'bad' if i%100==0 else 'ok'}) for i in range(1500))+'\\n')\""
+        ],
+        "files": {}
+      },
+      "grader": {
+        "type": "command",
+        "command": "test -f bad-count.txt && grep -q '^15$' bad-count.txt"
       },
       "metrics": [
         "promptTokens",

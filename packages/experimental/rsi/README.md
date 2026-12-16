@@ -1,27 +1,37 @@
 # packages/experimental/rsi
 
-RSI (Recursive Self-Improvement) toolkit for DeepSeek Harness. Declarative surface specs, isolated worktree evaluation, telemetry extraction, and replay-based benchmarks for agent self-improvement experiments.
+RSI (Recursive Self-Improvement) toolkit for DeepSeek Harness. Declarative surface specs over the six editable `dsh` Body/Equipment surfaces, isolated worktree evaluation through `dsh --profile headless --json`, telemetry extraction from NDJSON and session logs, and replay-based benchmarks for measurable agent improvement.
 
 ## Overview
 
-The RSI toolkit enables measuring and improving agent performance without polluting production state:
+The RSI toolkit measures agent configurations without polluting production state:
 
-- **SurfaceSpec**: Declarative JSON/YAML descriptions of agent capabilities, skills, prompts, and tool configurations.
-- **Worktree Evaluator**: Isolated git worktree evaluation with DSH_HOME/DSH_AGENTS_HOME override.
-- **Telemetry Extraction**: Structured extraction of token usage, compaction events, and session metrics from `--json` NDJSON streams.
-- **Replay Benchmarks**: Deterministic task replay with graders for measurable performance comparison.
+- **SurfaceSpec**: Declarative description of the six `dsh` surfaces genuinely patchable via `--patch` / Cordis overlays (`dsh_instructions`, `dsh_system_prompt`, `dsh_guard`, `dsh_compaction`, `dsh_tools_mode`, `skill`).
+- **Worktree Evaluator**: Isolated git worktree evaluation with `DSH_HOME`/`DSH_AGENTS_HOME` overrides, `DSH_PERMISSION_MODE=danger-full-access`, and launch-time credentials.
+- **Config Guard**: `--dump-config-schema` / `--dump-config` composition diffs so a whole-row overlay replacement never silently drops incumbent keys.
+- **Telemetry Extraction**: Billed tokens from `--json` `step_end.usage`, plus compaction and `repeat-tool-reminder` events from persisted `session.vN.jsonl[.zstd]` logs (the `--json` projection omits both).
+- **Replay Benchmarks**: Deterministic task replay with command graders in `benchmarks/mmx-replay/`.
 
 ## Quick Start
 
 ```bash
 # Build the package
-pnpm --filter @deepseek-ai/dsh-experimental-rsi build
+pnpm --filter @deepseek-ai/dsh-rsi build
 
 # Run tests
-pnpm --filter @deepseek-ai/dsh-experimental-rsi test
+pnpm --filter @deepseek-ai/dsh-rsi test
+```
 
-# Evaluate a surface spec against replay tasks
-pnpm dsh-rsi eval --spec surface.json --tasks benchmarks/mmx-replay/tasks.json
+Evaluating one surface against one task from TypeScript:
+
+```typescript
+import { evaluate } from '@deepseek-ai/dsh-rsi'
+
+const result = await evaluate('./surface.json', './task.json', {
+  // Defaults to /mnt/workspace/tmp/rsi-eval; override per run.
+  tmpRoot: '/mnt/workspace/tmp/rsi-eval',
+})
+console.log(result.passed, result.metrics.totalTokens)
 ```
 
 ## Architecture
@@ -29,166 +39,134 @@ pnpm dsh-rsi eval --spec surface.json --tasks benchmarks/mmx-replay/tasks.json
 ```
 src/
 ├── index.ts              # Main exports
-├── surface-spec.ts       # SurfaceSpec schema and validation
-├── evaluator.ts          # Worktree-based isolated evaluator
-├── telemetry.ts          # NDJSON telemetry extraction
-├── replay.ts             # Benchmark replay runner
-└── types.ts              # Shared type definitions
+├── types.ts              # SurfaceSpec, K surfaces, telemetry, replay types
+├── surface-spec.ts       # SurfaceSpec and BenchmarkSuite validation
+├── evaluator.ts          # Overlay rendering, isolated env, worktree runner, grader
+├── telemetry.ts          # NDJSON + session-log telemetry extraction
+├── config-diff.ts        # Snapshot diffs and --dump-config whole-row guard
+└── replay.ts            # Benchmark suite runner and aggregation
 
-benchmarks/
-└── mmx-replay/
-    ├── tasks.json        # Replay task definitions
-    ├── dev-tasks.json    # Development iteration tasks
-    └── held-out-tasks.json  # Held-out evaluation tasks
+benchmarks/mmx-replay/
+├── benchmark-suite.json  # 10 dev tasks + 5 held-out tasks (held_out)
+├── dev-tasks/            # Per-task copies of the dev set
+└── held-out-tasks/       # Per-task copies of the held-out set
 ```
 
 ## SurfaceSpec Schema
 
-A SurfaceSpec describes an agent's complete configuration in a declarative format:
+A SurfaceSpec addresses the six editable surfaces. At least one must be present; every entry maps to a loader row id in the composed profile:
+
+| Surface | Loader row | Fields |
+|---|---|---|
+| `dsh_instructions` | `agent-instructions` | `maxBytes`; `appendText` ships as worktree `AGENTS.local.md` (the row has no free-text field) |
+| `dsh_system_prompt` | `system-prompt` | `personaPrefix` |
+| `dsh_guard` | `repeat-tool-reminder` | `thresholds`, `argumentsPreviewChars` |
+| `dsh_compaction` | `tool-result-pruner`, `image-offload` | `thresholdChars`, `headChars`, `tailChars`, `imageOffloadEnabled` |
+| `dsh_tools_mode` | `tool-executor-ptc` / `tool-executor-native` | `executor`, `maxParallelSubCalls` (the shared `tools` row rejects both) |
+| `skill` | `skill-filesystem` | `name`, `path`, `priority`, `enabled` (mounted with `includeDefaultRoots: false`) |
 
 ```json
 {
-  "name": "my-agent",
+  "name": "concise-guard",
   "version": "1.0.0",
-  "prompt": {
-    "system": "You are a helpful assistant...",
-    "context": "Additional context..."
+  "surfaces": {
+    "dsh_system_prompt": { "personaPrefix": "Be concise." },
+    "dsh_guard": { "repeatToolReminder": { "thresholds": [3, 5, 8] } },
+    "dsh_compaction": { "toolResultPruner": { "thresholdChars": 8192 } }
   },
-  "skills": [
-    {
-      "name": "code-review",
-      "path": "skills/code-review.md"
-    }
-  ],
-  "tools": {
-    "enabled": ["bash", "read", "write"],
-    "disabled": []
-  },
-  "limits": {
-    "maxTokens": 100000,
-    "maxSteps": 50
-  }
+  "model": { "provider": "deepseek-official", "model": "deepseek-flash" },
+  "limits": { "maxDurationMs": 600000 }
 }
+```
+
+The evaluator renders this as a top-level Cordis patch array (`--patch` overlay):
+
+```yaml
+- id: system-prompt
+  config:
+    personaPrefix: "Be concise."
+- id: repeat-tool-reminder
+  config:
+    thresholds: [3, 5, 8]
 ```
 
 ## Worktree Evaluator
 
-The evaluator runs tasks in isolated git worktrees with overridden environment variables:
+`evaluate(specPath, taskPath, options)` runs one task in an isolated worktree:
 
-```typescript
-import { evaluateInWorktree } from '@deepseek-ai/dsh-experimental-rsi'
+1. Creates a git worktree under `<tmpRoot>/worktrees`.
+2. Applies task setup files/commands and the `AGENTS.local.md` instruction append.
+3. Writes `.rsi-overlay.patch.yml` and spawns `dsh --profile headless --json --patch <overlay>` with `DSH_HOME`/`DSH_AGENTS_HOME` isolated, `DSH_PERMISSION_MODE=danger-full-access`, and `DEEPSEEK_API_KEY`/`DEEPSEEK_BASE_URL` passed through (headless disables the credential store, so one-shot jobs resolve the key from the environment).
+4. Writes NDJSON stdout to `<tmpRoot>/telemetry/<task>-<ts>.ndjson`, resolves the persisted session log under `<DSH_HOME>/sessions/<projectKey>/<sessionId>/`, and extracts billed usage.
+5. Runs the task grader. Pass/fail follows the grader's own exit code against `expectExitCode` (default 0) plus the optional `expectOutput` substring — never the `dsh` process exit code, which is reported separately in `error`.
 
-const result = await evaluateInWorktree({
-  surfaceSpec: './specs/agent-v2.json',
-  task: './benchmarks/task-1.json',
-  baseBranch: 'main',
-  env: {
-    DSH_HOME: '/tmp/rsi-eval',
-    DSH_AGENTS_HOME: '/tmp/rsi-eval/agents'
-  }
-})
-
-console.log(result.metrics)
-// { tokensUsed: 12345, steps: 8, durationMs: 45000, ... }
-```
+`buildOverlayEntries`, `renderOverlayYaml`, `buildIsolatedEnv`, `runGrader`, `resolveSessionPath`, and `projectKeyForEval`/`encodeSegmentForEval` (exact ports of the session backend's `projectKey`/`encodeSegment`) are exported for testing.
 
 ### Isolation Guarantees
 
-- **Git worktree**: Each evaluation runs in a separate worktree, preserving the main working tree.
-- **DSH_HOME override**: Session persistence, logs, and temporary files go to the specified directory.
-- **DSH_AGENTS_HOME override**: Agent state and skills are loaded from the specified directory.
-- **Clean teardown**: Worktree is removed after evaluation (or on failure).
+- **Git worktree**: Each evaluation runs in a separate worktree, preserving the main working tree; removed afterwards unless `preserveWorktree` is set.
+- **DSH_HOME override**: Session persistence lands under an isolated sessions root.
+- **DSH_AGENTS_HOME override**: Agent state and skills load from an isolated root, and `skill-filesystem` mounts only `customSkillDirs` (`includeDefaultRoots: false`).
+- **Scratch root**: Defaults to `/mnt/workspace/tmp/rsi-eval` (override with `tmpRoot` or `RSI_TMP_ROOT`); nothing is written to `/tmp` or the repo checkout.
 
 ## Telemetry Extraction
 
-Extract metrics from `dsh --json` NDJSON output:
-
 ```typescript
-import { extractTelemetry } from '@deepseek-ai/dsh-experimental-rsi'
+import { extractTelemetry } from '@deepseek-ai/dsh-rsi'
 
-const events = await extractTelemetry('session.ndjson')
-// events.usage → { promptTokens, completionTokens, totalTokens }
-// events.compaction → [{ type: 'compaction', tokensFreed: 5000 }]
-// events.steps → [{ step: 1, tool: 'bash', durationMs: 1234 }]
+const summary = extractTelemetry('run.ndjson', 'session.v4.jsonl.zstd', durationMs)
+// summary.promptTokens / completionTokens / totalTokens come from
+// step_end usage; summary.compactions / tokensFreedByCompaction from
+// compaction/summary shadowedTokenCount and compaction/prune shadow prices;
+// summary.repeatReminders counts user/message injections stamped
+// { kind: 'repeat-tool-reminder' }.
 ```
 
 ### Extracted Metrics
 
-- **Token usage**: Per-step and cumulative prompt/completion tokens.
-- **Compaction events**: Context compaction occurrences with tokens freed.
-- **Step timing**: Duration and tool used per step.
-- **Session metadata**: Model, temperature, and other configuration.
+- **Token usage**: Per-step and cumulative prompt/completion tokens from `--json`.
+- **Compaction events**: `compaction/summary` shadow prices, standalone `compaction/prune` shadow prices, and `compaction/end` failure details.
+- **Guard triggers**: `repeat-tool-reminder` injection count.
+- **Step timing**: Total wall duration per run.
+
+## Config Guard
+
+```typescript
+import { guardOverlayWholeRowReplacement } from '@deepseek-ai/dsh-rsi'
+
+// Compose headless with and without the overlay; fail when a whole-row
+// replacement drops incumbent keys.
+const diff = guardOverlayWholeRowReplacement('headless', 'candidate.patch.yml')
+```
+
+A `--patch` entry replaces its row's whole `config` rather than merging, so an overlay that restates one key of a multi-key row would silently drop the rest. The guard reports dropped keys per row id before the overlay is ever evaluated.
 
 ## Replay Benchmarks
 
-Deterministic task replay with automated grading:
+```typescript
+import { runBenchmark, runTask } from '@deepseek-ai/dsh-rsi'
 
-```bash
-# Run development tasks
-pnpm dsh-rsi replay --suite dev --spec surface.json
-
-# Run held-out evaluation
-pnpm dsh-rsi replay --suite held-out --spec surface.json
-
-# Compare two specs
-pnpm dsh-rsi compare --specs v1.json,v2.json --suite dev
+// Dev set only by default; held-out tasks stay out of the iteration loop.
+await runBenchmark('benchmarks/mmx-replay/benchmark-suite.json', 'surface.json')
+// Include the held_out set for a final validation pass.
+await runBenchmark('benchmarks/mmx-replay/benchmark-suite.json', 'surface.json', { includeHeldOut: true })
 ```
 
-### Task Format
-
-```json
-{
-  "id": "fix-import-error",
-  "name": "Fix TypeScript import error",
-  "setup": {
-    "files": ["src/broken.ts"],
-    "gitState": "HEAD~1"
-  },
-  "prompt": "The TypeScript compiler is failing with 'Cannot find module'. Fix the import error.",
-  "grader": {
-    "type": "command",
-    "command": "pnpm tsc --noEmit",
-    "expectExitCode": 0
-  },
-  "metrics": ["tokensUsed", "steps", "durationMs"]
-}
-```
-
-## Configuration
-
-### DSH_HOME and DSH_AGENTS_HOME
-
-When evaluating, set these environment variables to isolate state:
-
-| Variable | Purpose |
-|----------|---------|
-| `DSH_HOME` | Root for session persistence, logs, and temporary files |
-| `DSH_AGENTS_HOME` | Root for agent state and skill loading |
-
-The evaluator creates subdirectories per task to prevent cross-contamination.
-
-### Telemetry Events
-
-The harness emits structured events when `--json` is enabled:
-
-- `step_end`: Step completion with usage and tool information.
-- `compaction`: Context compaction with tokens freed.
-- `session_end`: Final session summary with cumulative metrics.
+Every task prompt names the exact artifact its grader checks (a prompt/grader mismatch fails review). The suite mixes single-step transforms, multi-file refactors, a tool-loop rename task (6 files, exercising `repeat-tool-reminder` thresholds), and two large-context extraction tasks that pressure compaction.
 
 ## Known Limitations and Deferred Work
 
 - **No parallel evaluation**: Sequential execution only; parallel worktrees require coordination.
 - **No incremental caching**: Each evaluation runs from scratch; no caching of intermediate results.
-- **Skill filesystem patching**: Current implementation patches skill files in-place; future versions will use proper filesystem overlays.
-- **Snapshot coverage**: Replay tasks require manual creation; no automatic generation from session history.
+- **No live smoke in CI**: The 1-task headless smoke needs `DEEPSEEK_API_KEY`; unit, typecheck, and constraint evidence substitute where the key is absent.
 - **Grader types**: Only command-based graders are supported; file-content and LLM-based graders are planned.
 
 ## Model, Token, and KV-Cache Effects
 
-The RSI toolkit is observational—it does not change model behavior, token efficiency, or KV-cache characteristics. However, evaluations should be designed to minimize noise:
+The RSI toolkit is observational — it does not change model behavior, token efficiency, or KV-cache characteristics. Evaluations are designed to minimize noise:
 
-- **Deterministic tasks**: Use fixed seeds and deterministic tool outputs.
-- **Baseline comparison**: Always compare against a known baseline spec.
+- **Deterministic tasks**: Fixed setup content and POSIX-only graders.
+- **Baseline comparison**: Always compare against a known incumbent spec.
 - **Multiple runs**: Run each task 3–5 times and report median metrics.
 
 ## Experimental Status

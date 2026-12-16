@@ -1,0 +1,26 @@
+{
+  "id": "dev-005-multifile-rename",
+  "name": "Rename files across a tree and log the mapping",
+  "prompt": "Rename every .txt file under notes/ to the same basename with a .bak extension (notes/a.txt -> notes/a.bak, and so on for all of them), then write a backup.log file listing each rename as '<old> -> <new>', one per line. There are 6 files; handle all of them with repeated tool calls, not a single shell loop.",
+  "setup": {
+    "commands": [],
+    "files": {
+      "notes/a.txt": "content a",
+      "notes/b.txt": "content b",
+      "notes/c.txt": "content c",
+      "notes/d.txt": "content d",
+      "notes/e.txt": "content e",
+      "notes/f.txt": "content f"
+    }
+  },
+  "grader": {
+    "type": "command",
+    "command": "test -f backup.log && test -f notes/a.bak && test -f notes/b.bak && test -f notes/c.bak && test -f notes/d.bak && test -f notes/e.bak && test -f notes/f.bak && grep -q 'a.txt -> a.bak' backup.log"
+  },
+  "metrics": [
+    "promptTokens",
+    "completionTokens",
+    "steps",
+    "durationMs"
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "id": "dev-007-refactor-arrow",
+  "name": "Refactor functions to arrow syntax",
+  "prompt": "Refactor both functions in utils.js to arrow function syntax assigned to consts (e.g. `const add = (a, b) => ...`), keeping the module.exports line working. Verify with `node -e \"require('./utils.js')\"`.",
+  "setup": {
+    "commands": [],
+    "files": {
+      "utils.js": "function add(a, b) {\n  return a + b;\n}\n\nfunction mul(a, b) {\n  return a * b;\n}\n\nmodule.exports = { add, mul };"
+    }
+  },
+  "grader": {
+    "type": "command",
+    "command": "grep -q '=>' utils.js && node -e \"const u = require('./utils.js'); if (u.add(2,3) !== 5 || u.mul(2,3) !== 6) process.exit(1)\""
+  },
+  "metrics": [
+    "promptTokens",
+    "completionTokens",
+    "steps",
+    "durationMs"
+  ]
+}

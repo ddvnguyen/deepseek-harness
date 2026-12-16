@@ -1,0 +1,21 @@
+{
+  "id": "dev-002-node-check-fix",
+  "name": "Fix a Node syntax error",
+  "prompt": "The file scripts-demo/broken.js has a syntax error. Fix it (keeping the hello() call) so that `node --check scripts-demo/broken.js` passes, without adding new dependencies.",
+  "setup": {
+    "commands": [],
+    "files": {
+      "scripts-demo/broken.js": "function hello()\n  console.log('Hello')\n\nhello()\n"
+    }
+  },
+  "grader": {
+    "type": "command",
+    "command": "node --check scripts-demo/broken.js && node scripts-demo/broken.js | grep -q 'Hello'"
+  },
+  "metrics": [
+    "promptTokens",
+    "completionTokens",
+    "steps",
+    "durationMs"
+  ]
+}

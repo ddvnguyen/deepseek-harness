@@ -1,0 +1,21 @@
+{
+  "id": "held-005-large-json-summarize",
+  "name": "Summarize a large generated dataset (compaction pressure)",
+  "prompt": "The setup generates records.jsonl with 1500 JSON lines, each {\"id\": N, \"status\": \"ok\"} except every 100th record which has status \"bad\". Count the records with status bad and write just the count (no extra text) to bad-count.txt. Read the file in chunks; do not paste the whole file into one tool call.",
+  "setup": {
+    "commands": [
+      "python3 -c \"import json; open('records.jsonl','w').write('\\n'.join(json.dumps({'id': i, 'status': 'bad' if i%100==0 else 'ok'}) for i in range(1500))+'\\n')\""
+    ],
+    "files": {}
+  },
+  "grader": {
+    "type": "command",
+    "command": "test -f bad-count.txt && grep -q '^15$' bad-count.txt"
+  },
+  "metrics": [
+    "promptTokens",
+    "completionTokens",
+    "steps",
+    "durationMs"
+  ]
+}
