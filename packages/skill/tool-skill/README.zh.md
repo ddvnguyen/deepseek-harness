@@ -35,30 +35,35 @@ agent 可以在会话期间发现并加载 skill。当 `skill` 工具可见时�
 
 ### 挂载与配置
 
-与 skill 注册表和至少一个提供方一起加载该插件。唯一配置项限制目录中渲染的规范化描述长度。
+与 skill 注册表和至少一个提供方一起加载该插件。配置项选择目录呈现方式，并限制渲染的描述长度与查询结果数。
 
 ```yaml
 - name: '@deepseek-ai/dsh-skill'
 - name: '@deepseek-ai/dsh-skill-filesystem'
 - name: '@deepseek-ai/dsh-tool-skill'
+  config:
+    catalogMode: full
 ```
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
 | `catalogDescriptionMaxLength` | `500` | 会话目录中渲染的规范化描述最大长度；最小为 3 |
+| `catalogMode` | `full` | 目录呈现方式：`full`、`compact`（描述按 `catalogCompactMaxLength` 截断）或 `names-only`（只列名称，描述匹配移至 `skill({ query })`） |
+| `catalogCompactMaxLength` | `120` | `compact` 目录模式下渲染的规范化描述最大长度；最小为 3 |
+| `catalogSearchLimit` | `8` | `skill({ query })` 发现返回的最大条数；1 到 50 之间的整数 |
 
 生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-tool-skill)是每个受支持字段的穷尽式真源。
 
 ### 模型得到什么
 
-- **会话目录。** 当 `skill` 工具可见，且存在模型可调用 skill 或发现不完整时，agent 会在首次请求前收到一条持久的用户角色消息，列出每个已确认 skill 的名称与有长度上限的描述；非空目录告诉模型在着手任务前先用工具加载 skill，且绝不能仅凭摘要推断指令。
-- **加载工具。** 模型以精确的 skill 名称调用 `skill`，并收到完整指令正文以及规范的 `<skill_content>` 块中的资源指引；该结果作为普通工具历史保留。
+- **会话目录。** 当 `skill` 工具可见，且存在模型可调用 skill 或发现不完整时，agent 会在首次请求前收到一条持久的用户角色消息，列出每个已确认 skill 的名称与有长度上限的描述（`compact` 截得更短，`names-only` 只列名称，描述匹配移至 `skill({ query })`）；非空目录告诉模型在着手任务前先用工具加载 skill，且绝不能仅凭摘要推断指令。
+- **加载工具。** 模型以精确的 skill 名称调用 `skill`，并收到完整指令正文以及规范的 `<skill_content>` 块中的资源指引；该结果作为普通工具历史保留。以 `{ query }` 代替名称调用时，工具返回排序后的匹配名称与描述，而不加载任何正文。
 - **用户显式调用。** 直接用户输入中的 `/name` token 若指名某个用户可调用 skill，会把该 skill 的指令注入该步骤，而无需模型自行加载。
 - **实时目录更新。** 后续成员关系、描述、可见性或完整性变化会追加替换目录；删除全部 skill 时会追加空目录，停用较早的名称。
 
 ### 可观察的成功与失败
 
-加载列出的 skill 会返回其完整指令；无论加载来自工具还是用户的显式调用，模型看到的都是同一种规范形态。无效名称会报告 `Error: invalid arguments: invalid skill name "<name>"`，未知名称会报告该 skill 未知或已不可用，被禁用模型调用的 skill 会报告其不可用于模型调用。如果从未发布过目录，并且发现完整且不存在模型可调用 skill，或 `skill` 工具被隐藏或遮蔽，则会整体省略目录；目录发布后，无论可见性丧失——`skill` 工具被隐藏或被同名作用域工具遮蔽——还是删除全部 skill，都会改为追加空目录来停用旧名称。
+加载列出的 skill 会返回其完整指令；无论加载来自工具还是用户的显式调用，模型看到的都是同一种规范形态。无效名称会报告 `Error: invalid arguments: invalid skill name "<name>"`，未知名称会报告该 skill 未知或已不可用，被禁用模型调用的 skill 会报告其不可用于模型调用。以 `{ query }` 调用从不加载正文：空查询报告查询无效，同时传入 `name` 与 `query` 会报告每次调用须且仅须提供其一。如果从未发布过目录，并且发现完整且不存在模型可调用 skill，或 `skill` 工具被隐藏或遮蔽，则会整体省略目录；目录发布后，无论可见性丧失——`skill` 工具被隐藏或被同名作用域工具遮蔽——还是删除全部 skill，都会改为追加空目录来停用旧名称。
 
 -----
 
@@ -149,17 +154,17 @@ A user may also invoke a skill directly; its <skill_content> block then appears 
 
 #### Token 影响
 
-重复输入成本随 skill 数量和 `catalogDescriptionMaxLength` 增长；当发现完整且列表为空，或工具被隐藏或遮蔽时，不会发送初始目录 token。每次条目或完整性变化都会添加一条保留的替换消息；发现不完整时会附带警告。
+重复输入成本随 skill 数量和 `catalogDescriptionMaxLength` 增长；当发现完整且列表为空，或工具被隐藏或遮蔽时，不会发送初始目录 token。每次条目或完整性变化都会添加一条保留的替换消息；发现不完整时会附带警告。`compact` 把每条目截断到 `catalogCompactMaxLength`（默认 120 字符）；`names-only` 只渲染名称，目录成本约为每个 skill 一行，描述匹配延后到对话尾部的 `skill({ query })` 结果。
 
 #### KV Cache 影响
 
-初始持久目录追加在现有可重用前缀之后。动态变更作为该目录之后的仅追加历史，因此较早的可重用 token 保持不变，每条新追加的目录和后续轮次都会形成新的后缀。新建或恢复的实例如果 digest 发生变化，可能会从新追加的目录位置起影响缓存重用。
+初始持久目录追加在现有可重用前缀之后。动态变更作为该目录之后的仅追加历史，因此较早的可重用 token 保持不变，每条新追加的目录和后续轮次都会形成新的后缀。新建或恢复的实例如果 digest 发生变化，可能会从新追加的目录位置起影响缓存重用。紧凑模式保持同样的仅追加形态但基线更小；查询结果以工具结果到达，绝不移动前缀。
 
 ### 工具 schema
 
 #### 模型看到什么
 
-模型会看到生成的 [`skill` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-skill)。
+模型会看到生成的 [`skill` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-skill)：`name`（按精确名称加载单个 skill）与 `query`（按名称与描述搜索而不加载）各为可选，每次调用须且仅须提供其一。
 
 #### Token 影响
 
@@ -173,7 +178,7 @@ A user may also invoke a skill directly; its <skill_content> block then appears 
 
 #### 模型看到什么
 
-成功调用使用下方结果模板，以及提供方管理的资源指引、目录资源指引、URL 资源指引或不透明资源指引。
+成功调用使用下方结果模板，以及提供方管理的资源指引、目录资源指引、URL 资源指引或不透明资源指引。以 `{ query }` 调用时，改为返回至多 `catalogSearchLimit` 条排序后的 `- \`<name>\`: <description>` 行（或无匹配行），而不加载任何正文。
 
 ##### Skill 结果模板
 
@@ -266,6 +271,7 @@ Load referenced resources only as needed.
 - **加载是一次性文本**——远程提供方缓慢或 skill 正文很大时，不提供部分内容、流式输出或缓存内容句柄。
 - **目录替换采用全量列表**——一个名称或描述发生变化，就会追加所有可见摘要；这样能显式停用陈旧名称，但 token 成本与目录大小成正比。
 - **正文不做版本化**——仅修改正文不会改变目录 digest，也不会通知模型；后续工具调用会读取提供方的当前内容，而先前工具结果仍是历史事实。
+- **查询搜索是词面匹配，而非语义匹配**——`skill({ query })` 按名称/描述的 token 重叠加子串回退排序；无共享 token 的意译无法命中。
 
 <a id="dev-note"></a>
 ### 开发备注
