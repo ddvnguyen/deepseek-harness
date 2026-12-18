@@ -1,0 +1,19 @@
+{
+  "id": "task-010-create-script",
+  "name": "Create and Run a Shell Script",
+  "prompt": "Create a shell script called hello.sh that prints 'Hello from script' and make it executable",
+  "setup": {
+    "commands": [],
+    "files": {}
+  },
+  "grader": {
+    "type": "command",
+    "command": "test -x hello.sh && ./hello.sh | grep -q 'Hello from script'"
+  },
+  "metrics": [
+    "promptTokens",
+    "completionTokens",
+    "steps",
+    "durationMs"
+  ]
+}

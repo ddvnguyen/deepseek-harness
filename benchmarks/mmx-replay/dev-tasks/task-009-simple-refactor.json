@@ -1,0 +1,21 @@
+{
+  "id": "task-009-simple-refactor",
+  "name": "Refactor Code",
+  "prompt": "Refactor the function in utils.js to use arrow function syntax",
+  "setup": {
+    "commands": [],
+    "files": {
+      "utils.js": "function add(a, b) {\n  return a + b;\n}\n\nmodule.exports = { add };"
+    }
+  },
+  "grader": {
+    "type": "command",
+    "command": "grep -q '=>' utils.js"
+  },
+  "metrics": [
+    "promptTokens",
+    "completionTokens",
+    "steps",
+    "durationMs"
+  ]
+}

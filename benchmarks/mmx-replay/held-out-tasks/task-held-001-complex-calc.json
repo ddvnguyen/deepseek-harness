@@ -1,0 +1,19 @@
+{
+  "id": "task-held-001-complex-calc",
+  "name": "Complex Calculation",
+  "prompt": "Calculate the sum of squares of numbers from 1 to 10 and write the result to sum.txt",
+  "setup": {
+    "commands": [],
+    "files": {}
+  },
+  "grader": {
+    "type": "command",
+    "command": "test -f sum.txt && cat sum.txt | grep -q '385'"
+  },
+  "metrics": [
+    "promptTokens",
+    "completionTokens",
+    "steps",
+    "durationMs"
+  ]
+}
