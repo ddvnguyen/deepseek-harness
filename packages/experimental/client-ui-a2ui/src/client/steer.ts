@@ -16,7 +16,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { formatA2uiUserAction, type A2uiUserAction } from '../schema.ts'
+import { formatA2uiUserAction, type A2uiUserAction } from '../types.ts'
 
 /** Outcome reported by the A2UI surface below the control after a click. */
 export type A2uiSteerResult =

@@ -1,6 +1,7 @@
 import { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ToolCallId } from '@deepseek-ai/dsh-llm'
+import Skills from '@deepseek-ai/dsh-skill'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
@@ -12,6 +13,7 @@ async function setup() {
   const ctx = new Context()
   onTestFinished(() => ctx.fiber.dispose())
   await ctx.plugin(SystemPrompt)
+  await ctx.plugin(Skills)
   await ctx.plugin(ToolRuntime)
   await ctx.plugin(NativeToolExecutor)
   await ctx.plugin(toolA2uiRender)
@@ -30,6 +32,13 @@ const messages = [
 ]
 
 describe('a2ui_render tool', () => {
+  it('registers the bundled a2ui-ui skill', async () => {
+    const { ctx } = await setup()
+    expect((await ctx.skills.list()).map(skill => skill.name)).toContain('a2ui-ui')
+    const skill = await ctx.skills.get('a2ui-ui', { signal: new AbortController().signal })
+    expect(skill!.content).toContain('# A2UI UI surfaces')
+  })
+
   it('registers the tool and summarizes a valid surface', async () => {
     const { call } = await setup()
     const result = await call({ title: 'Demo', messages })

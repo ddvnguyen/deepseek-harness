@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { validateA2uiValue, type A2uiUserAction } from '../src/schema.ts'
+import { validateA2uiValue, type A2uiUserAction } from '../src/types.ts'
 import { A2uiSurfaceView } from '../src/client/surface.tsx'
 
 afterEach(() => { cleanup() })
@@ -61,7 +61,7 @@ describe('A2uiSurfaceView', () => {
     render(<A2uiSurfaceView payload={payload} sourceKey="actions" onAction={onAction} />)
     const button = await screen.findByRole('button', { name: 'Approve' })
     fireEvent.click(button)
-    await waitFor(() => expect(onAction).toHaveBeenCalledTimes(1))
+    await waitFor(() => { expect(onAction).toHaveBeenCalledTimes(1) })
     expect(onAction.mock.calls[0]?.[0]).toMatchObject({
       name: 'approve',
       surfaceId: 'actions',
@@ -97,7 +97,7 @@ describe('A2uiSurfaceView', () => {
     expect(await screen.findByLabelText('Note')).toBeTruthy()
     fireEvent.change(screen.getByLabelText('Note'), { target: { value: 'updated' } })
     fireEvent.click(screen.getByRole('button', { name: 'Send' }))
-    await waitFor(() => expect(onAction).toHaveBeenCalledTimes(1))
+    await waitFor(() => { expect(onAction).toHaveBeenCalledTimes(1) })
     expect(onAction.mock.calls[0]?.[0].name).toBe('submit')
   })
 
@@ -113,7 +113,7 @@ describe('A2uiSurfaceView', () => {
       ],
     }
     const { container } = render(<A2uiSurfaceView payload={payload} sourceKey="bad" onError={onError} />)
-    await waitFor(() => expect(onError).toHaveBeenCalled())
+    await waitFor(() => { expect(onError).toHaveBeenCalled() })
     expect(container.textContent).toBe('')
   })
 })

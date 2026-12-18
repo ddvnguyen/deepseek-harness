@@ -28,6 +28,7 @@ export const EXPERIMENTAL_PACKAGE_NAME_EXCEPTIONS: Readonly<Record<string, strin
   'packages/experimental/action-cards': '@deepseek-ai/dsh-action-cards',
   'packages/experimental/client-ui-action-cards': '@deepseek-ai/dsh-client-ui-action-cards',
   'packages/experimental/client-ui-a2ui': '@deepseek-ai/dsh-client-ui-a2ui',
+  'packages/experimental/a2ui-bundle': '@deepseek-ai/dsh-a2ui-bundle',
   'packages/experimental/creation-recommendations': '@deepseek-ai/dsh-creation-recommendations',
   'packages/experimental/client-ui-creation-recommendations': '@deepseek-ai/dsh-client-ui-creation-recommendations',
   'packages/experimental/plugin-recommendations': '@deepseek-ai/dsh-plugin-recommendations',

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Surfaces A2UI",
+    "description": "Permet aux agents d’afficher des cartes, formulaires et tableaux de preuves interactifs dans le chat ; les envois de boutons et de formulaires reviennent à la session active.",
+    "detail": "docs/DETAIL.md"
+  }
+}

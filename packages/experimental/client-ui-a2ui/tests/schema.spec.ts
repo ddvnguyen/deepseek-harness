@@ -7,7 +7,7 @@ import {
   validateA2uiMessages,
   validateA2uiPayload,
   validateA2uiValue,
-} from '../src/schema.ts'
+} from '../src/types.ts'
 
 const surface = {
   messages: [

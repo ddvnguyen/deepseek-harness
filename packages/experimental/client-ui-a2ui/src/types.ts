@@ -230,7 +230,7 @@ export function validateA2uiPayload(
 ): { ok: true; payload: ValidatedA2uiPayload } | { ok: false; diagnosis: A2uiEnvelopeDiagnosis } {
   let parsed: unknown
   try {
-    parsed = JSON.parse(body) as unknown
+    parsed = JSON.parse(body)
   } catch {
     return fail('not-json', 'a2ui block is not valid JSON')
   }

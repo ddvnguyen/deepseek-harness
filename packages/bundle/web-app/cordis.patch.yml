@@ -384,10 +384,6 @@
     - id: ui-tool
       name: '@deepseek-ai/dsh-client-ui-tool'
 
-    # Experimental A2UI v1.0 surfaces: Markdown fence layer and a2ui_render row.
-    - id: ui-a2ui
-      name: '@deepseek-ai/dsh-client-ui-a2ui'
-
     - id: ui-cordis
       name: '@deepseek-ai/dsh-client-ui-cordis'
 
@@ -624,9 +620,6 @@
   disabled: true
 
 - id: tool-web
-  disabled: true
-
-- id: tool-a2ui-render
   disabled: true
 
 # The preset selection registry. The shipped preset declarations follow as

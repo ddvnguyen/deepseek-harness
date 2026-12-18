@@ -8,6 +8,7 @@
   "references": [
     { "path": "../../../vendor/cordis" },
     { "path": "../../core/tools" },
+    { "path": "../../skill/skill" },
     { "path": "../client-ui-a2ui" }
   ]
 }

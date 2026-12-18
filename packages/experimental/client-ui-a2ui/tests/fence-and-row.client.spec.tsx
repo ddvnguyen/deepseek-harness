@@ -70,7 +70,7 @@ describe('A2uiFenceLayer', () => {
     render(<A2uiFenceLayer {...props} />)
     expect(await screen.findByText('Settled surface')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Run' }))
-    await waitFor(() => expect(props.steer).toHaveBeenCalledTimes(1))
+    await waitFor(() => { expect(props.steer).toHaveBeenCalledTimes(1) })
     expect(vi.mocked(props.steer).mock.calls[0]?.[0]).toMatchObject({ name: 'run', surfaceId: 'fence', context: { from: 'fence' } })
     expect(await screen.findByText(en['steer.queued'])).toBeTruthy()
   })
@@ -86,13 +86,13 @@ describe('A2uiFenceLayer', () => {
 function argsOf(record: Record<string, unknown>) {
   return {
     value: (key: string) => record[key],
-    text: (key: string) => typeof record[key] === 'string' ? record[key] as string : undefined,
+    text: (key: string) => typeof record[key] === 'string' ? record[key] : undefined,
   }
 }
 
 function rowProps(phase: 'preparing' | 'start' | 'result', overrides: Record<string, unknown> = {}) {
   const block = {
-    args: argsOf({ messages: JSON.parse(validBody).messages, title: 'Evidence' }),
+    args: argsOf({ messages: (JSON.parse(validBody) as { messages: unknown }).messages, title: 'Evidence' }),
     isError: false,
     content: [{ type: 'text', text: '{"surfaceId":"fence","components":2}' }],
   }
@@ -103,7 +103,7 @@ function rowProps(phase: 'preparing' | 'start' | 'result', overrides: Record<str
     t,
     ...overrides,
   }
-  return props as unknown as ComponentProps<typeof A2uiToolRow>
+  return props as ComponentProps<typeof A2uiToolRow>
 }
 
 describe('A2uiToolRow', () => {
@@ -119,7 +119,7 @@ describe('A2uiToolRow', () => {
     render(<A2uiToolRow {...props} />)
     expect(await screen.findByText('Settled surface')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Run' }))
-    await waitFor(() => expect(props.steer).toHaveBeenCalledTimes(1))
+    await waitFor(() => { expect(props.steer).toHaveBeenCalledTimes(1) })
     expect(await screen.findByText(en['steer.steered'])).toBeTruthy()
   })
 

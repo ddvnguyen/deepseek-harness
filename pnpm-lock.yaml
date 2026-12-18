@@ -306,6 +306,9 @@ importers:
       '@deepseek-ai/cordis-plugin-timer':
         specifier: workspace:~
         version: link:../../vendor/timer
+      '@deepseek-ai/dsh-a2ui-bundle':
+        specifier: workspace:*
+        version: link:../../packages/experimental/a2ui-bundle
       '@deepseek-ai/dsh-acp-app':
         specifier: workspace:*
         version: link:../../packages/bundle/acp-app
@@ -1031,6 +1034,9 @@ importers:
       '@deepseek-ai/cordis-plugin-group':
         specifier: workspace:~
         version: link:../../vendor/group
+      '@deepseek-ai/dsh-a2ui-bundle':
+        specifier: workspace:*
+        version: link:../../packages/experimental/a2ui-bundle
       '@deepseek-ai/dsh-agent-team':
         specifier: workspace:*
         version: link:../../packages/team/agent-team
@@ -2685,9 +2691,6 @@ importers:
       '@deepseek-ai/dsh-token-meter':
         specifier: workspace:*
         version: link:../../llm/token-meter
-      '@deepseek-ai/dsh-tool-a2ui-render':
-        specifier: workspace:*
-        version: link:../../experimental/tool-a2ui-render
       '@deepseek-ai/dsh-tool-agent-team':
         specifier: workspace:*
         version: link:../../team/tool-agent-team
@@ -3082,9 +3085,6 @@ importers:
       '@deepseek-ai/dsh-client-shortcuts':
         specifier: workspace:*
         version: link:../../client/shortcuts
-      '@deepseek-ai/dsh-client-ui-a2ui':
-        specifier: workspace:*
-        version: link:../../experimental/client-ui-a2ui
       '@deepseek-ai/dsh-client-ui-account-notifications':
         specifier: workspace:*
         version: link:../../client/ui-account-notifications
@@ -3382,9 +3382,6 @@ importers:
       '@deepseek-ai/dsh-time-context':
         specifier: workspace:*
         version: link:../../context/time-context
-      '@deepseek-ai/dsh-tool-a2ui-render':
-        specifier: workspace:*
-        version: link:../../experimental/tool-a2ui-render
       '@deepseek-ai/dsh-tool-ask-user':
         specifier: workspace:*
         version: link:../../interaction/tool-ask-user
@@ -8855,6 +8852,25 @@ importers:
         specifier: workspace:*
         version: link:../../session/working-directory
 
+  packages/experimental/a2ui-bundle:
+    dependencies:
+      '@deepseek-ai/dsh-client-ui-a2ui':
+        specifier: workspace:*
+        version: link:../client-ui-a2ui
+      '@deepseek-ai/dsh-tool-a2ui-render':
+        specifier: workspace:*
+        version: link:../tool-a2ui-render
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@deepseek-ai/cordis-plugin-include':
+        specifier: workspace:~
+        version: link:../../../vendor/include
+      js-yaml:
+        specifier: ^4.3.2
+        version: 4.3.2
+
   packages/experimental/action-cards:
     dependencies:
       '@deepseek-ai/dsh-brand':
@@ -12334,6 +12350,9 @@ importers:
       '@deepseek-ai/dsh-session':
         specifier: workspace:*
         version: link:../../core/session
+      '@deepseek-ai/dsh-skill':
+        specifier: workspace:*
+        version: link:../../skill/skill
       '@deepseek-ai/dsh-system-prompt':
         specifier: workspace:*
         version: link:../../core/system-prompt

@@ -12,7 +12,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
-import { validateA2uiValue, type A2uiUserAction } from '../schema.ts'
+import { validateA2uiValue, type A2uiUserAction } from '../types.ts'
 import { A2uiSurfaceView } from './surface.tsx'
 import type { A2uiSteerFace } from './steer.ts'
 import type {} from './locales.ts'

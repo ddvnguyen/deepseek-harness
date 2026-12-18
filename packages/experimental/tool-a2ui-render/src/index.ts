@@ -11,14 +11,16 @@
  */
 
 import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-skill'
 import { defineTool, ToolArgsError } from '@deepseek-ai/dsh-tools'
-import { validateA2uiValue, type ValidatedA2uiPayload } from '@deepseek-ai/dsh-client-ui-a2ui'
+import { validateA2uiValue, type ValidatedA2uiPayload } from '@deepseek-ai/dsh-client-ui-a2ui/types'
+import { registerA2uiSkill } from './skill.ts'
 
 /** Cordis plugin name. */
 export const name = 'tool-a2ui-render'
 
-/** Services required to register the tool. */
-export const inject = ['tools']
+/** Services required to register the tool and its bundled skill. */
+export const inject = ['tools', 'skills']
 
 function surfaceSummary(payload: ValidatedA2uiPayload): { surfaceId: string; components: number } {
   let surfaceId = 'a2ui'
@@ -38,6 +40,7 @@ function surfaceSummary(payload: ValidatedA2uiPayload): { surfaceId: string; com
  * @param ctx - tool registry context.
  */
 export function apply(ctx: Context): void {
+  registerA2uiSkill(ctx)
   ctx.tools.register(defineTool({
     name: 'a2ui_render',
     description: 'Render a structured, interactive A2UI v1.0 surface in the chat client. Pass the A2UI messages array: createSurface ({surfaceId}), updateComponents ({surfaceId, components}), and updateDataModel ({surfaceId, path, value}) as needed. Use only components from the trusted catalog (Column, Row, Card, Text, Badge, Metric, DataTable, DiffSummary, Tabs, Divider, AcEvidenceReport, Button, TextField, Select, Checkbox, Form). Buttons and forms submit userAction events back to the session as steering messages. Prefer this tool over a large inline ```a2ui fence when presenting interactive forms or evidence tables.',

@@ -12,7 +12,7 @@
 
 import { useState, type ReactNode } from 'react'
 import { z } from 'zod'
-import { createComponentImplementation } from '@a2ui/react'
+import { createComponentImplementation, type ReactCatalogComponent } from '@a2ui/react'
 import {
   Catalog,
   type ComponentApi,
@@ -32,7 +32,7 @@ import {
   DynamicBooleanSchema,
   DynamicStringSchema,
 } from '@a2ui/web_core/v1_0'
-import { TRUSTED_A2UI_CATALOG_ID } from '../schema.ts'
+import { TRUSTED_A2UI_CATALOG_ID } from '../types.ts'
 import css from './A2ui.module.css'
 
 type A2uiChild = string | ResolvedChildRef
@@ -410,7 +410,7 @@ const FormView = createComponentImplementation(FormApi, ({ props, buildChild }) 
 // ---------------------------------------------------------------------------
 
 /** Closed v1.0 catalog: upstream layout primitives + Slice 2 displays + interactive controls. */
-export const trustedA2uiCatalog = new Catalog(
+export const trustedA2uiCatalog = new Catalog<ReactCatalogComponent>(
   TRUSTED_A2UI_CATALOG_ID,
   '1.0',
   [

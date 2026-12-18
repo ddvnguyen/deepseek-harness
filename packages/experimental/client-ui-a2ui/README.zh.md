@@ -13,12 +13,20 @@ A2UI 插件在 DSH 网页聊天中渲染结构化、可交互的卡片。智能�
 
 ## 使用本包
 
-该包由 web-app bundle 作为 `ui-a2ui` 客户端行加载，并配合 `a2ui_render` Host 工具使用。它把 `a2ui` 键注册到 `conversation.chat.markdown.fence`，把 `a2ui_render` 键注册到 `tool.call.toolview`。
+可选 [`a2ui-bundle`](../a2ui-bundle/README.zh.md) 启用后将该包作为 `ui-a2ui` 客户端行与 `a2ui_render` Host 工具一起加载。它把 `a2ui` 键注册到 `conversation.chat.markdown.fence`，把 `a2ui_render` 键注册到 `tool.call.toolview`。
 
 ## 实现原理
 
-`src/schema.ts` 校验 JSON 信封、协议版本、目录 id 和组件白名单。`src/client/catalog.tsx` 实现封闭目录，`src/client/surface.tsx` 为每个已定型载荷持有一个带严格校验的 `@a2ui/web_core` `MessageProcessor`，`src/client/steer.ts` 通过 `ctx.sessions.binding(sessionId).session.prompt` 发送操作。
+`src/types.ts` 校验 JSON 信封、协议版本、目录 id 和组件白名单。`src/client/catalog.tsx` 实现封闭目录，`src/client/surface.tsx` 为每个已定型载荷持有一个带严格校验的 `@a2ui/web_core` `MessageProcessor`，`src/client/fence.tsx` 和 `src/client/tool-row.tsx` 挂载 surface，`src/client/steer.ts` 通过 `ctx.sessions.binding(sessionId).session.prompt` 发送操作。
+
+## 模型体验
+
+无，因为浏览器渲染器和 steer 回调不注册任何模型输入；模型可见的工具 schema 与 skill 由 `a2ui_render` Host 工具负责。
+
+#### KV Cache 影响
+
+浏览器渲染器不增加工具 schema、提示词或请求内容。
 
 ## 已知限制与后续工作
 
-只渲染 `TRUSTED_A2UI_COMPONENTS` 中的组件；没有图表、列表、图片或链接组件，`functionCall` 操作也没有远程执行器。
+- 只渲染 `TRUSTED_A2UI_COMPONENTS` 中的组件；没有图表、列表、图片或链接组件，`functionCall` 操作也没有远程执行器。

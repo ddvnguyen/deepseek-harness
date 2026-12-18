@@ -13,12 +13,20 @@ The A2UI plugin renders structured, interactive cards in the DSH web chat. Agent
 
 ## Use this package
 
-The package is loaded by the web-app bundle as the `ui-a2ui` client row and by the `a2ui_render` host tool. It registers the `a2ui` key into `conversation.chat.markdown.fence` and the `a2ui_render` key into `tool.call.toolview`.
+The optional [`a2ui-bundle`](../a2ui-bundle/README.md) loads this package as the `ui-a2ui` client row alongside the `a2ui_render` host tool when it is enabled. It registers the `a2ui` key into `conversation.chat.markdown.fence` and the `a2ui_render` key into `tool.call.toolview`.
 
 ## Understand the implementation
 
-`src/schema.ts` validates the JSON envelope, protocol version, catalog id and component allowlist. `src/client/catalog.tsx` implements the closed catalog, `src/client/surface.tsx` owns one `@a2ui/web_core` `MessageProcessor` per settled payload with strict validation, and `src/client/steer.ts` sends an action through `ctx.sessions.binding(sessionId).session.prompt`.
+`src/types.ts` validates the JSON envelope, protocol version, catalog id and component allowlist. `src/client/catalog.tsx` implements the closed catalog, `src/client/surface.tsx` owns one `@a2ui/web_core` `MessageProcessor` per settled payload with strict validation, `src/client/fence.tsx` and `src/client/tool-row.tsx` mount the surface, and `src/client/steer.ts` sends an action through `ctx.sessions.binding(sessionId).session.prompt`.
+
+## Model Experience
+
+None, as the browser renderer and steering callback register no model input; the `a2ui_render` host tool owns the model-visible tool schema and skill.
+
+#### KV Cache effect
+
+The browser renderer adds no tool schemas, prompt text or request content.
 
 ## Known Limitations and Deferred Work
 
-Only the components in `TRUSTED_A2UI_COMPONENTS` render; there is no chart, list, image or link component, and `functionCall` actions have no remote executor.
+- Only the components in `TRUSTED_A2UI_COMPONENTS` render; there is no chart, list, image or link component, and `functionCall` actions have no remote executor.

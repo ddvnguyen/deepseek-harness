@@ -1,8 +1,3 @@
----
-name: a2ui-ui
-description: Build interactive UI cards, forms, and evidence reports in the chat client with the A2UI v1.0 trusted catalog. Use when presenting structured results, ac-evidence-report style acceptance tables, or forms/controls whose submissions steer the session.
----
-
 # A2UI UI surfaces
 
 Call the `a2ui_render` tool when the user would benefit from a rendered card,

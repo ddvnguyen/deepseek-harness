@@ -2,7 +2,7 @@
  * A2UI surface host: owns one MessageProcessor per settled payload.
  *
  * Strict validation runs at message processing as the second enforcement
- * layer behind the envelope allowlist in schema.ts: unknown components,
+ * layer behind the envelope allowlist in types.ts: unknown components,
  * orphan subtrees, dangling child refs and a missing root are processing
  * errors, so the host reports a diagnostic and renders nothing. User actions
  * are forwarded through `onAction`; no AgentFunction caller is installed, so
@@ -10,17 +10,17 @@
  */
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { A2uiSurface } from '@a2ui/react'
+import { A2uiSurface, type ReactCatalogComponent } from '@a2ui/react'
 import {
   MessageProcessor,
   STRICT_VALIDATION,
   type ActionPayload,
 } from '@a2ui/web_core'
-import type { A2uiUserAction, ValidatedA2uiPayload } from '../schema.ts'
+import type { A2uiUserAction, ValidatedA2uiPayload } from '../types.ts'
 import { trustedA2uiCatalog } from './catalog.tsx'
 import css from './A2ui.module.css'
 
-type Processor = MessageProcessor
+type Processor = MessageProcessor<ReactCatalogComponent>
 
 function describeError(error: unknown): string {
   if (error instanceof Error && error.message.length > 0) return error.message
@@ -45,7 +45,7 @@ function buildProcessor(
   onAction: (action: A2uiUserAction) => void,
   onError: (message: string) => void,
 ): Processor {
-  const processor = new MessageProcessor([trustedA2uiCatalog], undefined, {
+  const processor = new MessageProcessor<ReactCatalogComponent>([trustedA2uiCatalog], undefined, {
     version: '1.0',
     validationConfig: STRICT_VALIDATION,
   })
@@ -98,7 +98,6 @@ export function A2uiSurfaceView({ payload, sourceKey, onAction, onError }: A2uiS
     setProcessor(next)
     return () => { next?.dispose() }
     // Settled payload: rebuild only when the source key changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sourceKey])
 
   if (processor === null) return null
@@ -108,7 +107,7 @@ export function A2uiSurfaceView({ payload, sourceKey, onAction, onError }: A2uiS
     <div className={css.root} data-a2ui-surface="">
       {surfaces.map(surface => (
         <div key={surface.id} className={css.surface}>
-          <A2uiSurface surface={surface as unknown as Parameters<typeof A2uiSurface>[0]['surface']} />
+          <A2uiSurface surface={surface} />
         </div>
       ))}
     </div>
