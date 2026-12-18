@@ -141,6 +141,17 @@ export class BasicCompactionEngine extends CompactionEngine {
   }
 
   /**
+   * Whether another plugin owns compaction for this session and native
+   * compaction must be skipped. The `compaction/veto` waterfall defaults to
+   * `false`, so engines stay self-contained unless a listener opts in.
+   * @param session - session whose native compaction is in question.
+   * @returns `true` when a listener vetoed native compaction for the session.
+   */
+  private isCompactionVetoed(session: Session): boolean {
+    return this.ctx.waterfall('compaction/veto', { session }, () => false)
+  }
+
+  /**
    * Register automatic between-step pressure and model-request overflow
    * recovery. `compactIfNeeded` stays dynamically dispatched so subclass
    * overrides are honored at event time.
@@ -271,6 +282,7 @@ export class BasicCompactionEngine extends CompactionEngine {
     trigger: CompactionTrigger,
     signal: AbortSignal,
   ): Promise<CompactionResult | null> {
+    if (this.isCompactionVetoed(agent.session)) return null
     const target = routedTarget(agent.session)
     if (target === undefined) return null
     const policy = resolveTargetPolicy(this.config, target)
@@ -385,6 +397,7 @@ export class BasicCompactionEngine extends CompactionEngine {
     signal: AbortSignal,
     sourceCommandId?: CommandId,
   ): Promise<CompactionResult | null> {
+    if (this.isCompactionVetoed(agent.session)) return Promise.resolve(null)
     signal.throwIfAborted()
     try {
       return agent.runMaintenance(async (agentSignal) => {
