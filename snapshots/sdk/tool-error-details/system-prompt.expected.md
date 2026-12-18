@@ -202,10 +202,12 @@ interface ToolArgsMap {
     /** The message to deliver to the agent. */
     message: string;
   } & Record<string, JsonValue>;
-  /** Load the full instructions for a skill. Call it before acting on a task that names or clearly matches a skill in the session skill catalog. */
+  /** Load the full instructions for a skill. Call it before acting on a task that names or clearly matches a skill in the session skill catalog. Pass { query } to search the catalog when the catalog lists names only. */
   skill: {
-    /** The exact skill name from the available skills list. */
-    name: string;
+    /** The exact skill name from the available skills list. Provide either name or query. */
+    name?: string;
+    /** Free-text search over skill names and descriptions; returns matching names without loading bodies. */
+    query?: string;
   } & Record<string, JsonValue>;
   /** Delegate a self-contained task to a subagent (a separate agent that works in its own context) to offload focused, independent work — research, a scoped implementation, an analysis — so it does not consume this conversation's context. The subagent returns its result, not its intermediate steps. This tool starts an independently managed subagent and immediately returns its name. If you are still online when it finishes, the runtime automatically delivers its completion notice. The notice includes the final answer unless the child sent you a message just before finishing. Use `send_message` to steer it while running or continue its conversation after it finishes. */
   subagent: {
@@ -491,6 +493,11 @@ interface ToolOutputMap {
       description: string;
     };
     content: string;
+  } | {
+    results: {
+      name: string;
+      description: string;
+    }[];
   };
   subagent: {
     kind: "activation";

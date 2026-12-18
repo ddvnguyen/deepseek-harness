@@ -111,8 +111,8 @@ export async function runRRSIRound(config: RRSIRoundConfig): Promise<RRSIRoundRe
       : 0
 
     const dc = computeDeltaC(
-      { promptTokens: 0, completionTokens: 0, totalTokens: baselineTokens, steps: 0, compactions: 0, tokensFreedByCompaction: 0, durationMs: 0, stepDetails: [], compactionDetails: [] },
-      { promptTokens: 0, completionTokens: 0, totalTokens: devTokens, steps: 0, compactions: 0, tokensFreedByCompaction: 0, durationMs: 0, stepDetails: [], compactionDetails: [] },
+      { promptTokens: 0, completionTokens: 0, totalTokens: baselineTokens, steps: 0, compactions: 0, tokensFreedByCompaction: 0, repeatReminders: 0, durationMs: 0, stepDetails: [], compactionDetails: [] },
+      { promptTokens: 0, completionTokens: 0, totalTokens: devTokens, steps: 0, compactions: 0, tokensFreedByCompaction: 0, repeatReminders: 0, durationMs: 0, stepDetails: [], compactionDetails: [] },
     )
     const ds = computeDeltaS(baselineScore, devScore)
 

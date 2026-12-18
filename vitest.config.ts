@@ -416,6 +416,13 @@ export default defineConfig({
         // Command executor lifecycle branches need the same maturing lanes.
         // TODO(gui): cover and remove with the client test lane above.
         'packages/interaction/commands/src/index.ts',
+        // The Obscura supervisor runs exclusively as a spawned child (bun starts
+        // it per live Session); importing it in-process would run its module-level
+        // main() against the test runner's argv, and vitest's v8 coverage never
+        // measures child processes. Its argv/readiness contract is unit-pinned in
+        // src/args.ts, and its lifecycle end-to-end by tests/obscura.e2e.ts, which
+        // spawns the real entry and asserts zero leaked engine PIDs.
+        'packages/experimental/browser-use-obscura/src/supervisor.ts',
         ...windowsUnsupportedCoveragePackages.map(path => `${path}/src/**/*.ts`),
         ...windowsOnlyCoverageExclusions,
         ...windowsRunnerCoverageExclusions,

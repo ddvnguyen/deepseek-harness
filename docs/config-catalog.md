@@ -206,12 +206,14 @@ export interface Config {
 export interface Config {
   /**
    * The form this agent's model sees. `native` sends every visible schema,
-   * `ptc` sends only `run_code` plus a generated SDK.
+   * `ptc` sends only `run_code` plus a generated SDK, `codemode` sends
+   * `run_code` plus a core-only SDK with on-demand `codemode` discovery
+   * helpers inside the sandbox.
    * Required rather than defaulted: the deployment default is what a preset
    * without this row already gets, so an omitted value would mean the row was
    * composed for nothing.
    */
-  mode: 'native' | 'ptc'
+  mode: 'native' | 'ptc' | 'codemode'
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-agent-tool-presentation -->
@@ -491,6 +493,53 @@ export interface Config {
 export type Config = LocalConfig
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-bash-sandbox -->
+
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-browser-use-obscura -->
+<a id="deepseek-aidsh-browser-use-obscura"></a>
+
+## `@deepseek-ai/dsh-browser-use-obscura`
+
+- `inject`: `browserUse` · `agents` · `tools` · `systemPrompt` · `workingDirectory`
+- `source`: [`packages/experimental/browser-use-obscura/src/index.ts:50`](../packages/experimental/browser-use-obscura/src/index.ts)
+
+```ts config-catalog
+/** Fixed launch or attachment choice for the Obscura provider. */
+export type Config = ObscuraLaunchConfig | ObscuraAttachConfig
+
+/** Launch one Obscura engine per live Session and bridge it to MCP. */
+export interface ObscuraLaunchConfig extends ObscuraCommonConfig {
+  /** Launch a new isolated engine for each live Session. */
+  mode: 'launch'
+}
+
+/** Attach one live Session to an externally owned Obscura browser. */
+export interface ObscuraAttachConfig extends Omit<ObscuraCommonConfig, 'bridge' | 'stealth' | 'allowPrivateNetwork' | 'executablePath'> {
+  /** Exclusively attach one live Session to an existing browser. */
+  mode: 'attach'
+  /** HTTP(S) debugging URL or WS(S) browser debugging endpoint. */
+  endpoint: string
+}
+
+/** Engine and bridge settings shared by both browser modes. */
+interface ObscuraCommonConfig {
+  /** MCP bridge; `playwright` drives a launched engine through `@playwright/mcp`. */
+  bridge?: ObscuraBridge
+  /** Enable the engine's stealth identity. */
+  stealth?: boolean
+  /** Permit browser fetches to loopback and private addresses; off by default. */
+  allowPrivateNetwork?: boolean
+  /** Obscura executable; omission searches `OBSCURA_PATH`, then `PATH`. */
+  executablePath?: string
+  /** Bun executable that runs the per-Session supervisor; omission searches `BUN_PATH`, then `PATH`. */
+  bunPath?: string
+  /** Per-call timeout override in milliseconds; omission uses the MCP client default. */
+  toolCallTimeoutMs?: number
+}
+
+/** MCP server that exposes the engine's browser to the model. */
+export type ObscuraBridge = 'playwright' | 'native'
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-browser-use-obscura -->
 
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-client-connection -->
 <a id="deepseek-aidsh-client-connection"></a>
@@ -4381,7 +4430,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-tool-executor-ptc`
 
 - `inject`: `tools` · `systemPrompt` · `ptcRuntime`
-- `source`: [`packages/core/tool-executor-ptc/src/config.ts:5`](../packages/core/tool-executor-ptc/src/config.ts)
+- `source`: [`packages/core/tool-executor-ptc/src/config.ts:9`](../packages/core/tool-executor-ptc/src/config.ts)
 
 ```ts config-catalog
 /** Program execution limits. */
@@ -4390,7 +4439,32 @@ export interface Config {
   maxSubCallsPerMinute: number
   /** Maximum overlapping concurrency-safe program subcalls. */
   maxParallelSubCalls: number
+  /**
+   * Model presentation. `ptc` sends only `run_code` plus a generated SDK for
+   * every visible tool; `codemode` sends `run_code` plus a core-only SDK and
+   * on-demand `codemode` discovery helpers inside the sandbox.
+   */
+  presentation: PtcPresentation
+  /**
+   * Core tool names that stay declared upfront under `codemode` presentation.
+   * Only names present in the visible set are declared; absent names are
+   * omitted. Ignored under `ptc`.
+   */
+  coreTools: string[]
+  /**
+   * Tool names that stay directly callable alongside `run_code` under `ptc`
+   * and `codemode` presentation. Resolved against the visible set in
+   * configured order; absent names are omitted. Resolved tools are declared
+   * as separate schemas and omitted from the upfront `tools:sdk` section.
+   * Defaults to empty (only `run_code` is directly callable); deployments
+   * adopting the codemode control-plane split set the control-plane names
+   * (`ask_user_question`, `exit_plan_mode`, `todo_write`, `skill`).
+   */
+  nativeTools: string[]
 }
+
+/** How the executor presents its tools to the model. */
+export type PtcPresentation = 'ptc' | 'codemode'
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-executor-ptc -->
 
@@ -4688,14 +4762,30 @@ export interface Config {
 ## `@deepseek-ai/dsh-tool-skill`
 
 - `inject`: `agents` · `tools` · `skills` · `workingDirectory`
-- `source`: [`packages/skill/tool-skill/src/index.ts:65`](../packages/skill/tool-skill/src/index.ts)
+- `source`: [`packages/skill/tool-skill/src/index.ts:71`](../packages/skill/tool-skill/src/index.ts)
 
 ```ts config-catalog
 /** Model-facing skill catalog configuration. */
 export interface Config {
   /** Maximum normalized description length rendered in the session catalog; minimum 3. */
   catalogDescriptionMaxLength?: number
+  /**
+   * Catalog presentation: `full` (default) renders every model-invocable
+   * skill with its description; `compact` truncates each description to
+   * {@link Config.catalogCompactMaxLength}; `names-only` renders names alone
+   * and points the model at `skill({ query })` for descriptions. Compact
+   * modes keep the durable entry contract (`SkillCatalogSource.entries`)
+   * unchanged — only the rendered lengths shrink.
+   */
+  catalogMode?: SkillCatalogMode
+  /** Maximum normalized description length rendered in `compact` catalog mode; minimum 3. */
+  catalogCompactMaxLength?: number
+  /** Maximum results returned by `skill({ query })` discovery; an integer between 1 and 50. */
+  catalogSearchLimit?: number
 }
+
+/** Model-facing skill catalog presentation mode (see {@link Config.catalogMode}). */
+export type SkillCatalogMode = 'full' | 'compact' | 'names-only'
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-skill -->
 

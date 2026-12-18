@@ -9,14 +9,14 @@
   en: e253ed9cec03a396
   zh: 922fde282e2b0fd2
 /deepseek-ai-dsh-tool-executor-ptc/summary:
-  en: 351b679ea266c40e
-  zh: 72337ba82be757df
+  en: 7e9909f49feffa45
+  zh: eca3fd933ff83693
 /deepseek-ai-dsh-tool-executor-ptc/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /deepseek-ai-dsh-tool-executor-ptc/use-this-package:
-  en: a883aa8ddca03a66
-  zh: c926a9100d2b506f
+  en: 48736da018c4bedd
+  zh: c2eb464543fcdcb1
 /deepseek-ai-dsh-tool-executor-ptc/understand-the-implementation:
   en: 78708b3779d999a9
   zh: ad6173f9f01630de
@@ -47,6 +47,21 @@
 /deepseek-ai-dsh-tool-executor-ptc/model-experience/ptc-mode-schema-and-system-prompt/kv-cache-effect:
   en: 4bf1cd2890cfe6c4
   zh: 5b230b0adc09ddfb
+/deepseek-ai-dsh-tool-executor-ptc/model-experience/codemode-schema-and-system-prompt:
+  en: f9853c3ee0acfe17
+  zh: aa8d3cc22e4acc51
+/deepseek-ai-dsh-tool-executor-ptc/model-experience/codemode-schema-and-system-prompt/what-the-model-sees:
+  en: a9caa2a5b0fa9287
+  zh: c0981a75448fe160
+/deepseek-ai-dsh-tool-executor-ptc/model-experience/codemode-schema-and-system-prompt/what-the-model-sees/codemode-discovery-footer:
+  en: 1b30db23a7fa25f1
+  zh: 229a33059be68546
+/deepseek-ai-dsh-tool-executor-ptc/model-experience/codemode-schema-and-system-prompt/token-effect:
+  en: f08ff7a9926eecc2
+  zh: ac3d8295290b609c
+/deepseek-ai-dsh-tool-executor-ptc/model-experience/codemode-schema-and-system-prompt/kv-cache-effect:
+  en: 204132f18dd03a23
+  zh: 474e7f6617db43f0
 /deepseek-ai-dsh-tool-executor-ptc/model-experience/registered-program-tools:
   en: 9253b0d52c38cad9
   zh: e2d41d32791c46b1
@@ -60,8 +75,8 @@
   en: f4703836365dc3d4
   zh: a09ff48a6550fd69
 /deepseek-ai-dsh-tool-executor-ptc/known-limitations-and-deferred-work:
-  en: b45acbcff554e15a
-  zh: 170ec90af3d0adc3
+  en: 344b1a5fe11f9ff0
+  zh: f99f2a165cd9d273
 /deepseek-ai-dsh-tool-executor-ptc/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98
