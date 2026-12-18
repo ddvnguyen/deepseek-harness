@@ -41,6 +41,7 @@ import type { AgentPresetSeatInjected } from './AgentPresetSeat.tsx'
 import { AgentPresetSection } from './AgentPresetSection.tsx'
 import type { AgentPresetSectionInjected } from './AgentPresetSection.tsx'
 import { AgentPresetSeatController, type AgentPresetStage } from './seat-store.ts'
+import { BiliContextSeatController, type BiliContextStage } from './bili-context-store.ts'
 import { AgentPresetSectionController } from './section-store.ts'
 import { en, zh, type AgentPresetSettingsKey } from './locales.ts'
 import { AGENT_PRESET_SETTINGS_NS, AgentPresetSettingsController } from './settings-store.ts'
@@ -83,6 +84,19 @@ export function apply(ctx: ClientContext): void {
     await Promise.all([...boundSeatDisposers].map(dispose => dispose()))
   }, 'ui-agent-preset: bound selections')
   const unboundSeat = new AgentPresetSeatController(ctx, () => undefined, staged)
+  // The bili choice is read from the main blank Session, the same one the
+  // preset chip stages onto. There is at most one such Session per view, so a
+  // single controller owns the staged value and its host write.
+  const biliStage: BiliContextStage = { enabled: undefined }
+  const biliSeat = new BiliContextSeatController(ctx, () => {
+    const summary = Object.values(ctx.sessions.list.getSnapshot().byId)
+      .find(session => session.blank && (session.retainedBy.mainView ?? 0) > 0)
+    if (summary === undefined) return undefined
+    return {
+      id: summary.id, blank: summary.blank, cwd: summary.cwd,
+      projectionValues: summary.projectionValues,
+    }
+  }, biliStage)
   const seatFor = (binding: SessionBinding): AgentPresetSeatController => {
     const existing = seats.get(binding)
     if (existing !== undefined) return existing
@@ -96,7 +110,10 @@ export function apply(ctx: ClientContext): void {
     }, staged)
     seats.set(binding, seat)
     const dispose = binding.ctx.effect(() => {
-      const stop = ctx.sessions.list.subscribe(() => { void seat.apply() })
+      const stop = ctx.sessions.list.subscribe(() => {
+        void seat.apply()
+        void biliSeat.apply()
+      })
       return () => {
         stop()
         seats.delete(binding)
@@ -153,6 +170,7 @@ export function apply(ctx: ClientContext): void {
       // change made from either surface converges both.
       if (section.store.getSnapshot().status !== 'idle') void section.load()
       void unboundSeat.load()
+      biliSeat.load()
       for (const seat of seats.values) void seat.load()
       reconcile()
     }
@@ -184,9 +202,14 @@ export function apply(ctx: ClientContext): void {
       const binding = sessionId === undefined ? undefined : ctx.sessions.binding(sessionId)
       const seat = binding === undefined ? unboundSeat : seatFor(binding)
       return {
-        hooks: { agentPresetSeat: seat.store, developerTools: ctx.configForms.developerTools.enabled },
+        hooks: {
+          agentPresetSeat: seat.store,
+          biliContext: biliSeat.store,
+          developerTools: ctx.configForms.developerTools.enabled,
+        },
         load: () => seat.load(),
         select: (id: string) => seat.select(id),
+        selectBiliContext: (enabled: boolean) => biliSeat.select(enabled),
         dismissRefusal: (error) => { seat.dismissRefusal(error) },
         introduced: () => { seat.introduced() },
       }

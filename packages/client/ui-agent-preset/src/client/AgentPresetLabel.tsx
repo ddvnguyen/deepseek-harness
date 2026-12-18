@@ -6,6 +6,9 @@
  * a control here would promise a switch the host refuses; naming what the
  * session runs is the honest affordance, and the choice itself lives on the
  * new-session screen ({@link AgentPresetSeat}).
+ *
+ * The bili badge follows the same rule: it reads the session's recorded
+ * `biliContext` projection and never offers a switch.
  */
 
 import { useEffect } from 'react'
@@ -47,22 +50,36 @@ export function AgentPresetLabel({
     const value = state.byId[sessionId]?.projectionValues?.agentPreset
     return typeof value === 'string' ? value : undefined
   })
+  const bili = useSessions((state) => {
+    const value = state.byId[sessionId]?.projectionValues?.biliContext
+    return typeof value === 'boolean' ? value : undefined
+  })
   const options = useAgentPresets(state => state.options)
 
   useEffect(() => {
-    // Deployments that compose no presets never label anything, so the roster
-    // is only worth a request once a session reports one.
-    if (preset !== undefined) void load()
+  // Deployments that compose no presets never label anything, so the roster
+  // is only worth a request once a session reports one.
+  if (preset !== undefined) void load()
   }, [preset, load])
 
-  if (preset === undefined) return null
+  if (preset === undefined && bili === undefined) return null
 
   const option = options.find(entry => entry.id === preset)
   const text = option === undefined ? undefined : presetDisplayText(option, t)
   return (
-    <span className={css.label} title={text?.description ?? t('headerHint')}>
-      <IconAgentPresetOutlineRegular size={14} className={css.icon} />
-      {text?.name ?? preset}
-    </span>
+    <>
+      {preset === undefined ? null : (
+        <span className={css.label} title={text?.description ?? t('headerHint')}>
+          <IconAgentPresetOutlineRegular size={14} className={css.icon} />
+          {text?.name ?? preset}
+        </span>
+      )}
+      {bili === undefined ? null : (
+        <span className={css.biliBadge} title={t('biliHeaderHint')}>
+          <span className={css.biliDot} data-on={bili} aria-hidden="true" />
+          {bili ? t('biliOn') : t('biliOff')}
+        </span>
+      )}
+    </>
   )
 }

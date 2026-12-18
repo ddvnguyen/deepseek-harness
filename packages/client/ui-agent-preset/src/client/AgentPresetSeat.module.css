@@ -1,6 +1,54 @@
 /* Agent-preset chip on the new-session screen, beside the workspace picker.
    Geometry mirrors HeroShell's .workspace so the two read as one row. */
 
+.heroRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* The bili choice sits beside the preset chip: both are fixed before the
+   first turn and unwritable afterwards. The dot carries the on/off state so
+   the badge reads at a glance without relying on color alone. */
+.biliToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-fill-tsp-secondary);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.biliToggle:not(:disabled):hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.biliToggle:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.biliDot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--dsw-alias-label-quaternary);
+}
+
+.biliDot[data-on='true'] {
+  background: var(--dsw-alias-label-primary);
+}
+
 /* Overflow-driven degradation (mirrors HeroShell's .workspace), no
    breakpoint: the label shrinks with an ellipsis down to nothing, so the
    preset icon and chevron always sit snug against whatever text remains —

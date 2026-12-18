@@ -33,6 +33,10 @@ export type AgentPresetSettingsKey =
   | 'createPluginChecking'
   | 'createPluginUnavailable'
   | 'createPluginMissing'
+  | 'biliToggleHint'
+  | 'biliHeaderHint'
+  | 'biliOn'
+  | 'biliOff'
 
 /** English copy. */
 export const en: Record<AgentPresetSettingsKey, string> = {
@@ -77,6 +81,11 @@ export const en: Record<AgentPresetSettingsKey, string> = {
   createPluginUnavailable: 'Temporarily unavailable. Reopen this menu to retry',
   createPluginMissing: 'Creator mode is not included in this configuration',
 
+  biliToggleHint: 'Choose whether bili compresses this new task',
+  biliHeaderHint: 'Bili mode chosen when this task started',
+  biliOn: 'bili on',
+  biliOff: 'bili off',
+
 }
 
 /** Simplified Chinese copy. */
@@ -117,6 +126,11 @@ export const zh: Record<AgentPresetSettingsKey, string> = {
   createPluginChecking: '正在确认创造模式是否可用',
   createPluginUnavailable: '暂时不可用，请重新打开菜单重试',
   createPluginMissing: '当前配置未提供创造模式',
+
+  biliToggleHint: '选择新任务是否使用 bili 压缩',
+  biliHeaderHint: '本任务的 bili 模式，在任务开始时确定',
+  biliOn: 'bili 开启',
+  biliOff: 'bili 关闭',
 
 }
 
