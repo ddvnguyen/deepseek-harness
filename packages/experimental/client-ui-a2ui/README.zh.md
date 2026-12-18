@@ -19,13 +19,19 @@ A2UI 插件在 DSH 网页聊天中渲染结构化、可交互的卡片。智能�
 - [已知限制与后续工作](#known-limitations-and-deferred-work)
 - [开发备注](#dev-note)
 
+<a id="use-this-package"></a>
+
 ## 使用本包
 
 可选 [`a2ui-bundle`](../a2ui-bundle/README.zh.md) 启用后将该包作为 `ui-a2ui` 客户端行与 `a2ui_render` Host 工具一起加载。它把 `a2ui` 键注册到 `conversation.chat.markdown.fence`，把 `a2ui_render` 键注册到 `tool.call.toolview`。
 
+<a id="understand-the-implementation"></a>
+
 ## 实现原理
 
 `src/types.ts` 校验 JSON 信封、协议版本、目录 id 和组件白名单。`src/client/catalog.tsx` 实现封闭目录，`src/client/surface.tsx` 为每个已定型载荷持有一个带严格校验的 `@a2ui/web_core` `MessageProcessor`，`src/client/fence.tsx` 和 `src/client/tool-row.tsx` 挂载 surface，`src/client/steer.ts` 通过 `ctx.sessions.binding(sessionId).session.prompt` 发送操作。
+
+<a id="model-experience"></a>
 
 ## 模型体验
 
@@ -34,6 +40,8 @@ A2UI 插件在 DSH 网页聊天中渲染结构化、可交互的卡片。智能�
 #### KV Cache 影响
 
 浏览器渲染器不增加工具 schema、提示词或请求内容。
+
+<a id="known-limitations-and-deferred-work"></a>
 
 ## 已知限制与后续工作
 

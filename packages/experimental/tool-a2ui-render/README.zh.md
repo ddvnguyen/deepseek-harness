@@ -19,13 +19,19 @@ kind: "package-reference"
 - [已知限制与后续工作](#known-limitations-and-deferred-work)
 - [开发备注](#dev-note)
 
+<a id="use-this-package"></a>
+
 ## 使用本包
 
 可选 [`a2ui-bundle`](../a2ui-bundle/README.zh.md) 启用后把该工具挂载为 `tool-a2ui-render`。工具注册名为 `a2ui_render`，接受 `{ messages, title? }`；插件还注册随附的 `a2ui-ui` skill。
 
+<a id="understand-the-implementation"></a>
+
 ## 实现原理
 
 `src/index.ts` 注册一个 `defineTool` 条目，并调用 `@deepseek-ai/dsh-client-ui-a2ui/types` 的 `validateA2uiValue`；`src/skill.ts` 从 `skills/a2ui-ui.md` 注册 `a2ui-ui` skill。无效载荷会抛出带有诊断代码和信息的 `ToolArgsError`。
+
+<a id="model-experience"></a>
 
 ## 模型体验
 
@@ -42,6 +48,8 @@ kind: "package-reference"
 #### KV Cache 影响
 
 启用或关闭该 bundle 会改变工具声明和 skill 目录，后续请求无法复用之前的请求前缀。skill 加载与工具调用都追加在稳定的公共前缀之后。
+
+<a id="known-limitations-and-deferred-work"></a>
 
 ## 已知限制与后续工作
 
