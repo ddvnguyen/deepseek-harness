@@ -70,16 +70,82 @@ describe('A2uiSurfaceView', () => {
     })
   })
 
-  it('renders Form controls and submits their values', async () => {
+  it('renders data-bound Form controls, reflects edits and submits their values', async () => {
     const onAction = vi.fn<(action: A2uiUserAction) => void>()
     const payload = payloadOf([
       { createSurface: { surfaceId: 'form' } },
       {
+        updateDataModel: {
+          surfaceId: 'form',
+          path: '/form',
+          value: { note: 'hello', env: 'staging', notify: true },
+        },
+      },
+      {
         updateComponents: {
           surfaceId: 'form',
           components: [
-            { id: 'root', component: 'Form', child: 'fields', submitLabel: 'Send', action: { event: { name: 'submit' } } },
+            {
+              id: 'root',
+              component: 'Form',
+              child: 'fields',
+              submitLabel: 'Send',
+              action: {
+                event: {
+                  name: 'submit',
+                  context: {
+                    note: { '@path': '/form/note' },
+                    env: { '@path': '/form/env' },
+                    notify: { '@path': '/form/notify' },
+                  },
+                },
+              },
+            },
             { id: 'fields', component: 'Column', children: ['note', 'env', 'notify'] },
+            { id: 'note', component: 'TextField', label: 'Note', value: { '@path': '/form/note' } },
+            {
+              id: 'env',
+              component: 'Select',
+              label: 'Environment',
+              value: { '@path': '/form/env' },
+              options: [{ label: 'Staging', value: 'staging' }, { label: 'Production', value: 'production' }],
+            },
+            { id: 'notify', component: 'Checkbox', label: 'Notify', value: { '@path': '/form/notify' } },
+          ],
+        },
+      },
+    ])
+    render(<A2uiSurfaceView payload={payload} sourceKey="form" onAction={onAction} />)
+    const note = await screen.findByLabelText('Note') as HTMLInputElement
+    expect(note.value).toBe('hello')
+    fireEvent.change(note, { target: { value: 'updated' } })
+    await waitFor(() => { expect(note.value).toBe('updated') })
+    const env = screen.getByLabelText('Environment') as HTMLSelectElement
+    expect(env.value).toBe('staging')
+    fireEvent.change(env, { target: { value: 'production' } })
+    await waitFor(() => { expect(env.value).toBe('production') })
+    const notify = screen.getByLabelText('Notify') as HTMLInputElement
+    expect(notify.checked).toBe(true)
+    fireEvent.click(notify)
+    await waitFor(() => { expect(notify.checked).toBe(false) })
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() => { expect(onAction).toHaveBeenCalledTimes(1) })
+    expect(onAction.mock.calls[0]?.[0]).toMatchObject({
+      name: 'submit',
+      surfaceId: 'form',
+      sourceComponentId: 'root',
+      context: { note: 'updated', env: 'production', notify: false },
+    })
+  })
+
+  it('keeps literal-valued controls editable through local fallback state', async () => {
+    const payload = payloadOf([
+      { createSurface: { surfaceId: 'literal' } },
+      {
+        updateComponents: {
+          surfaceId: 'literal',
+          components: [
+            { id: 'root', component: 'Column', children: ['note', 'env', 'notify'] },
             { id: 'note', component: 'TextField', label: 'Note', value: 'hello' },
             {
               id: 'env',
@@ -93,12 +159,19 @@ describe('A2uiSurfaceView', () => {
         },
       },
     ])
-    render(<A2uiSurfaceView payload={payload} sourceKey="form" onAction={onAction} />)
-    expect(await screen.findByLabelText('Note')).toBeTruthy()
-    fireEvent.change(screen.getByLabelText('Note'), { target: { value: 'updated' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
-    await waitFor(() => { expect(onAction).toHaveBeenCalledTimes(1) })
-    expect(onAction.mock.calls[0]?.[0].name).toBe('submit')
+    render(<A2uiSurfaceView payload={payload} sourceKey="literal" />)
+    const note = await screen.findByLabelText('Note') as HTMLInputElement
+    expect(note.value).toBe('hello')
+    fireEvent.change(note, { target: { value: 'edited locally' } })
+    expect(note.value).toBe('edited locally')
+    const env = screen.getByLabelText('Environment') as HTMLSelectElement
+    expect(env.value).toBe('staging')
+    fireEvent.change(env, { target: { value: 'production' } })
+    expect(env.value).toBe('production')
+    const notify = screen.getByLabelText('Notify') as HTMLInputElement
+    expect(notify.checked).toBe(true)
+    fireEvent.click(notify)
+    expect(notify.checked).toBe(false)
   })
 
   it('reports strict-validation failures and renders nothing for an uncatalogued payload', async () => {

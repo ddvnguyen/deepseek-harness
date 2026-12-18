@@ -69,4 +69,26 @@ describe('a2ui_render tool', () => {
     const badShape = await call({ messages: 'nope' })
     expect(badShape.isError).toBe(true)
   })
+
+  it('rejects non-string component names and accepts updateComponents before createSurface', async () => {
+    const { call } = await setup()
+    const badName = await call({
+      messages: [
+        { createSurface: { surfaceId: 'demo' } },
+        { updateComponents: { surfaceId: 'demo', components: [{ id: 'root', component: 42 }] } },
+      ],
+    })
+    expect(badName.isError).toBe(true)
+    const badText = badName.content.filter(item => item.type === 'text').map(item => item.text).join('')
+    expect(badText).toContain('untrusted-component')
+    const reordered = await call({
+      messages: [
+        { updateComponents: { surfaceId: 'demo', components: [{ id: 'root', component: 'Text', text: 'Hi' }] } },
+        { createSurface: { surfaceId: 'demo' } },
+      ],
+    })
+    expect(reordered.isError).toBe(false)
+    const text = reordered.content.filter(item => item.type === 'text').map(item => item.text).join('')
+    expect(JSON.parse(text)).toEqual({ surfaceId: 'demo', components: 1 })
+  })
 })

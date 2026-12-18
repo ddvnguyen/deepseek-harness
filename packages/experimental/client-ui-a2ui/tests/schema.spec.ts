@@ -53,6 +53,51 @@ describe('validateA2uiMessages', () => {
     expect(result.diagnosis.code).toBe('untrusted-catalog')
   })
 
+  it('rejects a foreign top-level catalog id and non-string component names', () => {
+    const foreignEnvelope = validateA2uiValue({
+      catalogId: 'https://evil.example/catalog.json',
+      messages: surface.messages,
+    })
+    expect(foreignEnvelope).toMatchObject({ ok: false, diagnosis: { code: 'untrusted-catalog' } })
+    const foreignMessage = validateA2uiMessages([
+      { createSurface: { surfaceId: 'demo', catalogId: 42 } },
+    ])
+    expect(foreignMessage).toMatchObject({ ok: false, diagnosis: { code: 'untrusted-catalog' } })
+    for (const component of [42, null, { name: 'Text' }, undefined]) {
+      const result = validateA2uiMessages([
+        { createSurface: { surfaceId: 'demo' } },
+        { updateComponents: { surfaceId: 'demo', components: [{ id: 'root', component }] } },
+      ])
+      expect(result).toMatchObject({ ok: false, diagnosis: { code: 'untrusted-component' } })
+    }
+    const missing = validateA2uiMessages([
+      { createSurface: { surfaceId: 'demo' } },
+      { updateComponents: { surfaceId: 'demo', components: [{ id: 'root' }] } },
+    ])
+    expect(missing).toMatchObject({ ok: false, diagnosis: { code: 'untrusted-component' } })
+  })
+
+  it('hoists an explicit createSurface ahead of an earlier updateComponents once', () => {
+    const reordered = validateA2uiMessages([
+      { updateComponents: { surfaceId: 'demo', components: [{ id: 'root', component: 'Text', text: 'Hi' }] } },
+      { createSurface: { surfaceId: 'demo' } },
+    ])
+    expect(reordered.ok).toBe(true)
+    if (!reordered.ok) return
+    expect(reordered.payload.messages).toHaveLength(2)
+    expect(reordered.payload.messages[0]).toMatchObject({
+      createSurface: { surfaceId: 'demo', catalogId: TRUSTED_A2UI_CATALOG_ID },
+    })
+    expect('updateComponents' in (reordered.payload.messages[1] ?? {})).toBe(true)
+    const synthetic = validateA2uiMessages([
+      { updateComponents: { surfaceId: 'demo', components: [{ id: 'root', component: 'Text', text: 'Hi' }] } },
+    ])
+    expect(synthetic.ok).toBe(true)
+    if (!synthetic.ok) return
+    expect(synthetic.payload.messages).toHaveLength(2)
+    expect('createSurface' in (synthetic.payload.messages[0] ?? {})).toBe(true)
+  })
+
   it('rejects unknown message types and protocol versions', () => {
     const unknown = validateA2uiMessages([{ setData: { path: '/' } }])
     expect(unknown.ok).toBe(false)

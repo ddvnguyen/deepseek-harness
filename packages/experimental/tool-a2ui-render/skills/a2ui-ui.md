@@ -37,9 +37,9 @@ stay as text.
 - The component tree must have exactly one root with `id: "root"`.
 - Component ids are UAX #31 identifiers (letters, digits, `_`, `$`), unique
   within the surface. Reference children by id.
-- Optional messages: `updateDataModel` with `{surfaceId, path, value}` to drive
-  data-bound props (e.g. `{ "path": "/items", ... }`), and `deleteSurface` with
-  `{surfaceId}` to remove one.
+- Optional messages: `updateDataModel` with `{surfaceId, path, value}` to initialize
+  or update data-bound props (e.g. bind with `{ "@path": "/items" }`), and
+  `deleteSurface` with `{surfaceId}` to remove one.
 - The tool returns `{ surfaceId, components }`. The call arguments are what the
   client renders; do not repeat the same markup in an inline ```a2ui fence.
 
@@ -67,15 +67,22 @@ Display:
 
 Interactive (all actions are `{ "event": { "name": "event-name", "context": { ... } } }`):
 - `Button`: `label: string`, `action: { event: { name, context? } }`, `variant?: "default" | "primary"`
-- `TextField`: `label?: string`, `value: string`, `placeholder?: string`
-- `Select`: `label?: string`, `value: string`, `options: string[] | Array<{ label, value }>` (at least one)
-- `Checkbox`: `label?: string`, `value: boolean`
+- `TextField`: `label?: string`, `value: string | { "@path": "/..." }`, `placeholder?: string`
+- `Select`: `label?: string`, `value: string | { "@path": "/..." }`, `options: string[] | Array<{ label, value }>` (at least one)
+- `Checkbox`: `label?: string`, `value: boolean | { "@path": "/..." }`
 - `Form`: `child: string` (usually a Column id), `submitLabel: string`, `action: { event: { name, context? } }`
 
-Props bind to data with `{ "path": "/some/path" }` where a string/boolean is
-expected. `weight` is optional on components and only affects layout priority;
-omit it unless needed. A component object with the same `id` in a later
-`updateComponents` message replaces the earlier one.
+Props bind to the data model with `{ "@path": "/some/path" }` — the v1.0
+binding key (a bare `path` key is the pre-1.0 spelling and is ignored by the
+v1.0 processor). For any form that submits user input: initialize each bound
+path with an `updateDataModel` message, bind each control's `value` to its
+path, and bind the matching `action.event.context` entries to the same paths.
+Literal `value`s render and stay editable through local state, but literal
+edits are not written to the data model, so the submitted `context` only
+carries bound paths (with literal context values you provide). `weight` is
+optional on components and only affects layout priority; omit it unless
+needed. A component object with the same `id` in a later `updateComponents`
+message replaces the earlier one.
 
 ## Example: acceptance-criteria evidence report
 
@@ -124,12 +131,20 @@ command and observed result for each criterion and never mark untested items
 }
 ```
 
-## Example: data table with form controls
+## Example: data table with a data-bound form
 
 ```json
 {
+  "title": "Choose environment",
   "messages": [
     { "createSurface": { "surfaceId": "pick" } },
+    {
+      "updateDataModel": {
+        "surfaceId": "pick",
+        "path": "/pick",
+        "value": { "name": "", "env": "staging", "notify": true }
+      }
+    },
     {
       "updateComponents": {
         "surfaceId": "pick",
@@ -146,18 +161,27 @@ command and observed result for each criterion and never mark untested items
             "component": "Form",
             "child": "fields",
             "submitLabel": "Apply",
-            "action": { "event": { "name": "apply" } }
+            "action": {
+              "event": {
+                "name": "apply",
+                "context": {
+                  "name": { "@path": "/pick/name" },
+                  "env": { "@path": "/pick/env" },
+                  "notify": { "@path": "/pick/notify" }
+                }
+              }
+            }
           },
           { "id": "fields", "component": "Column", "children": ["name", "env", "notify"] },
-          { "id": "name", "component": "TextField", "label": "Name", "value": "", "placeholder": "Release name" },
+          { "id": "name", "component": "TextField", "label": "Name", "value": { "@path": "/pick/name" }, "placeholder": "Release name" },
           {
             "id": "env",
             "component": "Select",
             "label": "Environment",
-            "value": "staging",
+            "value": { "@path": "/pick/env" },
             "options": [{ "label": "Staging", "value": "staging" }, { "label": "Production", "value": "production" }]
           },
-          { "id": "notify", "component": "Checkbox", "label": "Notify channel", "value": true }
+          { "id": "notify", "component": "Checkbox", "label": "Notify channel", "value": { "@path": "/pick/notify" } }
         ]
       }
     }

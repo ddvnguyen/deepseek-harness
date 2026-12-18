@@ -54,6 +54,16 @@ function textValue(value: unknown): string {
   return typeof value === 'string' ? value : ''
 }
 
+/**
+ * Whether a raw component property is a v1.0 data binding or function call.
+ * The generic binder's `set<Prop>` setter only writes to the data model when
+ * the raw property is bound (`{ "@path": ... }`); literal values receive a
+ * no-op setter, so controls fall back to local state for them.
+ */
+function isBoundPropertyValue(raw: unknown): boolean {
+  return typeof raw === 'object' && raw !== null && !Array.isArray(raw)
+}
+
 // ---------------------------------------------------------------------------
 // Upstream layout primitives, local views
 // ---------------------------------------------------------------------------
@@ -310,19 +320,27 @@ const TextFieldApi = {
   }).strict(),
 } satisfies ComponentApi
 
-const TextFieldView = createComponentImplementation(TextFieldApi, ({ props, accessibilityRef }) => (
-  <label className={css.field}>
-    {props.label ? <span className={css.fieldLabel}>{textValue(props.label)}</span> : null}
-    <input
-      ref={accessibilityRef}
-      type="text"
-      className={css.input}
-      value={textValue(props.value)}
-      placeholder={textValue(props.placeholder)}
-      onChange={(event) => { (props as { setValue?: (value: string) => void }).setValue?.(event.target.value) }}
-    />
-  </label>
-))
+const TextFieldView = createComponentImplementation(TextFieldApi, ({ props, accessibilityRef, context }) => {
+  const bound = isBoundPropertyValue(context.componentModel.properties.value)
+  const [localValue, setLocalValue] = useState(() => textValue(props.value))
+  return (
+    <label className={css.field}>
+      {props.label ? <span className={css.fieldLabel}>{textValue(props.label)}</span> : null}
+      <input
+        ref={accessibilityRef}
+        type="text"
+        className={css.input}
+        value={bound ? textValue(props.value) : localValue}
+        placeholder={textValue(props.placeholder)}
+        onChange={(event) => {
+          const next = event.target.value
+          if (bound) (props as { setValue?: (value: string) => void }).setValue?.(next)
+          else setLocalValue(next)
+        }}
+      />
+    </label>
+  )
+})
 
 const CheckboxApi = {
   name: 'Checkbox',
@@ -333,17 +351,25 @@ const CheckboxApi = {
   }).strict(),
 } satisfies ComponentApi
 
-const CheckboxView = createComponentImplementation(CheckboxApi, ({ props, accessibilityRef }) => (
-  <label className={css.checkboxLabel}>
-    <input
-      ref={accessibilityRef}
-      type="checkbox"
-      checked={props.value === true}
-      onChange={(event) => { (props as { setValue?: (value: boolean) => void }).setValue?.(event.target.checked) }}
-    />
-    {props.label ? <span>{textValue(props.label)}</span> : null}
-  </label>
-))
+const CheckboxView = createComponentImplementation(CheckboxApi, ({ props, accessibilityRef, context }) => {
+  const bound = isBoundPropertyValue(context.componentModel.properties.value)
+  const [localChecked, setLocalChecked] = useState(() => props.value === true)
+  return (
+    <label className={css.checkboxLabel}>
+      <input
+        ref={accessibilityRef}
+        type="checkbox"
+        checked={bound ? props.value === true : localChecked}
+        onChange={(event) => {
+          const next = event.target.checked
+          if (bound) (props as { setValue?: (value: boolean) => void }).setValue?.(next)
+          else setLocalChecked(next)
+        }}
+      />
+      {props.label ? <span>{textValue(props.label)}</span> : null}
+    </label>
+  )
+})
 
 const SelectOption = z.union([
   z.string(),
@@ -360,23 +386,31 @@ const SelectApi = {
   }).strict(),
 } satisfies ComponentApi
 
-const SelectView = createComponentImplementation(SelectApi, ({ props, accessibilityRef }) => (
-  <label className={css.field}>
-    {props.label ? <span className={css.fieldLabel}>{textValue(props.label)}</span> : null}
-    <select
-      ref={accessibilityRef}
-      className={css.input}
-      value={textValue(props.value)}
-      onChange={(event) => { (props as { setValue?: (value: string) => void }).setValue?.(event.target.value) }}
-    >
-      {props.options.map((option) => {
-        const value = typeof option === 'string' ? option : option.value
-        const label = typeof option === 'string' ? option : option.label
-        return <option key={value} value={value}>{label}</option>
-      })}
-    </select>
-  </label>
-))
+const SelectView = createComponentImplementation(SelectApi, ({ props, accessibilityRef, context }) => {
+  const bound = isBoundPropertyValue(context.componentModel.properties.value)
+  const [localValue, setLocalValue] = useState(() => textValue(props.value))
+  return (
+    <label className={css.field}>
+      {props.label ? <span className={css.fieldLabel}>{textValue(props.label)}</span> : null}
+      <select
+        ref={accessibilityRef}
+        className={css.input}
+        value={bound ? textValue(props.value) : localValue}
+        onChange={(event) => {
+          const next = event.target.value
+          if (bound) (props as { setValue?: (value: string) => void }).setValue?.(next)
+          else setLocalValue(next)
+        }}
+      >
+        {props.options.map((option) => {
+          const value = typeof option === 'string' ? option : option.value
+          const label = typeof option === 'string' ? option : option.label
+          return <option key={value} value={value}>{label}</option>
+        })}
+      </select>
+    </label>
+  )
+})
 
 const FormApi = {
   name: 'Form',

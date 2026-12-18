@@ -135,14 +135,19 @@ function checkVersion(container: Record<string, unknown>, messages: Record<strin
  * and every createSurface stamped with the trusted catalog id.
  * @param messages - candidate message list.
  * @param containerVersion - version field from the surrounding envelope, if any.
+ * @param containerCatalogId - catalog id from the surrounding envelope, if any.
  * @returns validated payload or machine-readable diagnosis.
  */
 export function validateA2uiMessages(
   messages: unknown,
   containerVersion?: unknown,
+  containerCatalogId?: unknown,
 ): { ok: true; payload: ValidatedA2uiPayload } | { ok: false; diagnosis: A2uiEnvelopeDiagnosis } {
   if (!Array.isArray(messages)) return fail('not-object', 'a2ui messages must be an array')
   if (messages.length === 0) return fail('empty-messages', 'a2ui payload contains no messages')
+  if (containerCatalogId !== undefined && containerCatalogId !== TRUSTED_A2UI_CATALOG_ID) {
+    return fail('untrusted-catalog', `untrusted a2ui catalog id ${JSON.stringify(containerCatalogId)}`)
+  }
   const normalized: Record<string, unknown>[] = []
   for (const raw of messages) {
     if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
@@ -157,7 +162,7 @@ export function validateA2uiMessages(
       const body = message[key] as Record<string, unknown> | null | undefined
       if (key === 'createSurface') {
         const catalogId = body?.catalogId
-        if (typeof catalogId === 'string' && catalogId !== TRUSTED_A2UI_CATALOG_ID) {
+        if (catalogId !== undefined && catalogId !== TRUSTED_A2UI_CATALOG_ID) {
           return fail('untrusted-catalog', `untrusted a2ui catalog id ${JSON.stringify(catalogId)}`)
         }
         continue
@@ -168,14 +173,18 @@ export function validateA2uiMessages(
       for (const component of components) {
         if (typeof component !== 'object' || component === null) continue
         const name = (component as { component?: unknown }).component
-        if (typeof name === 'string' && !isTrustedA2uiComponent(name)) {
-          return fail('untrusted-component', `component ${JSON.stringify(name)} is not in the trusted a2ui catalog`)
+        if (typeof name !== 'string' || !isTrustedA2uiComponent(name)) {
+          return fail('untrusted-component', typeof name === 'string'
+            ? `component ${JSON.stringify(name)} is not in the trusted a2ui catalog`
+            : `component must be a string in the trusted a2ui catalog; received ${JSON.stringify(name)}`)
         }
         const data = (component as { data?: unknown }).data
         if (typeof data === 'object' && data !== null && 'component' in data) {
           const nested = (data as { component?: unknown }).component
-          if (typeof nested === 'string' && !isTrustedA2uiComponent(nested)) {
-            return fail('untrusted-component', `component ${JSON.stringify(nested)} is not in the trusted a2ui catalog`)
+          if (typeof nested !== 'string' || !isTrustedA2uiComponent(nested)) {
+            return fail('untrusted-component', typeof nested === 'string'
+              ? `component ${JSON.stringify(nested)} is not in the trusted a2ui catalog`
+              : `component must be a string in the trusted a2ui catalog; received ${JSON.stringify(nested)}`)
           }
         }
       }
@@ -185,7 +194,21 @@ export function validateA2uiMessages(
   const versionError = checkVersion({ version: containerVersion }, normalized)
   if (versionError !== undefined) return { ok: false, diagnosis: versionError }
   // Stamp the trusted version and catalog id so the processor never falls back to defaults.
-  let created: Set<string> | undefined
+  // Index explicit createSurface messages first: when updateComponents precedes its
+  // surface's own createSurface, hoist that message ahead of the update instead of
+  // synthesizing a second createSurface for the same id.
+  const explicitCreates = new Map<string, Record<string, unknown>>()
+  for (const message of normalized) {
+    const create = message.createSurface
+    if (typeof create !== 'object' || create === null) continue
+    const surfaceId = (create as { surfaceId?: unknown }).surfaceId
+    if (typeof surfaceId !== 'string' || explicitCreates.has(surfaceId)) continue
+    explicitCreates.set(surfaceId, {
+      ...(create as Record<string, unknown>),
+      catalogId: TRUSTED_A2UI_CATALOG_ID,
+    })
+  }
+  const created = new Set<string>()
   const stamped: Record<string, unknown>[] = []
   for (const message of normalized) {
     const next: Record<string, unknown> = { ...message, version: A2UI_PROTOCOL_VERSION }
@@ -193,7 +216,8 @@ export function validateA2uiMessages(
     if (typeof create === 'object' && create !== null) {
       const surfaceId = (create as { surfaceId?: unknown }).surfaceId
       if (typeof surfaceId === 'string') {
-        created ??= new Set<string>()
+        // A hoisted createSurface was already emitted at its update's position.
+        if (created.has(surfaceId)) continue
         created.add(surfaceId)
       }
       next.createSurface = { ...(create as Record<string, unknown>), catalogId: TRUSTED_A2UI_CATALOG_ID }
@@ -203,12 +227,12 @@ export function validateA2uiMessages(
     const update = next.updateComponents
     if (typeof update === 'object' && update !== null) {
       const surfaceId = (update as { surfaceId?: unknown }).surfaceId
-      if (typeof surfaceId === 'string' && created?.has(surfaceId) !== true) {
-        created ??= new Set<string>()
+      if (typeof surfaceId === 'string' && !created.has(surfaceId)) {
         created.add(surfaceId)
+        const declared = explicitCreates.get(surfaceId)
         stamped.push({
           version: A2UI_PROTOCOL_VERSION,
-          createSurface: { surfaceId, catalogId: TRUSTED_A2UI_CATALOG_ID },
+          createSurface: declared ?? { surfaceId, catalogId: TRUSTED_A2UI_CATALOG_ID },
         })
       }
     }
@@ -251,7 +275,7 @@ export function validateA2uiValue(
   const normalized = normalizeA2uiMessages(parsed)
   if ('error' in normalized) return fail('not-object', normalized.error)
   const container = Array.isArray(parsed) ? {} : parsed as Record<string, unknown>
-  return validateA2uiMessages(normalized.messages, container.version)
+  return validateA2uiMessages(normalized.messages, container.version, container.catalogId)
 }
 
 /** One structured user action sent from an A2UI surface to the Session. */
