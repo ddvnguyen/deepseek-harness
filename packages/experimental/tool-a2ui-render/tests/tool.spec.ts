@@ -1,0 +1,63 @@
+import { Context } from '@deepseek-ai/cordis'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { ToolCallId } from '@deepseek-ai/dsh-llm'
+import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
+import ToolRuntime from '@deepseek-ai/dsh-tools'
+import { describe, expect, it, onTestFinished } from 'vitest'
+import * as toolA2uiRender from '../src/index.ts'
+
+async function setup() {
+  const ctx = new Context()
+  onTestFinished(() => ctx.fiber.dispose())
+  await ctx.plugin(SystemPrompt)
+  await ctx.plugin(ToolRuntime)
+  await ctx.plugin(NativeToolExecutor)
+  await ctx.plugin(toolA2uiRender)
+  const call = (args: unknown) => executeToolFixture(ctx, {
+    name: 'a2ui_render',
+    arguments: args,
+    callId: brandString<ToolCallId>('a2ui-call'),
+    signal: new AbortController().signal,
+  })
+  return { ctx, call }
+}
+
+const messages = [
+  { createSurface: { surfaceId: 'demo' } },
+  { updateComponents: { surfaceId: 'demo', components: [{ id: 'root', component: 'Text', text: 'Hi' }] } },
+]
+
+describe('a2ui_render tool', () => {
+  it('registers the tool and summarizes a valid surface', async () => {
+    const { call } = await setup()
+    const result = await call({ title: 'Demo', messages })
+    expect(result.isError).toBe(false)
+    const text = result.content.filter(item => item.type === 'text').map(item => item.text).join('')
+    expect(JSON.parse(text)).toEqual({ surfaceId: 'demo', components: 1 })
+  })
+
+  it('rejects uncatalogued components before render', async () => {
+    const { call } = await setup()
+    const result = await call({
+      messages: [
+        { createSurface: { surfaceId: 'demo' } },
+        { updateComponents: { surfaceId: 'demo', components: [{ id: 'root', component: 'Chart' }] } },
+      ],
+    })
+    expect(result.isError).toBe(true)
+    const text = result.content.filter(item => item.type === 'text').map(item => item.text).join('')
+    expect(text).toContain('untrusted-component')
+  })
+
+  it('rejects an untrusted catalog id and non-array messages', async () => {
+    const { call } = await setup()
+    const foreign = await call({
+      messages: [{ createSurface: { surfaceId: 'demo', catalogId: 'https://evil.example/catalog.json' } }],
+    })
+    expect(foreign.isError).toBe(true)
+    const badShape = await call({ messages: 'nope' })
+    expect(badShape.isError).toBe(true)
+  })
+})

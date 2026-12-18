@@ -444,6 +444,9 @@
     - id: image-offload
       name: '@deepseek-ai/dsh-compaction-image-offload'
 
+    - id: tool-a2ui-render
+      name: '@deepseek-ai/dsh-tool-a2ui-render'
+
     - id: tool-todo
       name: '@deepseek-ai/dsh-tool-todo'
       config:
