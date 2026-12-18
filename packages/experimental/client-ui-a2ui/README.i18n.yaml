@@ -11,6 +11,9 @@
 /deepseek-ai-dsh-client-ui-a2ui/summary:
   en: 3d5eec97595010b4
   zh: 4413151f4ba3808e
+/deepseek-ai-dsh-client-ui-a2ui/table-of-contents:
+  en: cbfb676bb9a7a2de
+  zh: 417d16175d1cb77f
 /deepseek-ai-dsh-client-ui-a2ui/use-this-package:
   en: ada8e26a8f196af6
   zh: 88d5e1ee68cac5b2
@@ -24,5 +27,8 @@
   en: b17b7a109b16234f
   zh: fe018b93577ec6c9
 /deepseek-ai-dsh-client-ui-a2ui/known-limitations-and-deferred-work:
-  en: df901a60019cd7f9
-  zh: 35ad1057d2c4d0c4
+  en: 730d302d39550753
+  zh: 8c4cc7031cddd4cf
+/deepseek-ai-dsh-client-ui-a2ui/known-limitations-and-deferred-work/dev-note:
+  en: 279d01435256cd2a
+  zh: 83780964e5de2f54

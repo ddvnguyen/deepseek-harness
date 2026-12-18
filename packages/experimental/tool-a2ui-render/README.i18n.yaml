@@ -11,6 +11,9 @@
 /deepseek-ai-dsh-tool-a2ui-render/summary:
   en: 07be5b755009d0ed
   zh: 2531434c1afd1aef
+/deepseek-ai-dsh-tool-a2ui-render/table-of-contents:
+  en: cbfb676bb9a7a2de
+  zh: 417d16175d1cb77f
 /deepseek-ai-dsh-tool-a2ui-render/use-this-package:
   en: c365ffe77c2e2e05
   zh: 43e8a5e1a9bf5edc
@@ -33,5 +36,8 @@
   en: 841bdc2af9677a78
   zh: a4c318fcef2932be
 /deepseek-ai-dsh-tool-a2ui-render/known-limitations-and-deferred-work:
-  en: 954c2e7034e69644
-  zh: 26687b05a14d71df
+  en: c0deff5de6fbaf78
+  zh: 93d624da50a66236
+/deepseek-ai-dsh-tool-a2ui-render/known-limitations-and-deferred-work/dev-note:
+  en: 279d01435256cd2a
+  zh: 83780964e5de2f54

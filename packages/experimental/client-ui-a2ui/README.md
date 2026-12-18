@@ -11,6 +11,14 @@ English | [中文](README.zh.md)
 
 The A2UI plugin renders structured, interactive cards in the DSH web chat. Agents author JSON surfaces calling only the closed trusted catalog, either in a settled ```` ```a2ui ```` fence or through the `a2ui_render` tool. Buttons and forms send structured user actions back to the active Session as steering prompts. Streaming fences, malformed JSON and uncatalogued components fall back to the ordinary code block.
 
+## Table of Contents
+
+- [Use this package](#use-this-package)
+- [Understand the implementation](#understand-the-implementation)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
+
 ## Use this package
 
 The optional [`a2ui-bundle`](../a2ui-bundle/README.md) loads this package as the `ui-a2ui` client row alongside the `a2ui_render` host tool when it is enabled. It registers the `a2ui` key into `conversation.chat.markdown.fence` and the `a2ui_render` key into `tool.call.toolview`.
@@ -30,3 +38,15 @@ The browser renderer adds no tool schemas, prompt text or request content.
 ## Known Limitations and Deferred Work
 
 - Only the components in `TRUSTED_A2UI_COMPONENTS` render; there is no chart, list, image or link component, and `functionCall` actions have no remote executor.
+
+-----
+
+<a id="dev-note"></a>
+### Dev Note
+
+<details>
+<summary>Maintainer context — click to expand</summary>
+
+None.
+
+</details>

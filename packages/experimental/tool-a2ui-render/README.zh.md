@@ -11,6 +11,14 @@ kind: "package-reference"
 
 `a2ui_render` 工具让智能体无需把 JSON 贴进正文即可展示可交互的 A2UI surface。其参数包含 A2UI 消息和可选标题；在调用被记录前，校验会拒绝未收录组件、外部目录 id 和不支持的版本，客户端的工具行则负责渲染生成的 surface。工具结果只报告 surface id 和组件数量。
 
+## 目录
+
+- [使用本包](#use-this-package)
+- [实现原理](#understand-the-implementation)
+- [模型体验](#model-experience)
+- [已知限制与后续工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
+
 ## 使用本包
 
 可选 [`a2ui-bundle`](../a2ui-bundle/README.zh.md) 启用后把该工具挂载为 `tool-a2ui-render`。工具注册名为 `a2ui_render`，接受 `{ messages, title? }`；插件还注册随附的 `a2ui-ui` skill。
@@ -39,3 +47,15 @@ kind: "package-reference"
 
 - 该工具不执行远程 `functionCall` 操作；只有客户端提交的 `event` 操作会成为 Session 的 steer 提示。
 - 校验会在记录调用前检查封闭的可信目录、协议版本 `1.0` 和目录 id；任意自定义组件都会被拒绝。
+
+-----
+
+<a id="dev-note"></a>
+### 开发备注
+
+<details>
+<summary>维护者上下文 — 点击展开</summary>
+
+无。
+
+</details>

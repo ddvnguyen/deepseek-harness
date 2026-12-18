@@ -11,6 +11,14 @@ English | [中文](README.zh.md)
 
 The `a2ui_render` tool lets an agent present an interactive A2UI surface without pasting JSON into prose. Its arguments carry the A2UI messages and optional title; validation rejects uncatalogued components, foreign catalog ids and unsupported versions before the call is recorded, and the client tool row renders the produced surface. The result reports only the surface id and component count.
 
+## Table of Contents
+
+- [Use this package](#use-this-package)
+- [Understand the implementation](#understand-the-implementation)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
+
 ## Use this package
 
 The optional [`a2ui-bundle`](../a2ui-bundle/README.md) mounts the tool as `tool-a2ui-render` when it is enabled. Tools are registered with the name `a2ui_render` and accept `{ messages, title? }`; the plugin also registers the bundled `a2ui-ui` skill.
@@ -39,3 +47,15 @@ Enabling or disabling the bundle changes the tool declarations and skill catalog
 
 - The tool does not execute remote `functionCall` actions; only `event` actions submitted through the client become Session steering prompts.
 - Validation checks the closed trusted catalog, protocol version `1.0` and catalog id before recording a call; arbitrary custom components are rejected.
+
+-----
+
+<a id="dev-note"></a>
+### Dev Note
+
+<details>
+<summary>Maintainer context — click to expand</summary>
+
+None.
+
+</details>
