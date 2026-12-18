@@ -9,9 +9,10 @@ import type {
 } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-agent-default-model'
 import type {} from '@deepseek-ai/dsh-agent-preset-registry'
+import type {} from '@deepseek-ai/dsh-bili-session'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
-import type { Session, SessionId } from '@deepseek-ai/dsh-session'
+import type { Session, SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionInspection } from '@deepseek-ai/dsh-session-persistence'
 import { SessionQueryError, type SessionObservation } from '@deepseek-ai/dsh-session-query'
 import { RemoteError, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
@@ -57,6 +58,25 @@ export class ApiSessionPresetConflict extends Error {
 /** A blank Session chosen for reuse started a turn before this Host acquired its writer. */
 class ApiSessionStartedSinceObserved extends Error {}
 
+/** A create request tried to change the bili selection of a Session that has already started. */
+export class ApiSessionBiliLocked extends Error {
+  /** @param sessionId - Session whose bili selection is locked. @param requestedBiliContext - rejected selection. */
+  constructor(
+    readonly sessionId: SessionId,
+    readonly requestedBiliContext: boolean,
+  ) {
+    super(`session "${sessionId}" has already started; its bili selection is locked`)
+  }
+}
+
+/** A create request named a bili selection while no bili-session service is composed. */
+export class ApiSessionBiliUnavailable extends Error {
+  /** @param sessionId - Session that cannot record the requested selection. */
+  constructor(readonly sessionId: SessionId) {
+    super(`the deployment composes no bili-session service, so session "${sessionId}" cannot record a bili selection`)
+  }
+}
+
 /** Placement and Agent preset for one Session created for a new conversation. */
 export interface ApiSessionCreateRequest {
   /** Blank Session to reuse, or the identity of a new Session when none is stored under it. */
@@ -65,6 +85,8 @@ export interface ApiSessionCreateRequest {
   readonly cwd: string
   /** Preset the Session runs; the configured default when omitted. */
   readonly agentPreset?: string
+  /** Bili selection recorded while the Session is blank; the recorded default (off) when omitted. */
+  readonly biliContext?: boolean
   /**
    * Placement rule the caller owns, such as Workspace membership and archive state.
    * @param sessionId - existing Session named by the request.
@@ -79,11 +101,15 @@ export interface ApiSessionCreated {
   readonly agent: Agent
   /** Preset the Session ran when the request finished, before a later request for the same identity; absent without a roster. */
   readonly agentPreset: string | undefined
+  /** Effective bili selection the Session ran with; undefined when no bili-session service is composed. */
+  readonly biliContext: boolean | undefined
 }
 
 /** Resolved preset and pre-publication Agent setup for one create or resume. */
 interface ApiSessionComposition {
   readonly agentPreset?: string
+  /** Bili selection to record during setup on create paths; absent on resume. */
+  readonly biliContext?: boolean
   readonly setup: AgentSetup
 }
 
@@ -277,7 +303,7 @@ export class ApiSessionAgentController {
    */
   async createSession(request: ApiSessionCreateRequest): Promise<ApiSessionCreated> {
     const named = request.sessionId
-    if (named === undefined) return this.created(await this.createMinted(request.cwd, await this.composeAgent(request.agentPreset)))
+    if (named === undefined) return this.created(await this.createMinted(request.cwd, await this.composeAgent(request.agentPreset, request.biliContext)))
     return this.inOrder(named, async () => this.created(await this.claim(named, request)))
   }
 
@@ -382,16 +408,18 @@ export class ApiSessionAgentController {
   /**
    * Resolve the preset id and pre-publication Agent setup for a create or resume.
    * @param presetId - requested preset or the configured default when omitted.
+   * @param biliContext - bili selection create paths record during setup; omitted on resume.
    * @returns the resolved preset identity and Agent setup callback.
    */
-  async composeAgent(presetId: string | undefined): Promise<ApiSessionComposition> {
+  async composeAgent(presetId: string | undefined, biliContext?: boolean): Promise<ApiSessionComposition> {
     const presets = this.ctx.get('agentPresets')
     if (presets === undefined) {
-      return { setup: (_agentCtx, agent) => { this.installSelection(agent) } }
+      return { ...(biliContext === undefined ? {} : { biliContext }), setup: (_agentCtx, agent) => { this.installSelection(agent) } }
     }
     const resolvedId = (await presets.resolve(presetId)).id
     return {
       agentPreset: resolvedId,
+      ...(biliContext === undefined ? {} : { biliContext }),
       setup: async (agentCtx, agent) => {
         this.installSelection(agent)
         await presets.mount(agentCtx, resolvedId)
@@ -466,7 +494,7 @@ export class ApiSessionAgentController {
       if (live.session.header.cwd !== request.cwd) {
         throw new ApiSessionCwdConflict(live.id, request.cwd, live.session.header.cwd)
       }
-      const composition = await this.composeAgent(request.agentPreset)
+      const composition = await this.composeAgent(request.agentPreset, request.biliContext)
       return await this.reuseLive(live, request, composition) ?? this.createMinted(request.cwd, composition)
     }
     let observation: SessionObservation
@@ -474,7 +502,7 @@ export class ApiSessionAgentController {
       observation = await this.ctx.sessionQuery.observeSession(sessionId)
     } catch (error: unknown) {
       if (!(error instanceof SessionQueryError) || error.code !== 'SESSION_QUERY_SESSION_NOT_FOUND') throw error
-      return this.createAgent(sessionId, request.cwd, await this.composeAgent(request.agentPreset))
+      return this.createAgent(sessionId, request.cwd, await this.composeAgent(request.agentPreset, request.biliContext))
     }
     let reusable: boolean
     {
@@ -486,8 +514,11 @@ export class ApiSessionAgentController {
         throw new ApiSessionCwdConflict(sessionId, request.cwd, observed.header.cwd)
       }
       reusable = request.reusable(sessionId) && !observed.events.some(event => event.type === 'turn/start')
+      if (!reusable && request.reusable(sessionId)) {
+        this.assertBiliChangeAllowed(sessionId, observed.events.some(event => event.type === 'turn/start'), observedSelection(observed.events), request.biliContext)
+      }
     }
-    const composition = await this.composeAgent(request.agentPreset)
+    const composition = await this.composeAgent(request.agentPreset, request.biliContext)
     if (!reusable) return this.createMinted(request.cwd, composition)
     this.assertPresetApplicable(sessionId, request.agentPreset)
     try {
@@ -512,18 +543,25 @@ export class ApiSessionAgentController {
     request: ApiSessionCreateRequest,
     composition: ApiSessionComposition,
   ): Promise<Agent | undefined> {
-    if (!request.reusable(live.id) || !this.isBlank(live.session)) return undefined
+    if (!request.reusable(live.id) || !this.isBlank(live.session)) {
+      if (request.reusable(live.id)) {
+        this.assertBiliChangeAllowed(live.id, !this.isBlank(live.session), this.ctx.get('biliContext')?.selectionOf(live.session), request.biliContext)
+      }
+      return undefined
+    }
     this.assertPresetApplicable(live.id, request.agentPreset)
     const current = this.presetForSession(live.session)
     const presets = this.ctx.get('agentPresets')
     const target = composition.agentPreset
-    if (presets === undefined || target === undefined || target === current) return live
-    try {
-      await presets.select(live, target)
-    } catch (error: unknown) {
-      if (remoteErrorOf(error)?.code !== 'agent-preset/locked') throw error
-      return undefined
+    if (presets !== undefined && target !== undefined && target !== current) {
+      try {
+        await presets.select(live, target)
+      } catch (error: unknown) {
+        if (remoteErrorOf(error)?.code !== 'agent-preset/locked') throw error
+        return undefined
+      }
     }
+    this.applyBili(live, request.biliContext)
     return live
   }
 
@@ -536,6 +574,7 @@ export class ApiSessionAgentController {
       if (target !== undefined && this.presetForSession(agent.session) !== target) {
         agent.session.append('agent-preset/selected', { agentPreset: target })
       }
+      this.applyBili(agent, composition.biliContext)
       return commit
     }
   }
@@ -553,7 +592,11 @@ export class ApiSessionAgentController {
   }
 
   private created(agent: Agent): ApiSessionCreated {
-    return { agent, agentPreset: this.presetForSession(agent.session) }
+    return {
+      agent,
+      agentPreset: this.presetForSession(agent.session),
+      biliContext: this.ctx.get('biliContext')?.enabledFor(agent.session),
+    }
   }
 
   private createMinted(cwd: string, composition: ApiSessionComposition): Promise<Agent> {
@@ -573,8 +616,52 @@ export class ApiSessionAgentController {
         cwd,
         ...(composition.agentPreset === undefined ? {} : { agentPreset: composition.agentPreset }),
       },
-      setup: composition.setup,
+      setup: composition.biliContext === undefined
+        ? composition.setup
+        : async (agentCtx, agent) => {
+          const commit = await composition.setup(agentCtx, agent)
+          this.applyBili(agent, composition.biliContext)
+          return commit
+        },
     })).agent
+  }
+
+  /**
+   * Record the requested bili selection on a blank Session during create setup.
+   * @param agent - unpublished or live blank Agent receiving the selection.
+   * @param requested - selection to record; no-op when omitted or already recorded.
+   * @throws ApiSessionBiliUnavailable when no bili-session service is composed.
+   * @throws ApiSessionBiliLocked when the Session has already started.
+   */
+  private applyBili(agent: Agent, requested: boolean | undefined): void {
+    if (requested === undefined) return
+    const bili = this.ctx.get('biliContext')
+    if (bili === undefined) throw new ApiSessionBiliUnavailable(agent.id)
+    if (bili.selectionOf(agent.session) === requested) return
+    try {
+      bili.select(agent.session, requested)
+    } catch {
+      throw new ApiSessionBiliLocked(agent.id, requested)
+    }
+  }
+
+  /**
+   * Reject changing a recorded bili selection on a Session that has started.
+   * @param sessionId - Session named by the create request.
+   * @param started - whether any turn has started in the Session.
+   * @param recorded - recorded selection, or undefined when none exists.
+   * @param requested - selection the request asked for.
+   * @throws ApiSessionBiliLocked when the request would mutate a locked selection.
+   */
+  private assertBiliChangeAllowed(
+    sessionId: SessionId,
+    started: boolean,
+    recorded: boolean | undefined,
+    requested: boolean | undefined,
+  ): void {
+    if (started && requested !== undefined && recorded !== undefined && recorded !== requested) {
+      throw new ApiSessionBiliLocked(sessionId, requested)
+    }
   }
 
   private agentOptions(): AgentOptions {
@@ -597,6 +684,19 @@ export class ApiSessionAgentController {
     }
     return observation.projections.values.agentPreset ?? undefined
   }
+}
+
+/**
+ * The last recorded bili selection in an observed log, when one exists.
+ * @param events - observed Session events in log order.
+ * @returns the last-selected value, or undefined before any selection event.
+ */
+function observedSelection(events: readonly SessionEvent[]): boolean | undefined {
+  let selected: boolean | undefined
+  for (const event of events) {
+    if (event.type === 'bili-context/selected') selected = event.data.enabled
+  }
+  return selected
 }
 
 function agentModelSelection(selection: ModelSelection): AgentModelSelection {

@@ -73,6 +73,7 @@ describe('biliContext selection', () => {
   it('defaults off for a fresh session and for unknown ids', async () => {
     const { ctx, bili } = await harness()
     const session = ctx.sessions.create(SessionId('fresh'))
+    expect(bili.selectionOf(session)).toBeUndefined()
     expect(bili.enabledFor(session)).toBe(false)
     expect(bili.enabled(SessionId('fresh'))).toBe(false)
     expect(bili.enabled(SessionId('never-created'))).toBe(false)

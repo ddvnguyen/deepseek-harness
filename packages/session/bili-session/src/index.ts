@@ -106,6 +106,19 @@ export class BiliContextService extends Service {
   }
 
   /**
+   * The recorded selection for a Session, when its log carries one.
+   * @param session - Session whose recorded selection is requested.
+   * @returns the last-selected value, or `undefined` before any selection event.
+   */
+  selectionOf(session: Session): boolean | undefined {
+    let selected: boolean | undefined
+    for (const event of session.snapshotEvents()) {
+      if (event.type === 'bili-context/selected') selected = event.data.enabled
+    }
+    return selected
+  }
+
+  /**
    * Whether the Session's selection is locked: its first turn has started.
    * @param session - Session to inspect.
    * @returns `true` once any `turn/start` exists in the Session log.
@@ -139,6 +152,9 @@ export class BiliContextService extends Service {
   applyToAgent(agent: Agent): void {
     this.inheritFromParent(agent)
     if (this.enabledFor(agent.session)) return
+    // A composition without the tools service in this Agent's scope has no
+    // bili tools to deny; creation must not fail for their absence.
+    if (agent.ctx.get('tools') === undefined) return
     const deny = BILI_CONTEXT_TOOL_NAMES.filter(
       name => agent.ctx.tools.get(name, agent) !== undefined,
     )
@@ -167,7 +183,7 @@ export class BiliContextService extends Service {
    * @returns `true` when a `bili-context/selected` event exists.
    */
   private hasSelection(session: Session): boolean {
-    return session.snapshotEvents().some(event => event.type === 'bili-context/selected')
+    return this.selectionOf(session) !== undefined
   }
 }
 

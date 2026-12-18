@@ -221,6 +221,11 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
       readonly sessionId: SessionId
       readonly requestedPreset: string
     }
+    'bili-context/locked': {
+      readonly sessionId: SessionId
+      readonly requestedBiliContext: boolean
+    }
+    'bili-context/unavailable': { readonly sessionId: SessionId }
     'session/attachment-invalid': { readonly reason: string }
     'session/queue-item-not-found': { readonly itemId: MessageId }
     'session/steer-unavailable': { readonly itemId: MessageId }
@@ -294,6 +299,12 @@ export interface SessionCreateRequest {
   readonly sessionId?: SessionId
   /** Preset the Session runs, replacing a reused Session's recorded preset; the configured default when omitted. */
   readonly agentPreset?: string
+  /**
+   * Whether billion-context owns this Session, recorded while the Session is
+   * blank and locked after its first turn; the recorded default (off) when
+   * omitted. Rejected when the deployment composes no bili-session service.
+   */
+  readonly biliContext?: boolean
 }
 
 /** Session creation response value. */
@@ -302,6 +313,8 @@ export interface SessionCreateValue {
   readonly sessionId: SessionId
   /** Preset the Session runs, when the deployment composes a preset roster. */
   readonly agentPreset?: string
+  /** Effective bili selection the Session ran with, when a bili-session service is composed. */
+  readonly biliContext?: boolean
 }
 
 /** Session model-selection request. */

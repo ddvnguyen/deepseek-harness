@@ -75,6 +75,9 @@
       "path": "../../preset/agent-preset-registry"
     },
     {
+      "path": "../../session/bili-session"
+    },
+    {
       "path": "../../session/session-persistence"
     },
     {
