@@ -1,0 +1,179 @@
+/**
+ * The `biliContext` service: sticky default-off selection folded from
+ * `bili-context/selected` log events, locked at the first turn, vetoing
+ * native compaction for ON sessions, and denying the registered bili tools
+ * for OFF sessions. Subagent children inherit the parent Session's explicit
+ * selection through the durable `parentSession` header lineage.
+ */
+
+import { describe, expect, it } from 'vitest'
+import { Context } from '@deepseek-ai/cordis'
+import { createScope } from '@deepseek-ai/dsh-scope'
+import type { Scope } from '@deepseek-ai/dsh-scope'
+import type { Agent } from '@deepseek-ai/dsh-agent'
+import { ToolCallId } from '@deepseek-ai/dsh-llm'
+import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
+import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import type { Session } from '@deepseek-ai/dsh-session'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import ToolRuntime from '@deepseek-ai/dsh-tools'
+import BiliContextService, { BILI_CONTEXT_TOOL_NAMES } from '../src/index.ts'
+
+const signal = new AbortController().signal
+
+function tool(name: string): ToolDefinition {
+  return {
+    name,
+    description: `tool ${name}`,
+    parameters: { type: 'object', properties: {} },
+    output: {
+      schema: { type: 'string' },
+      render: (_args, value) => [{ type: 'text', text: value as string }],
+    },
+    execute: (): Promise<string> => Promise.resolve(`ran:${name}`),
+  }
+}
+
+async function harness(): Promise<{ ctx: Context; bili: BiliContextService }> {
+  const ctx = new Context()
+  await ctx.plugin(SessionStore)
+  await ctx.plugin(SessionProjectionRegistry)
+  await ctx.plugin(SystemPrompt, {})
+  await ctx.plugin(ToolRuntime)
+  const bili = new BiliContextService(ctx)
+  for (const name of [...BILI_CONTEXT_TOOL_NAMES, 'read']) ctx.tools.register(tool(name))
+  return { ctx, bili }
+}
+
+/** Mint a scoped Agent face over a Session, the way the agent loop does. */
+async function mintAgent(ctx: Context, session: Session): Promise<Agent> {
+  const agent = { id: session.id, session } as Agent
+  let scope!: Scope
+  await ctx.plugin(Object.assign((inner: Context) => {
+    scope = createScope(inner, agent)
+    ;(agent as { ctx: Context }).ctx = scope.ctx
+  }, { inject: ['tools', 'systemPrompt'] }))
+  return agent
+}
+
+async function run(ctx: Context, name: string, agent: Agent): Promise<string> {
+  const result = await ctx.tools.execute({
+    signal,
+    callId: ToolCallId(`c-${name}`),
+    name,
+    arguments: {},
+    agent,
+  })
+  const first = result.content[0]
+  return first?.type === 'text' ? first.text : JSON.stringify(result.content)
+}
+
+describe('biliContext selection', () => {
+  it('defaults off for a fresh session and for unknown ids', async () => {
+    const { ctx, bili } = await harness()
+    const session = ctx.sessions.create(SessionId('fresh'))
+    expect(bili.enabledFor(session)).toBe(false)
+    expect(bili.enabled(SessionId('fresh'))).toBe(false)
+    expect(bili.enabled(SessionId('never-created'))).toBe(false)
+    expect(ctx.sessionProjections.snapshot(session).values.biliContext).toBe(false)
+  })
+
+  it('records a blank-session selection and lets later blank edits supersede it', async () => {
+    const { ctx, bili } = await harness()
+    const session = ctx.sessions.create(SessionId('chosen'))
+    bili.select(session, true)
+    expect(bili.enabledFor(session)).toBe(true)
+    expect(ctx.sessionProjections.snapshot(session).values.biliContext).toBe(true)
+    bili.select(session, false)
+    expect(bili.enabledFor(session)).toBe(false)
+    bili.select(session, true)
+    expect(bili.enabled(SessionId('chosen'))).toBe(true)
+  })
+
+  it('locks the selection after the first turn', async () => {
+    const { ctx, bili } = await harness()
+    const session = ctx.sessions.create(SessionId('locked'))
+    bili.select(session, true)
+    session.append('turn/start', { turn: 1 })
+    expect(bili.isLocked(session)).toBe(true)
+    expect(() => bili.select(session, false)).toThrow(/locked after the first turn/)
+    expect(bili.enabledFor(session)).toBe(true)
+  })
+
+  it('folds the selection back from the log on resume (seeded replay)', async () => {
+    const { ctx, bili } = await harness()
+    const original = ctx.sessions.create(SessionId('original'))
+    bili.select(original, true)
+    original.append('turn/start', { turn: 1 })
+
+    const resumed = ctx.sessions.create(SessionId('resumed'), { seed: original.snapshotEvents() })
+    expect(bili.enabledFor(resumed)).toBe(true)
+    expect(ctx.sessionProjections.snapshot(resumed).values.biliContext).toBe(true)
+    expect(() => bili.select(resumed, false)).toThrow(/locked/)
+  })
+})
+
+describe('biliContext compaction veto', () => {
+  it('vetoes native compaction only for ON sessions', async () => {
+    const { ctx, bili } = await harness()
+    const on = ctx.sessions.create(SessionId('veto-on'))
+    const off = ctx.sessions.create(SessionId('veto-off'))
+    bili.select(on, true)
+    expect(ctx.waterfall('compaction/veto', { session: on }, () => false)).toBe(true)
+    expect(ctx.waterfall('compaction/veto', { session: off }, () => false)).toBe(false)
+  })
+})
+
+describe('biliContext tool gating', () => {
+  it('denies the registered bili tools for OFF sessions and keeps them for ON', async () => {
+    const { ctx, bili } = await harness()
+    const offSession = ctx.sessions.create(SessionId('tools-off'))
+    const onSession = ctx.sessions.create(SessionId('tools-on'))
+    bili.select(onSession, true)
+    const offAgent = await mintAgent(ctx, offSession)
+    const onAgent = await mintAgent(ctx, onSession)
+
+    bili.applyToAgent(offAgent)
+    bili.applyToAgent(onAgent)
+
+    expect(ctx.tools.schemas(offAgent).map(t => t.name).sort()).toEqual(['read'])
+    expect(await run(ctx, 'compress', offAgent)).toBe('Error: unknown tool "compress"')
+    expect(await run(ctx, 'read', offAgent)).toBe('ran:read')
+
+    expect(ctx.tools.schemas(onAgent).map(t => t.name).sort())
+      .toEqual(['acp_status', 'compress', 'decompress', 'read'])
+    expect(await run(ctx, 'compress', onAgent)).toBe('ran:compress')
+  })
+
+  it('inherits an explicit parent selection into a blank subagent child session', async () => {
+    const { ctx, bili } = await harness()
+    const parent = ctx.sessions.create(SessionId('parent'))
+    bili.select(parent, true)
+    const child = ctx.sessions.create(SessionId('child'), {
+      meta: { parentSession: parent.id, origin: 'subagent', delegationDepth: 1 },
+    })
+    const childAgent = await mintAgent(ctx, child)
+
+    bili.applyToAgent(childAgent)
+
+    expect(bili.enabledFor(child)).toBe(true)
+    expect(child.snapshotEvents().some(event => event.type === 'bili-context/selected')).toBe(true)
+    expect(ctx.tools.schemas(childAgent).map(t => t.name)).toContain('compress')
+  })
+
+  it('leaves a child of an unselected parent at the default off without recording noise', async () => {
+    const { ctx, bili } = await harness()
+    const parent = ctx.sessions.create(SessionId('plain-parent'))
+    const child = ctx.sessions.create(SessionId('plain-child'), {
+      meta: { parentSession: parent.id, origin: 'subagent', delegationDepth: 1 },
+    })
+    const childAgent = await mintAgent(ctx, child)
+
+    bili.applyToAgent(childAgent)
+
+    expect(bili.enabledFor(child)).toBe(false)
+    expect(child.snapshotEvents().some(event => event.type === 'bili-context/selected')).toBe(false)
+    expect(ctx.tools.schemas(childAgent).map(t => t.name)).toEqual(['read'])
+  })
+})

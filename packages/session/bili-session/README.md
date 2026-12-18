@@ -1,0 +1,63 @@
+---
+description: "Per-conversation billion-context (bili) on/off selection for clients and maintainers composing or debugging the biliContext service."
+kind: "package-reference"
+---
+
+# @deepseek-ai/dsh-bili-session
+
+English | [中文](README.zh.md)
+
+## Summary
+
+This package owns one sticky, default-off choice per Session: whether billion-context (bili) compresses that conversation's model traffic. The choice is durable in the Session log and folded by the `biliContext` projection, so the Session API, the web badge, and the `bili-native` intercept all read the same value after restart, resume, and fork. ON sessions veto native `compaction-basic`; OFF sessions lose the registered bili tools and keep native compaction.
+
+<a id="use-this-package"></a>
+## Use this package
+
+Mount the service beside the session store and the projection registry in any composition that routes some conversations through bili:
+
+```yaml
+- name: '@deepseek-ai/dsh-session'
+- name: '@deepseek-ai/dsh-session-projection'
+- name: '@deepseek-ai/dsh-bili-session'
+```
+
+### Composition
+
+| Surface | Contract |
+|---|---|
+| `ctx.biliContext.enabled(sessionId)` | The `bili-native` read face: `true` only for a live Session whose log selects bili on; unknown Sessions read off |
+| `ctx.biliContext.select(session, enabled)` | Records the choice on a blank Session; throws once the first `turn/start` exists |
+| `biliContext` projection value | Client-visible boolean for the Session header badge; `false` until selected on |
+| `compaction/veto` listener | Returns `true` for ON sessions so `compaction-basic` skips auto and manual compaction; delegates with `next()` otherwise |
+| `agent/created` listener | Inherits an explicit parent selection into a blank subagent child Session and denies `compress` / `decompress` / `acp_status` for OFF Agents via scoped `tools.restrict({ deny })` over the registered subset |
+
+Selections are writable only while the Session is blank: the last `bili-context/selected` event before the first turn wins, and `select` throws after it. Forks inherit through their copied log prefix; subagent children inherit the parent Session recorded in their header at creation.
+
+### Failures and recovery
+
+The plugin is inert without the projection registry: `inject` keeps the fiber pending and nothing registers. A Session with no selection event reads off everywhere, including cold readers. Tool denial names only tools registered at Agent creation; a bili tool registered later in the same process is not retroactively denied for that Agent.
+
+-----
+
+<a id="understand-the-implementation"></a>
+## Understand the implementation
+
+| File | Role |
+|---|---|
+| [`src/index.ts`](src/index.ts) | Service: projection unit, `enabled` / `select` / `applyToAgent`, veto and tool-deny wiring |
+| [`tests/bili-session.spec.ts`](tests/bili-session.spec.ts) | Behavior specs: default off, blank-only edits, first-turn lock, resume fold, veto, tool denial, inheritance |
+
+## Model Experience
+
+The selection changes which tools an OFF Agent sees (no bili tools) and whether native compaction runs (never for ON sessions). It adds no prompt text and no model-visible events; the `biliContext` projection value is host/client state only.
+
+## Known Limitations and Deferred Work
+
+- The Session API field (`SessionCreateRequest.biliContext`), the new-session toggle, and the read-only header badge are follow-up slices; this package supplies the durable service and projection they read.
+- Profile bundle wiring (mounting `bili-native` plus this service without the global billion-context bundle) is a follow-up slice.
+- Tool denial is evaluated at `agent/created`; tools registered after an Agent is created are outside that Agent's restriction.
+
+## Dev Note
+
+Tests mount the session store, projection registry, system prompt, and tool runtime directly and mint scoped Agent faces over real Sessions; run them with `corepack pnpm exec vitest run packages/session/bili-session/tests/bili-session.spec.ts`.
