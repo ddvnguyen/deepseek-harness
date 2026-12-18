@@ -1,0 +1,22 @@
+{
+  "id": "task-004-list-directory",
+  "name": "List Directory Contents",
+  "prompt": "List all files in the current directory and create a file called files.txt with the list.",
+  "setup": {
+    "commands": [],
+    "files": {
+      "test-file-1.txt": "test",
+      "test-file-2.txt": "test2"
+    }
+  },
+  "grader": {
+    "type": "command",
+    "command": "test -f files.txt && cat files.txt | grep -q 'test-file-1.txt'"
+  },
+  "metrics": [
+    "promptTokens",
+    "completionTokens",
+    "steps",
+    "durationMs"
+  ]
+}

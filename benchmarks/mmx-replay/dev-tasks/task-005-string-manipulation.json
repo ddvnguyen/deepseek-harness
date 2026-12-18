@@ -1,0 +1,19 @@
+{
+  "id": "task-005-string-manipulation",
+  "name": "Reverse a String",
+  "prompt": "Write a Python script that reverses the string 'hello world' and saves it to reversed.txt",
+  "setup": {
+    "commands": [],
+    "files": {}
+  },
+  "grader": {
+    "type": "command",
+    "command": "test -f reversed.txt && cat reversed.txt | grep -q 'dlrow olleh'"
+  },
+  "metrics": [
+    "promptTokens",
+    "completionTokens",
+    "steps",
+    "durationMs"
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "id": "task-held-003-data-filter",
+  "name": "Filter and Process Data",
+  "prompt": "Read data.csv, filter rows where the value column is greater than 50, and write the filtered data to filtered.csv",
+  "setup": {
+    "commands": [],
+    "files": {
+      "data.csv": "id,value\n1,30\n2,60\n3,45\n4,80\n5,25"
+    }
+  },
+  "grader": {
+    "type": "command",
+    "command": "test -f filtered.csv && grep -q '60' filtered.csv && grep -q '80' filtered.csv && ! grep -q '30' filtered.csv"
+  },
+  "metrics": [
+    "promptTokens",
+    "completionTokens",
+    "steps",
+    "durationMs"
+  ]
+}
