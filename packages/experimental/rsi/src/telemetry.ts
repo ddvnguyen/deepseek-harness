@@ -28,30 +28,32 @@ export function extractStepsFromTelemetry(telemetryPath: string): StepDetail[] {
   const steps: StepDetail[] = []
 
   for (const line of lines) {
+    let event: unknown
     try {
-      const event: unknown = JSON.parse(line)
-      if (
-        typeof event === 'object' &&
-        event !== null &&
-        'type' in event &&
-        event.type === 'status' &&
-        'phase' in event &&
-        event.phase === 'step_end' &&
-        'usage' in event &&
-        typeof event.usage === 'object' &&
-        event.usage !== null
-      ) {
-        const usage = event.usage as { inputTokens?: number; outputTokens?: number }
-        steps.push({
-          stepIndex: steps.length,
-          promptTokens: usage.inputTokens ?? 0,
-          completionTokens: usage.outputTokens ?? 0,
-          totalTokens: (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0),
-          timestamp: Date.now(),
-        })
-      }
-    } catch {
-      // Skip malformed lines
+      event = JSON.parse(line)
+    } catch (_malformedLine) {
+      // Non-JSON telemetry lines carry no step_end usage; skip them.
+      continue
+    }
+    if (
+      typeof event === 'object' &&
+      event !== null &&
+      'type' in event &&
+      event.type === 'status' &&
+      'phase' in event &&
+      event.phase === 'step_end' &&
+      'usage' in event &&
+      typeof event.usage === 'object' &&
+      event.usage !== null
+    ) {
+      const usage = event.usage as { inputTokens?: number; outputTokens?: number }
+      steps.push({
+        stepIndex: steps.length,
+        promptTokens: usage.inputTokens ?? 0,
+        completionTokens: usage.outputTokens ?? 0,
+        totalTokens: (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0),
+        timestamp: Date.now(),
+      })
     }
   }
 

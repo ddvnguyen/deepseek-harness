@@ -26,6 +26,10 @@ import { SessionTitleInvalidError } from '@deepseek-ai/dsh-session-title'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import { RemoteError, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type { Workspace } from '@deepseek-ai/dsh-workspace'
+import type {
+  ExternalWriterClaimResult,
+  ExternalWriterTextPart,
+} from './external-writers.ts'
 import {
   ApiSessionAgentController,
   ApiSessionCwdConflict,
@@ -319,7 +323,13 @@ export class SessionCommandController {
    * @returns acknowledgement that the Agent accepted the prompt.
    */
   async prompt(request: SessionPromptRequest, source: MessageSource): Promise<SessionPromptValue> {
-    const agent = await this.resolveAgent(request.sessionId)
+    let agent: Agent
+    try {
+      agent = await this.resolveAgent(request.sessionId)
+    } catch (error: unknown) {
+      if (remoteErrorOf(error)?.code !== 'session/writer-held') throw error
+      return this.promptExternally(request, error)
+    }
     if (this.hasPromptRequest(agent.session, request.requestId)) return { accepted: true }
     if (request.content.length === 0) {
       try {
@@ -384,6 +394,52 @@ export class SessionCommandController {
       return { accepted: true }
     }
     return hasImage ? this.agents.serializeImageAdmission(agent, admit) : admit()
+  }
+
+  /**
+   * Offer one writer-held prompt to registered external writer delegates.
+   * @param request - Session identity, prompt content, and delivery mode.
+   * @param held - the writer-held rejection restored when no delegate takes the prompt.
+   * @returns acknowledgement when a delegate accepts the prompt.
+   * @throws the writer-held rejection when no delegate is registered, no delegate claims
+   * the prompt, or a delegate fails; `session/agent-busy` carrying the delegate reason
+   * when a delegate rejects it; `session/attachment-invalid` when the content carries
+   * image or file parts, which are never forwarded silently.
+   */
+  private async promptExternally(
+    request: SessionPromptRequest,
+    held: unknown,
+  ): Promise<SessionPromptValue> {
+    const writers = this.ctx.get('externalWriters')
+    if (writers === undefined) throw held
+    const text = request.content.filter(
+      (part): part is ExternalWriterTextPart => part.type === 'text',
+    )
+    if (text.length !== request.content.length) {
+      throw new RemoteError(
+        'session/attachment-invalid',
+        'externally owned Sessions accept text prompts only',
+        { reason: 'EXTERNAL_WRITER_TEXT_ONLY' },
+      )
+    }
+    let outcome: ExternalWriterClaimResult
+    try {
+      outcome = await writers.claim({
+        sessionId: request.sessionId,
+        requestId: request.requestId,
+        mode: request.mode,
+        content: text,
+      })
+    } catch {
+      // A delegate that fails is treated as declining: the original writer-held
+      // rejection stands, and its own logs carry the failure.
+      throw held
+    }
+    if (outcome.status === 'accepted') return { accepted: true }
+    if (outcome.status === 'rejected') {
+      throw new RemoteError('session/agent-busy', outcome.reason, { reason: outcome.reason })
+    }
+    throw held
   }
 
   /** Recover first input acceptance, including claimed or removed messages, from unseen log entries. */
