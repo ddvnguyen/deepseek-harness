@@ -11,6 +11,8 @@
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 // Type-only: pulls the ctx.sessions merge into this program.
 import type { SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
+// Type-only: pulls the `biliContext` projection merge into this program.
+import type {} from '@deepseek-ai/dsh-bili-session'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 
 /** Toggle snapshot. */
@@ -39,7 +41,7 @@ export class BiliContextSeatController {
   constructor(
     private readonly ctx: ClientContext,
     /** The blank Session the hero is about to hand over to, when there is one. */
-    private readonly currentSession: () => Pick<SessionSummary, 'id' | 'blank' | 'cwd' | 'projectionValues'> | undefined,
+    private readonly currentSession: () => (Pick<SessionSummary, 'id' | 'blank' | 'projectionValues'> & { readonly cwd: string | undefined }) | undefined,
     private readonly staged: BiliContextStage = { enabled: undefined },
   ) {}
 
@@ -88,7 +90,11 @@ export class BiliContextSeatController {
     try {
       // `cwd` keeps the reused blank Session in its workspace: create without
       // it would compare against the default cwd and refuse the reuse.
-      await this.ctx.sessions.create({ sessionId: session.id, cwd: session.cwd, biliContext: staged })
+      await this.ctx.sessions.create({
+        sessionId: session.id,
+        ...(session.cwd === undefined ? {} : { cwd: session.cwd }),
+        biliContext: staged,
+      })
       return undefined
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error)

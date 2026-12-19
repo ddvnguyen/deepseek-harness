@@ -3427,6 +3427,9 @@ importers:
       '@deepseek-ai/dsh-api-session-controller':
         specifier: workspace:*
         version: link:../../api/session-controller
+      '@deepseek-ai/dsh-bili-session':
+        specifier: workspace:*
+        version: link:../../session/bili-session
       '@deepseek-ai/dsh-client-connection':
         specifier: workspace:*
         version: link:../connection

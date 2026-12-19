@@ -94,7 +94,7 @@ export function apply(ctx: ClientContext): void {
     if (summary === undefined) return undefined
     return {
       id: summary.id, blank: summary.blank, cwd: summary.cwd,
-      projectionValues: summary.projectionValues,
+      projectionValues: summary.projectionValues ?? {},
     }
   }, biliStage)
   const seatFor = (binding: SessionBinding): AgentPresetSeatController => {

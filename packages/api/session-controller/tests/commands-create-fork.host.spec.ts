@@ -39,7 +39,7 @@ function controllerAgents(
 function publishedSession(ctx: Context, sessionId: SessionId) {
   return (request: ApiSessionCreateRequest): Promise<ApiSessionCreated> => {
     const session = ctx.sessions.create(sessionId, { meta: { cwd: request.cwd } })
-    return Promise.resolve({ agent: { id: session.id, session, status: 'idle', ctx } as Agent, agentPreset: undefined })
+    return Promise.resolve({ agent: { id: session.id, session, status: 'idle', ctx } as Agent, agentPreset: undefined, biliContext: undefined })
   }
 }
 
