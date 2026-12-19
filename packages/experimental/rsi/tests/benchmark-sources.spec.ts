@@ -37,7 +37,7 @@ function sha256(content: string): string {
   return createHash('sha256').update(content).digest('hex')
 }
 
-describe('curated replay suite provenance', () => {
+describe('curated replay suite source pins', () => {
   it('has 10 dev and 5 held-out tasks with disjoint ids', () => {
     expect(suite.value!.tasks).toHaveLength(10)
     expect(suite.value!.heldOut).toHaveLength(5)

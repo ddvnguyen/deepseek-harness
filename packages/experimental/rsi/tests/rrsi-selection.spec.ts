@@ -64,7 +64,7 @@ describe('selectRRSI', () => {
 
     expect(result.accepted).toHaveLength(0)
     expect(result.rejected).toHaveLength(1)
-    expect(result.rejected[0]!.reason).toContain('score_floor')
+    expect(result.rejected[0]?.reason).toContain('score_floor')
   })
 
   it('rejects candidate that fails token cost rule', () => {
@@ -90,7 +90,7 @@ describe('selectRRSI', () => {
 
     expect(result.accepted).toHaveLength(0)
     expect(result.rejected).toHaveLength(1)
-    expect(result.rejected[0]!.reason).toContain('token_cost')
+    expect(result.rejected[0]?.reason).toContain('token_cost')
   })
 
   it('prefers untried components in tie-break', () => {
@@ -156,7 +156,7 @@ describe('selectRRSI', () => {
 
     expect(result.accepted).toHaveLength(0)
     expect(result.rejected).toHaveLength(1)
-    expect(result.rejected[0]!.reason).toBe('critic_rejected')
+    expect(result.rejected[0]?.reason).toBe('critic_rejected')
   })
 })
 

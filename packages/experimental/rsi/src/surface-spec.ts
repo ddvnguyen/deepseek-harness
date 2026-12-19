@@ -35,11 +35,11 @@ function isObjectId(value: unknown): value is string {
 }
 
 /**
- * Validate byte-exact replay provenance.
+ * Validate byte-exact replay source pins.
  *
  * @param input - Raw `source` value.
  * @param errors - Error collector.
- * @returns Typed provenance, or `undefined` when absent.
+ * @returns Typed source pin, or `undefined` when absent.
  */
 function validateTaskSource(input: unknown, errors: string[]): ReplayTaskSource | undefined {
   if (input === undefined) return undefined

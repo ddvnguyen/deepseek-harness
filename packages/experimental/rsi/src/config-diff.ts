@@ -300,7 +300,7 @@ export function guardOverlayWholeRowReplacement(
  * @returns ConfigSnapshot with hash and data.
  */
 export function captureSpec(spec: SurfaceSpec, label?: string): ConfigSnapshot {
-  const data: Record<string, unknown> = { ...spec }
+  const data: Record<string, unknown> = Object.fromEntries(Object.entries(spec))
   const hash = computeHash(data)
   const snapshot: ConfigSnapshot = {
     hash,

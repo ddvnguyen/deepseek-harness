@@ -78,12 +78,16 @@ function removeWorktree(repoRoot: string, worktreePath: string, branchName: stri
       cwd: repoRoot,
       stdio: 'pipe',
     })
+  } catch (_removeWorktreeFailed) {
+    // Best-effort cleanup: a missing worktree leaves the repository consistent.
+  }
+  try {
     execSync(`git branch -D ${branchName}`, {
       cwd: repoRoot,
       stdio: 'pipe',
     })
-  } catch {
-    // Best-effort cleanup
+  } catch (_deleteBranchFailed) {
+    // Best-effort cleanup: a missing branch leaves the repository consistent.
   }
 }
 
@@ -439,15 +443,16 @@ export function resolveSessionPath(dshHome: string, cwd: string, sessionId: stri
 
   // Fall back to any session log in the directory (partial writes, new generations).
   if (existsSync(sessionDir)) {
+    let names: string[] = []
     try {
-      const names = readdirSync(sessionDir).filter(name => name.startsWith('session') && name.includes('.jsonl'))
-      names.sort()
-      const newest = names[names.length - 1]
-      if (newest !== undefined) {
-        return join(sessionDir, newest)
-      }
-    } catch {
-      // Fall through to the newest-generation guess.
+      names = readdirSync(sessionDir).filter(name => name.startsWith('session') && name.includes('.jsonl'))
+    } catch (_readdirFailed) {
+      // An unreadable session directory falls through to the newest-generation guess.
+    }
+    names.sort()
+    const newest = names[names.length - 1]
+    if (newest !== undefined) {
+      return join(sessionDir, newest)
     }
   }
 
@@ -464,20 +469,22 @@ export function resolveSessionPath(dshHome: string, cwd: string, sessionId: stri
 export function extractSessionId(stdout: string): string {
   const lines = stdout.trim().split('\n').filter(line => line.trim())
   for (const line of lines) {
+    let event: unknown
     try {
-      const event: unknown = JSON.parse(line)
-      if (
-        typeof event === 'object' &&
-        event !== null &&
-        'type' in event &&
-        event.type === 'session' &&
-        'sessionId' in event &&
-        typeof event.sessionId === 'string'
-      ) {
-        return event.sessionId
-      }
-    } catch {
-      // Skip malformed lines
+      event = JSON.parse(line)
+    } catch (_malformedLine) {
+      // Non-JSON stdout lines carry no session event; skip them.
+      continue
+    }
+    if (
+      typeof event === 'object' &&
+      event !== null &&
+      'type' in event &&
+      event.type === 'session' &&
+      'sessionId' in event &&
+      typeof event.sessionId === 'string'
+    ) {
+      return event.sessionId
     }
   }
   return 'unknown'
