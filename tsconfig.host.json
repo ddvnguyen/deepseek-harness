@@ -478,6 +478,8 @@
     { "path": "./packages/skill/skill-filesystem" },
     { "path": "./packages/skill/tool-skill" },
     { "path": "./packages/interaction/tool-ask-user" },
+    { "path": "./packages/experimental/a2ui-bundle" },
+    { "path": "./packages/experimental/tool-a2ui-render" },
     { "path": "./packages/context/agent-instructions" },
     { "path": "./packages/core/agent-loop" },
     { "path": "./packages/llm/llm-retry" },

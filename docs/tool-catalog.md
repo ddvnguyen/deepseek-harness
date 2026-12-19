@@ -46,6 +46,7 @@ This table connects model-visible tool names to the plugin package and service s
 | `@deepseek-ai/dsh-tool-subagent-control` | `interrupt_agent`, `list_agents`, `send_message`, `wait_agent` | `ctx.tools`, `ctx.subagents`, `ctx.agents` | `tool/call`, `tool/result`, `child session events through ctx.subagents` | - | The shared control tools discover and contact agents in the subagent tree, interrupt owned descendants, and wait for input in the caller’s inbox. Provider-bound `tool-subagent` instances supply delegation tools. |
 | `@deepseek-ai/dsh-tool-jobs` | `job_kill`, `job_list`, `job_output` | `ctx.tools`, `ctx.jobs`, `ctx.systemPrompt` | `tool/call`, `tool/result`, `user/message via agent.inject() for background completion notices` | - | The kind-agnostic background-job controller: background bash commands and PTY sends are read, listed, and killed through the same three tools. Loading the plugin attaches the controller that arms producers' `ctx.jobs.start()`. |
 | `@deepseek-ai/dsh-tool-agent-team` | `team_task_create`, `team_task_get`, `team_task_list`, `team_task_update` | `ctx.tools`, `ctx.systemPrompt`, `ctx.agentTeams`, `ctx.subagents`, `an exact live Team member Agent` | `tool/call`, `team/task`, `tool/result` | - | Four task-board tools share the subagent tree’s root Session. Enabling Team mode on the root Session adds task-board guidance alongside standard subagent delegation and control tools. Standard subagent controls provide required identity independently of Team mode. |
+| `@deepseek-ai/dsh-tool-a2ui-render` | `a2ui_render` | `ctx.tools`, `ctx.skills` | `tool/call`, `tool/result`, `bundled a2ui-ui skill catalog` | - | Registers the a2ui_render tool and bundled a2ui-ui skill; the browser client plugin renders validated surfaces and steers userActions back into the session. |
 | `@deepseek-ai/dsh-tool-todo` | `todo_write` | `ctx.tools`, `owning Agent session` | `tool/call`, `todo/write`, `tool/result` | - | todo_write is session-owned state; UIs render the latest todo/write event as a checklist. `allowParallelInProgress` is required with no default, so the catalog states its choice: `true`, whose description invites several `in_progress` items. A deployment choosing `false` receives the same tool with a description asking for exactly one active task. |
 | `@deepseek-ai/dsh-tool-working-directory` | `working_directory` | `ctx.tools`, `ctx.workingDirectory` | `tool/call`, `working-directory/change`, `user context for directory changes`, `tool/result` | - | Reads or changes the calling Session directory. Existing shells and processes retain their own directories; origin metadata and permission roots stay fixed. |
 | `@deepseek-ai/dsh-experimental-tool-worktree` | `create_worktree` | `ctx.tools`, `ctx.worktrees`, `a calling Agent` | `tool/call`, `Git branch and checkout`, `working-directory/change`, `tool/result` | - | Enabled through the Change requests & worktrees bundle on Web and Desktop; other profiles can select the standalone bundle. Creates a new branch and checkout from a pinned local commit under existing write permissions, then changes the Session directory. Leaving retains the branch and checkout. |
@@ -2596,6 +2597,38 @@ Compare-and-set a shared task action using the latest revision from team_task_ge
 Source: [`packages/team/tool-agent-team/src/index.ts`](../packages/team/tool-agent-team/src/index.ts)
 
 Four task-board tools share the subagent tree’s root Session. Enabling Team mode on the root Session adds task-board guidance alongside standard subagent delegation and control tools. Standard subagent controls provide required identity independently of Team mode.
+
+<a id="deepseek-aidsh-tool-a2ui-render"></a>
+
+## `@deepseek-ai/dsh-tool-a2ui-render`
+
+### `a2ui_render`
+
+Render a structured, interactive A2UI v1.0 surface in the chat client. Pass the A2UI messages array: createSurface ({surfaceId}), updateComponents ({surfaceId, components}), and updateDataModel ({surfaceId, path, value}) as needed. Use only components from the trusted catalog (Column, Row, Card, Text, Badge, Metric, DataTable, DiffSummary, Tabs, Divider, AcEvidenceReport, Button, TextField, Select, Checkbox, Form). Buttons and forms submit userAction events back to the session as steering messages. Prefer this tool over a large inline ```a2ui fence when presenting interactive forms or evidence tables.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "messages": {
+      "type": "array",
+      "description": "A2UI v1.0 messages. Component ids must be UAX #31 identifiers (letters, digits, _, $); the root component id is \"root\".",
+      "items": {}
+    },
+    "title": {
+      "type": "string",
+      "description": "Optional short title shown above the surface."
+    }
+  },
+  "required": [
+    "messages"
+  ]
+}
+```
+
+Source: [`packages/experimental/tool-a2ui-render/src/index.ts`](../packages/experimental/tool-a2ui-render/src/index.ts)
+
+Registers the a2ui_render tool and bundled a2ui-ui skill; the browser client plugin renders validated surfaces and steers userActions back into the session.
 
 <a id="deepseek-aidsh-tool-todo"></a>
 

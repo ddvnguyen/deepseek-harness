@@ -1,0 +1,37 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/a2ui-bundle/README.md
+/:
+  en: 0a9c62389bc09649
+  zh: d934e583fa86c04f
+/deepseek-ai-dsh-a2ui-bundle:
+  en: 5ec4ee50e165684e
+  zh: 897c6ed9842d13af
+/deepseek-ai-dsh-a2ui-bundle/summary:
+  en: f98f6c5462c81c0e
+  zh: 63ef846003453c1d
+/deepseek-ai-dsh-a2ui-bundle/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 988e839059414d27
+/deepseek-ai-dsh-a2ui-bundle/use-this-package:
+  en: 091b9c1e853a7dfc
+  zh: 9a18a1c7a82565b3
+/deepseek-ai-dsh-a2ui-bundle/understand-the-implementation:
+  en: d000d1e3178e7a74
+  zh: 8d7929a16314ddba
+/deepseek-ai-dsh-a2ui-bundle/further-exploration:
+  en: f66f9ad61a09030b
+  zh: 5c0a4cd39d3b96d2
+/deepseek-ai-dsh-a2ui-bundle/model-experience:
+  en: 701d8b9f88ccfff8
+  zh: fbac1051434d1736
+/deepseek-ai-dsh-a2ui-bundle/model-experience/kv-cache-effect:
+  en: a2ed3d659ded53f0
+  zh: 37810015a8f08fe6
+/deepseek-ai-dsh-a2ui-bundle/known-limitations-and-deferred-work:
+  en: f983467ce16decd4
+  zh: 8ccefaea03e771e8
+/deepseek-ai-dsh-a2ui-bundle/known-limitations-and-deferred-work/dev-note:
+  en: 279d01435256cd2a
+  zh: 83780964e5de2f54

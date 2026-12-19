@@ -50,6 +50,7 @@
 | `@deepseek-ai/dsh-tool-subagent-control` | `interrupt_agent`、`list_agents`、`send_message`、`wait_agent` | `ctx.tools`、`ctx.subagents`、`ctx.agents` | `tool/call`、`tool/result`、`child session events through ctx.subagents` | - | 共享控制工具发现并联系 subagent 树中的 Agent，中断有权控制的后代，并等待调用者收件箱中的输入。绑定提供方的 `tool-subagent` 实例提供委派工具。 |
 | `@deepseek-ai/dsh-tool-jobs` | `job_kill`、`job_list`、`job_output` | `ctx.tools`、`ctx.jobs`、`ctx.systemPrompt` | `tool/call`、`tool/result`、`user/message via agent.inject() for background completion notices` | - | 与任务种类无关的后台任务控制器：后台 bash 命令与 PTY 发送 都通过相同的 3 个工具读取、列出和终止。加载该插件会挂接控制器，从而启用生产方的 `ctx.jobs.start()`。 |
 | `@deepseek-ai/dsh-tool-agent-team` | `team_task_create`, `team_task_get`, `team_task_list`, `team_task_update` | `ctx.tools`, `ctx.systemPrompt`, `ctx.agentTeams`, `ctx.subagents`, `an exact live Team member Agent` | `tool/call`, `team/task`, `tool/result` | - | 四个任务板工具共享 subagent 树的根 Session。在根 Session 开启 Team 模式，会在标准 subagent 委派和控制工具之外增加任务板指导。标准 subagent 控制工具提供必需身份，不受 Team 模式影响。 |
+| `@deepseek-ai/dsh-tool-a2ui-render` | `a2ui_render` | `ctx.tools`, `ctx.skills` | `tool/call`, `tool/result`, `bundled a2ui-ui skill catalog` | - | 注册 a2ui_render 工具和随附的 a2ui-ui skill；浏览器客户端插件渲染通过校验的 surface，并把 userAction steer 回 Session。 |
 | `@deepseek-ai/dsh-tool-todo` | `todo_write` | `ctx.tools`、`owning Agent session` | `tool/call`、`todo/write`、`tool/result` | - | todo_write 是会话所有的状态；UI 将最新的 todo/write 事件渲染为检查清单。`allowParallelInProgress` 是没有默认值的必填项，因此本目录明确选择 `true`，对应描述允许同时存在多个 `in_progress` 项。选择 `false` 的部署会获得同一工具，但描述会要求只能有 1 个活动任务。 |
 | `@deepseek-ai/dsh-tool-working-directory` | `working_directory` | `ctx.tools`, `ctx.workingDirectory` | `tool/call`, `working-directory/change`, `user context for directory changes`, `tool/result` | - | 读取或改变调用方 Session 的目录。已有 shell 和进程保留自己的目录；原始元数据和权限根目录保持不变。 |
 | `@deepseek-ai/dsh-experimental-tool-worktree` | `create_worktree` | `ctx.tools`, `ctx.worktrees`, `a calling Agent` | `tool/call`, `Git branch and checkout`, `working-directory/change`, `tool/result` | - | 在 Web 和 Desktop 上通过变更请求与工作树组合包启用；其他 profile 可以选择独立组合包。在现有写权限下从固定的本地提交创建新分支与检出目录，再改变 Session 工作目录。离开时保留分支与检出目录。 |
@@ -2602,6 +2603,38 @@ subagent_oar 工具在为外部提供方配置的别名之间选择。本目录�
 来源：[`packages/team/tool-agent-team/src/index.ts`](../packages/team/tool-agent-team/src/index.ts)
 
 四个任务板工具共享 subagent 树的根 Session。在根 Session 开启 Team 模式，会在标准子代理委派和控制工具之外增加任务板指导。标准子代理控制工具提供必需身份，不受 Team 模式影响。
+
+<a id="deepseek-aidsh-tool-a2ui-render"></a>
+
+## `@deepseek-ai/dsh-tool-a2ui-render`
+
+### `a2ui_render`
+
+在聊天客户端中渲染结构化、可交互的 A2UI v1.0 surface。传入 A2UI 消息数组：按需使用 createSurface（{surfaceId}）、updateComponents（{surfaceId, components}）和 updateDataModel（{surfaceId, path, value}）。只使用可信目录中的组件（Column、Row、Card、Text、Badge、Metric、DataTable、DiffSummary、Tabs、Divider、AcEvidenceReport、Button、TextField、Select、Checkbox、Form）。按钮和表单会以 userAction 事件的形式提交回 Session，成为 steer 消息。展示交互式表单或证据表时，优先使用此工具，而不是大段内联的 ```a2ui 围栏。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "messages": {
+      "type": "array",
+      "description": "A2UI v1.0 messages. Component ids must be UAX #31 identifiers (letters, digits, _, $); the root component id is \"root\".",
+      "items": {}
+    },
+    "title": {
+      "type": "string",
+      "description": "Optional short title shown above the surface."
+    }
+  },
+  "required": [
+    "messages"
+  ]
+}
+```
+
+来源：[`packages/experimental/tool-a2ui-render/src/index.ts`](../packages/experimental/tool-a2ui-render/src/index.ts)
+
+注册 a2ui_render 工具和随附的 a2ui-ui skill；浏览器客户端插件渲染通过校验的 surface，并把 userAction steer 回 Session。
 
 <a id="deepseek-aidsh-tool-todo"></a>
 
