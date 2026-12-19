@@ -349,6 +349,16 @@ export function generateOverlay(spec: SurfaceSpec, outputPath: string, model?: M
 }
 
 /**
+ * Escape one code unit in the `~XXXX` form the session format uses.
+ *
+ * @param code - UTF-16 code unit.
+ * @returns Escaped code unit.
+ */
+function escapeCodeUnitForEval(code: number): string {
+  return `~${code.toString(16).toUpperCase().padStart(4, '0')}`
+}
+
+/**
  * Encode one path segment exactly like `encodeSegment`
  * (`packages/session/session-persistence-jsonl/src/format.ts`): safe code
  * units stay literal, everything else (including `~`) becomes `~XXXX`.
@@ -356,10 +366,6 @@ export function generateOverlay(spec: SurfaceSpec, outputPath: string, model?: M
  * @param raw - Raw segment; must be non-empty.
  * @returns Escaped single path segment.
  */
-function escapeCodeUnitForEval(code: number): string {
-  return `~${code.toString(16).toUpperCase().padStart(4, '0')}`
-}
-
 export function encodeSegmentForEval(raw: string): string {
   if (raw.length === 0) throw new Error('cannot encode an empty path segment')
   if (raw === '.') return '~002E'
