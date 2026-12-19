@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import { shouldTestPruning, testPruneItem, addToPruneSet, removePrunedItems, type PruneItem, type PruneSet } from '../src/prune-set.js'
+import { shouldTestPruning, testPruneItem, addToPruneSet, removePrunedItems, type PruneItem, type PruneSet, type PruneTestResult } from '../src/prune-set.js'
 
 describe('shouldTestPruning', () => {
   it('returns true when round interval reached', () => {
@@ -76,47 +76,46 @@ describe('addToPruneSet', () => {
     addToPruneSet(prune_set, item)
 
     expect(prune_set.items).toHaveLength(1)
-    expect(prune_set.items[0].id).toBe('test-item')
+    expect(prune_set.items[0]?.id).toBe('test-item')
   })
 })
 
 describe('removePrunedItems', () => {
   it('removes successfully pruned items', () => {
+    const first: PruneItem = {
+      id: 'item-1',
+      type: 'agents_md_line',
+      content: 'Line 1',
+      added_at: '2026-12-12T00:00:00Z',
+      added_round: 1,
+      prune_tested: true,
+      prune_success: true,
+    }
+    const second: PruneItem = {
+      id: 'item-2',
+      type: 'skill',
+      content: 'Skill 1',
+      added_at: '2026-12-12T00:00:00Z',
+      added_round: 1,
+      prune_tested: true,
+      prune_success: false,
+    }
     const prune_set: PruneSet = {
-      items: [
-        {
-          id: 'item-1',
-          type: 'agents_md_line',
-          content: 'Line 1',
-          added_at: '2026-12-12T00:00:00Z',
-          added_round: 1,
-          prune_tested: true,
-          prune_success: true,
-        },
-        {
-          id: 'item-2',
-          type: 'skill',
-          content: 'Skill 1',
-          added_at: '2026-12-12T00:00:00Z',
-          added_round: 1,
-          prune_tested: true,
-          prune_success: false,
-        },
-      ],
+      items: [first, second],
       last_prune_round: 0,
       prune_interval: 5,
     }
 
-    const results = [
+    const results: PruneTestResult[] = [
       {
-        item: prune_set.items[0],
+        item: first,
         s_pruned: 0.85,
         c_pruned: 150,
         success: true,
         reason: 'good',
       },
       {
-        item: prune_set.items[1],
+        item: second,
         s_pruned: 0.6,
         c_pruned: 150,
         success: false,
@@ -128,6 +127,6 @@ describe('removePrunedItems', () => {
 
     expect(removed).toBe(1)
     expect(prune_set.items).toHaveLength(1)
-    expect(prune_set.items[0].id).toBe('item-2')
+    expect(prune_set.items[0]?.id).toBe('item-2')
   })
 })

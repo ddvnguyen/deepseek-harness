@@ -35,9 +35,13 @@ describe('telemetry', () => {
       for (const file of readdirSync(testDir)) {
         unlinkSync(join(testDir, file))
       }
+    } catch (_cleanupFailed) {
+      // Leftover telemetry files only occupy this test's scratch directory.
+    }
+    try {
       rmdirSync(testDir)
-    } catch {
-      // Best-effort cleanup
+    } catch (_removeDirFailed) {
+      // The scratch directory may already be absent or still hold files.
     }
   })
 

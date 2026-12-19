@@ -37,7 +37,7 @@ function sha256(content: string): string {
   return createHash('sha256').update(content).digest('hex')
 }
 
-describe('curated replay suite provenance', () => {
+describe('curated replay suite source pins', () => {
   it('has 10 dev and 5 held-out tasks with disjoint ids', () => {
     expect(suite.value!.tasks).toHaveLength(10)
     expect(suite.value!.heldOut).toHaveLength(5)
@@ -130,7 +130,7 @@ describe('curated replay suite provenance', () => {
     ] as const) {
       for (const task of set) {
         const url = new URL(`../../../../benchmarks/mmx-replay/${folder}/${task.id}.json`, import.meta.url)
-        const parsed = JSON.parse(readFileSync(url, 'utf-8')) as unknown
+        const parsed: unknown = JSON.parse(readFileSync(url, 'utf-8'))
         const result = validateReplayTask(parsed)
         expect(result.valid, `${task.id}: ${result.errors.join(', ')}`).toBe(true)
         expect(result.value).toEqual(task)
