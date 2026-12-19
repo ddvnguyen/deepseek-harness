@@ -76,8 +76,8 @@ async function evaluateTaskObject(
   } finally {
     try {
       unlinkSync(taskFile)
-    } catch {
-      // Ignore cleanup errors
+    } catch (_cleanupFailed) {
+      // A leftover temporary task file is harmless and removed with the scratch root.
     }
   }
 }
