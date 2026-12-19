@@ -85,6 +85,13 @@ describe('concrete terminology policy', () => {
     }
   })
 
+  it('excludes pinned replay benchmark fixtures but not other benchmark files', () => {
+    expect(findConcreteTermViolations('benchmarks/mmx-replay/benchmark-suite.json', blockedTerm)).toEqual([])
+    expect(findConcreteTermViolations('benchmarks/mmx-replay/dev-tasks/dev-001.json', blockedTerm)).toEqual([])
+    expect(findConcreteTermViolations('benchmarks/other/suite.json', blockedTerm))
+      .toEqual([{ file: 'benchmarks/other/suite.json', line: 1 }])
+  })
+
   it.each(['0', '1', '2', '10'])('preserves historical identifiers in the canonical v%s machine schema', (version) => {
     expect(findConcreteTermViolations(`docs/persistence-changes/historical-formats/v${version}.schema.json`, blockedTerm)).toEqual([])
   })
