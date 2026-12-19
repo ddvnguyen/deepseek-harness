@@ -78,12 +78,16 @@ function removeWorktree(repoRoot: string, worktreePath: string, branchName: stri
       cwd: repoRoot,
       stdio: 'pipe',
     })
+  } catch (_removeWorktreeFailed) {
+    // Best-effort cleanup: a missing worktree leaves the repository consistent.
+  }
+  try {
     execSync(`git branch -D ${branchName}`, {
       cwd: repoRoot,
       stdio: 'pipe',
     })
-  } catch {
-    // Best-effort cleanup
+  } catch (_deleteBranchFailed) {
+    // Best-effort cleanup: a missing branch leaves the repository consistent.
   }
 }
 
@@ -352,21 +356,19 @@ export function generateOverlay(spec: SurfaceSpec, outputPath: string, model?: M
  * @param raw - Raw segment; must be non-empty.
  * @returns Escaped single path segment.
  */
+function escapeCodeUnitForEval(code: number): string {
+  return `~${code.toString(16).toUpperCase().padStart(4, '0')}`
+}
+
 export function encodeSegmentForEval(raw: string): string {
   if (raw.length === 0) throw new Error('cannot encode an empty path segment')
   if (raw === '.') return '~002E'
   if (raw === '..') return '~002E~002E'
-  let out = ''
-  for (let i = 0; i < raw.length; i++) {
-    const code = raw.charCodeAt(i)
-    const ch = String.fromCharCode(code)
-    if (ch !== '~' && /^[A-Za-z0-9._-]$/.test(ch)) {
-      out += ch
-    } else {
-      out += `~${code.toString(16).toUpperCase().padStart(4, '0')}`
-    }
-  }
-  return out
+  const chars = Array.from({ length: raw.length }, (_, index) => {
+    const ch = raw.charAt(index)
+    return ch !== '~' && /^[A-Za-z0-9._-]$/.test(ch) ? ch : escapeCodeUnitForEval(raw.charCodeAt(index))
+  })
+  return chars.join('')
 }
 
 /**
@@ -382,19 +384,16 @@ export function projectKeyForEval(cwd: string): string {
   if (cwd.length === 0) throw new Error('cannot encode an empty project path')
   let readable = ''
   let separatorRun = false
-  for (let i = 0; i < cwd.length; i++) {
-    const code = cwd.charCodeAt(i)
-    const ch = String.fromCharCode(code)
+  for (let index = 0; index < cwd.length; index += 1) {
+    const ch = cwd.charAt(index)
     if (ch === '/' || ch === '\\' || ch === ':') {
       if (!separatorRun) readable += '-'
       separatorRun = true
-    } else if (ch !== '~' && /^[A-Za-z0-9._-]$/.test(ch)) {
-      readable += ch
-      separatorRun = false
-    } else {
-      readable += `~${code.toString(16).toUpperCase().padStart(4, '0')}`
-      separatorRun = false
+      continue
     }
+    separatorRun = false
+    const safe = ch !== '~' && /^[A-Za-z0-9._-]$/.test(ch)
+    readable += safe ? ch : escapeCodeUnitForEval(cwd.charCodeAt(index))
   }
   const slug = readable.replace(/^-+/, '') || 'root'
   return `--${slug.slice(0, 251)}--`
@@ -439,15 +438,16 @@ export function resolveSessionPath(dshHome: string, cwd: string, sessionId: stri
 
   // Fall back to any session log in the directory (partial writes, new generations).
   if (existsSync(sessionDir)) {
+    let names: string[] = []
     try {
-      const names = readdirSync(sessionDir).filter(name => name.startsWith('session') && name.includes('.jsonl'))
-      names.sort()
-      const newest = names[names.length - 1]
-      if (newest !== undefined) {
-        return join(sessionDir, newest)
-      }
-    } catch {
-      // Fall through to the newest-generation guess.
+      names = readdirSync(sessionDir).filter(name => name.startsWith('session') && name.includes('.jsonl'))
+    } catch (_readdirFailed) {
+      // An unreadable session directory falls through to the newest-generation guess.
+    }
+    names.sort()
+    const newest = names[names.length - 1]
+    if (newest !== undefined) {
+      return join(sessionDir, newest)
     }
   }
 
@@ -464,20 +464,22 @@ export function resolveSessionPath(dshHome: string, cwd: string, sessionId: stri
 export function extractSessionId(stdout: string): string {
   const lines = stdout.trim().split('\n').filter(line => line.trim())
   for (const line of lines) {
+    let event: unknown
     try {
-      const event: unknown = JSON.parse(line)
-      if (
-        typeof event === 'object' &&
-        event !== null &&
-        'type' in event &&
-        event.type === 'session' &&
-        'sessionId' in event &&
-        typeof event.sessionId === 'string'
-      ) {
-        return event.sessionId
-      }
-    } catch {
-      // Skip malformed lines
+      event = JSON.parse(line)
+    } catch (_malformedLine) {
+      // Non-JSON stdout lines carry no session event; skip them.
+      continue
+    }
+    if (
+      typeof event === 'object' &&
+      event !== null &&
+      'type' in event &&
+      event.type === 'session' &&
+      'sessionId' in event &&
+      typeof event.sessionId === 'string'
+    ) {
+      return event.sessionId
     }
   }
   return 'unknown'
@@ -666,7 +668,7 @@ export async function evaluate(
 ): Promise<EvaluateResult> {
   // Load and validate spec
   const specContent = readFileSync(specPath, 'utf-8')
-  const spec = JSON.parse(specContent) as unknown
+  const spec: unknown = JSON.parse(specContent)
   const specResult = validateSurfaceSpec(spec)
   if (!specResult.valid || !specResult.value) {
     throw new Error(`Invalid SurfaceSpec: ${specResult.errors.join(', ')}`)
