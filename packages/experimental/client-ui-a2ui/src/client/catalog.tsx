@@ -54,15 +54,6 @@ function textValue(value: unknown): string {
   return typeof value === 'string' ? value : ''
 }
 
-/**
- * Whether a raw component property is a v1.0 data binding or function call.
- * The generic binder's `set<Prop>` setter only writes to the data model when
- * the raw property is bound (`{ "@path": ... }`); literal values receive a
- * no-op setter, so controls fall back to local state for them.
- */
-function isBoundPropertyValue(raw: unknown): boolean {
-  return typeof raw === 'object' && raw !== null && !Array.isArray(raw)
-}
 
 // ---------------------------------------------------------------------------
 // Upstream layout primitives, local views
@@ -320,8 +311,8 @@ const TextFieldApi = {
   }).strict(),
 } satisfies ComponentApi
 
-const TextFieldView = createComponentImplementation(TextFieldApi, ({ props, accessibilityRef, context }) => {
-  const bound = isBoundPropertyValue(context.componentModel.properties.value)
+const TextFieldView = createComponentImplementation(TextFieldApi, ({ props, accessibilityRef }) => {
+  const bound = typeof (props as { setValue?: unknown }).setValue === 'function'
   const [localValue, setLocalValue] = useState(() => textValue(props.value))
   return (
     <label className={css.field}>
@@ -351,8 +342,8 @@ const CheckboxApi = {
   }).strict(),
 } satisfies ComponentApi
 
-const CheckboxView = createComponentImplementation(CheckboxApi, ({ props, accessibilityRef, context }) => {
-  const bound = isBoundPropertyValue(context.componentModel.properties.value)
+const CheckboxView = createComponentImplementation(CheckboxApi, ({ props, accessibilityRef }) => {
+  const bound = typeof (props as { setValue?: unknown }).setValue === 'function'
   const [localChecked, setLocalChecked] = useState(() => props.value === true)
   return (
     <label className={css.checkboxLabel}>
@@ -386,8 +377,8 @@ const SelectApi = {
   }).strict(),
 } satisfies ComponentApi
 
-const SelectView = createComponentImplementation(SelectApi, ({ props, accessibilityRef, context }) => {
-  const bound = isBoundPropertyValue(context.componentModel.properties.value)
+const SelectView = createComponentImplementation(SelectApi, ({ props, accessibilityRef }) => {
+  const bound = typeof (props as { setValue?: unknown }).setValue === 'function'
   const [localValue, setLocalValue] = useState(() => textValue(props.value))
   return (
     <label className={css.field}>
