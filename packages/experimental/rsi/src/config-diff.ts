@@ -106,7 +106,8 @@ export function defaultDumpRunner(args: string[], options?: { cwd?: string }): s
  */
 export function dumpConfigSchema(profile: string, runner: DumpRunner = defaultDumpRunner, cwd?: string): unknown {
   const stdout = runner(['--profile', profile, '--dump-config-schema'], cwd === undefined ? undefined : { cwd })
-  return JSON.parse(stdout) as unknown
+  const parsed: unknown = JSON.parse(stdout)
+  return parsed
 }
 
 /**
@@ -299,7 +300,7 @@ export function guardOverlayWholeRowReplacement(
  * @returns ConfigSnapshot with hash and data.
  */
 export function captureSpec(spec: SurfaceSpec, label?: string): ConfigSnapshot {
-  const data = spec as unknown as Record<string, unknown>
+  const data: Record<string, unknown> = Object.fromEntries(Object.entries(spec))
   const hash = computeHash(data)
   const snapshot: ConfigSnapshot = {
     hash,

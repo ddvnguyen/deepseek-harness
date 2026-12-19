@@ -229,7 +229,7 @@ export type ReplayTaskRepo = 'deepseek-harness' | 'moct' | 'multica-x'
 export type ReplayTaskKind = 'fix' | 'multi-step' | 'tool-loop' | 'compaction-pressure'
 
 /**
- * Byte-exact provenance for one replay task. `blobSha` is the git blob hash of
+ * Byte-exact source pin for one replay task. `blobSha` is the git blob hash of
  * the content stored at `setup.files[path]`; a verifier can recompute it
  * offline without network access to the source repository.
  */
@@ -278,7 +278,7 @@ export interface ReplayTask {
     timeoutMs?: number
   }
   metrics: string[]
-  /** Pinned upstream provenance; required for the curated M-868 suite. */
+  /** Pinned upstream source record; required for the curated M-868 suite. */
   source?: ReplayTaskSource
   /** Trigger category (tool-loop and compaction-pressure exercise guards). */
   kind?: ReplayTaskKind
@@ -296,12 +296,18 @@ export interface BenchmarkSuite {
   aggregation?: Record<string, unknown>
 }
 
+/**
+ * Prompt surface fields for a generated harness configuration.
+ */
 export interface PromptConfig {
   system: string
   context?: string
   variables?: Record<string, string>
 }
 
+/**
+ * Skill surface fields for a generated harness configuration.
+ */
 export interface SkillConfig {
   name: string
   path: string
@@ -309,12 +315,18 @@ export interface SkillConfig {
   enabled?: boolean
 }
 
+/**
+ * Tool surface fields for a generated harness configuration.
+ */
 export interface ToolConfig {
   enabled?: string[]
   disabled?: string[]
   config?: Record<string, Record<string, unknown>>
 }
 
+/**
+ * Run-limit fields for a generated harness configuration.
+ */
 export interface LimitsConfig {
   maxTokens?: number
   maxSteps?: number
@@ -322,12 +334,18 @@ export interface LimitsConfig {
   maxCompactions?: number
 }
 
+/**
+ * Setup fields for a replay task worktree.
+ */
 export interface TaskSetup {
   files?: Record<string, string>
   gitState?: string | Record<string, unknown>
   commands?: string[]
 }
 
+/**
+ * Grader command fields for a replay task.
+ */
 export interface GraderConfig {
   type: 'command'
   command: string

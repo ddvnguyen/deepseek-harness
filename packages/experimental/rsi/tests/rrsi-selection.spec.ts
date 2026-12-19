@@ -64,7 +64,7 @@ describe('selectRRSI', () => {
 
     expect(result.accepted).toHaveLength(0)
     expect(result.rejected).toHaveLength(1)
-    expect(result.rejected[0].reason).toContain('score_floor')
+    expect(result.rejected[0]?.reason).toContain('score_floor')
   })
 
   it('rejects candidate that fails token cost rule', () => {
@@ -90,7 +90,7 @@ describe('selectRRSI', () => {
 
     expect(result.accepted).toHaveLength(0)
     expect(result.rejected).toHaveLength(1)
-    expect(result.rejected[0].reason).toContain('token_cost')
+    expect(result.rejected[0]?.reason).toContain('token_cost')
   })
 
   it('prefers untried components in tie-break', () => {
@@ -156,17 +156,17 @@ describe('selectRRSI', () => {
 
     expect(result.accepted).toHaveLength(0)
     expect(result.rejected).toHaveLength(1)
-    expect(result.rejected[0].reason).toBe('critic_rejected')
+    expect(result.rejected[0]?.reason).toBe('critic_rejected')
   })
 })
 
 describe('computeDeltaC', () => {
   it('computes token cost difference', () => {
     const baseline = { promptTokens: 100, completionTokens: 50, totalTokens: 150,
-      steps: 1, compactions: 0, tokensFreedByCompaction: 0, durationMs: 1000,
+      steps: 1, compactions: 0, tokensFreedByCompaction: 0, repeatReminders: 0, durationMs: 1000,
       stepDetails: [], compactionDetails: [] }
     const candidate = { promptTokens: 110, completionTokens: 60, totalTokens: 170,
-      steps: 1, compactions: 0, tokensFreedByCompaction: 0, durationMs: 1100,
+      steps: 1, compactions: 0, tokensFreedByCompaction: 0, repeatReminders: 0, durationMs: 1100,
       stepDetails: [], compactionDetails: [] }
 
     const delta = computeDeltaC(baseline, candidate)
