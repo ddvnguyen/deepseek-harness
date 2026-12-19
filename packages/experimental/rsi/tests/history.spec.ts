@@ -16,7 +16,7 @@ describe('history', () => {
     appendHistory(entry, path)
     const read = readHistory(path)
     expect(read).toHaveLength(1)
-    expect(read[0].component).toBe('dsh_guard')
+    expect(read[0]!.component).toBe('dsh_guard')
     rmSync(dir, { recursive: true, force: true })
   })
 

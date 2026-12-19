@@ -666,7 +666,7 @@ export async function evaluate(
 ): Promise<EvaluateResult> {
   // Load and validate spec
   const specContent = readFileSync(specPath, 'utf-8')
-  const spec = JSON.parse(specContent) as unknown
+  const spec: unknown = JSON.parse(specContent)
   const specResult = validateSurfaceSpec(spec)
   if (!specResult.valid || !specResult.value) {
     throw new Error(`Invalid SurfaceSpec: ${specResult.errors.join(', ')}`)

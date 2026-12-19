@@ -76,7 +76,7 @@ describe('addToPruneSet', () => {
     addToPruneSet(prune_set, item)
 
     expect(prune_set.items).toHaveLength(1)
-    expect(prune_set.items[0].id).toBe('test-item')
+    expect(prune_set.items[0]!.id).toBe('test-item')
   })
 })
 
@@ -109,14 +109,14 @@ describe('removePrunedItems', () => {
 
     const results = [
       {
-        item: prune_set.items[0],
+        item: prune_set.items[0]!,
         s_pruned: 0.85,
         c_pruned: 150,
         success: true,
         reason: 'good',
       },
       {
-        item: prune_set.items[1],
+        item: prune_set.items[1]!,
         s_pruned: 0.6,
         c_pruned: 150,
         success: false,
@@ -128,6 +128,6 @@ describe('removePrunedItems', () => {
 
     expect(removed).toBe(1)
     expect(prune_set.items).toHaveLength(1)
-    expect(prune_set.items[0].id).toBe('item-2')
+    expect(prune_set.items[0]!.id).toBe('item-2')
   })
 })
