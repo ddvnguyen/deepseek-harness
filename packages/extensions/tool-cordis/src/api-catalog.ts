@@ -1177,6 +1177,25 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'externalWriters',
+    summary: 'Optional host registry of external writer delegates, provided as `ctx.externalWriters`.',
+    description: 'Optional host registry of external writer delegates, provided as `ctx.externalWriters`.\n\nA deployment without a registered delegate behaves exactly as before: a prompt for a Session whose writer is held elsewhere fails with `session/writer-held`. A host plugin that owns Sessions outside the local writer (for example a task runner holding the writer in another process) registers a delegate to claim those prompts instead.',
+    methods: [
+      {
+        signature: 'register(delegate: ExternalWriterDelegate): () => void',
+        description: 'Register one delegate, consulted in registration order.',
+        parameters: [{ name: 'delegate', description: 'delegate consulted for prompts the local writer cannot admit.' }],
+        returns: 'disposer removing the delegate; safe to call more than once.',
+      },
+      {
+        signature: 'async claim(claim: ExternalWriterClaim): Promise<ExternalWriterClaimResult>',
+        description: 'Offer one claim to delegates in registration order.',
+        parameters: [{ name: 'claim', description: 'Session, prompt identity, mode, and text-only content.' }],
+        returns: 'the first accepted or rejected outcome, or unclaimed when no delegate claims it.',
+      },
+    ],
+  },
+  {
     key: 'fileReferences',
     summary: 'Host capability for cancellable file-reference discovery.',
     description: 'Host capability for cancellable file-reference discovery.',
@@ -6836,6 +6855,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'EveryScheduleRecord',
     declaration: 'export interface EveryScheduleRecord {\n    readonly id: ScheduleId;\n    readonly kind: \'every\';\n    readonly title: string;\n    readonly prompt: string;\n    readonly everySeconds: number;\n    readonly scheduledAt: string;\n}',
+  },
+  {
+    name: 'ExternalWriterClaim',
+    declaration: 'export interface ExternalWriterClaim {\n    readonly sessionId: SessionId;\n    readonly requestId: SessionRequestId;\n    readonly mode: \'queue\' | \'steer\';\n    readonly content: readonly ExternalWriterTextPart[];\n}',
+  },
+  {
+    name: 'ExternalWriterClaimResult',
+    declaration: 'export type ExternalWriterClaimResult = {\n    readonly status: \'accepted\';\n} | {\n    readonly status: \'rejected\';\n    readonly reason: string;\n} | {\n    readonly status: \'unclaimed\';\n};',
+  },
+  {
+    name: 'ExternalWriterDelegate',
+    declaration: 'export type ExternalWriterDelegate = (claim: ExternalWriterClaim) => ExternalWriterClaimResult | Promise<ExternalWriterClaimResult>;',
+  },
+  {
+    name: 'ExternalWriterTextPart',
+    declaration: 'export type ExternalWriterTextPart = Extract<PromptContentPart, {\n    readonly type: \'text\';\n}>;',
   },
   {
     name: 'FeedbackCategory',
