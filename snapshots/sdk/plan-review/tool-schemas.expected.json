@@ -594,18 +594,19 @@
     },
     {
       "name": "skill",
-      "description": "Load the full instructions for a skill. Call it before acting on a task that names or clearly matches a skill in the session skill catalog.",
+      "description": "Load the full instructions for a skill. Call it before acting on a task that names or clearly matches a skill in the session skill catalog. Pass { query } to search the catalog when the catalog lists names only.",
       "parameters": {
         "type": "object",
         "properties": {
           "name": {
             "type": "string",
-            "description": "The exact skill name from the available skills list."
+            "description": "The exact skill name from the available skills list. Provide either name or query."
+          },
+          "query": {
+            "type": "string",
+            "description": "Free-text search over skill names and descriptions; returns matching names without loading bodies."
           }
-        },
-        "required": [
-          "name"
-        ]
+        }
       }
     },
     {
@@ -1535,18 +1536,19 @@
       },
       {
         "name": "skill",
-        "description": "Load the full instructions for a skill. Call it before acting on a task that names or clearly matches a skill in the session skill catalog.",
+        "description": "Load the full instructions for a skill. Call it before acting on a task that names or clearly matches a skill in the session skill catalog. Pass { query } to search the catalog when the catalog lists names only.",
         "parameters": {
           "type": "object",
           "properties": {
             "name": {
               "type": "string",
-              "description": "The exact skill name from the available skills list."
+              "description": "The exact skill name from the available skills list. Provide either name or query."
+            },
+            "query": {
+              "type": "string",
+              "description": "Free-text search over skill names and descriptions; returns matching names without loading bodies."
             }
-          },
-          "required": [
-            "name"
-          ]
+          }
         }
       },
       {
@@ -2475,18 +2477,19 @@
       },
       {
         "name": "skill",
-        "description": "Load the full instructions for a skill. Call it before acting on a task that names or clearly matches a skill in the session skill catalog.",
+        "description": "Load the full instructions for a skill. Call it before acting on a task that names or clearly matches a skill in the session skill catalog. Pass { query } to search the catalog when the catalog lists names only.",
         "parameters": {
           "type": "object",
           "properties": {
             "name": {
               "type": "string",
-              "description": "The exact skill name from the available skills list."
+              "description": "The exact skill name from the available skills list. Provide either name or query."
+            },
+            "query": {
+              "type": "string",
+              "description": "Free-text search over skill names and descriptions; returns matching names without loading bodies."
             }
-          },
-          "required": [
-            "name"
-          ]
+          }
         }
       },
       {
@@ -3415,18 +3418,19 @@
       },
       {
         "name": "skill",
-        "description": "Load the full instructions for a skill. Call it before acting on a task that names or clearly matches a skill in the session skill catalog.",
+        "description": "Load the full instructions for a skill. Call it before acting on a task that names or clearly matches a skill in the session skill catalog. Pass { query } to search the catalog when the catalog lists names only.",
         "parameters": {
           "type": "object",
           "properties": {
             "name": {
               "type": "string",
-              "description": "The exact skill name from the available skills list."
+              "description": "The exact skill name from the available skills list. Provide either name or query."
+            },
+            "query": {
+              "type": "string",
+              "description": "Free-text search over skill names and descriptions; returns matching names without loading bodies."
             }
-          },
-          "required": [
-            "name"
-          ]
+          }
         }
       },
       {
@@ -4355,18 +4359,19 @@
       },
       {
         "name": "skill",
-        "description": "Load the full instructions for a skill. Call it before acting on a task that names or clearly matches a skill in the session skill catalog.",
+        "description": "Load the full instructions for a skill. Call it before acting on a task that names or clearly matches a skill in the session skill catalog. Pass { query } to search the catalog when the catalog lists names only.",
         "parameters": {
           "type": "object",
           "properties": {
             "name": {
               "type": "string",
-              "description": "The exact skill name from the available skills list."
+              "description": "The exact skill name from the available skills list. Provide either name or query."
+            },
+            "query": {
+              "type": "string",
+              "description": "Free-text search over skill names and descriptions; returns matching names without loading bodies."
             }
-          },
-          "required": [
-            "name"
-          ]
+          }
         }
       },
       {

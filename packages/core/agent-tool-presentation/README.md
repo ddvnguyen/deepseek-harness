@@ -27,7 +27,7 @@ Existing [agent presets](../../preset/agent-preset-registry/README.md) can keep 
 <a id="use-this-package"></a>
 ## Use this package
 
-Add this row to an agent preset to fix how every agent joined to that preset sees its tools. `native` presents each visible tool schema as a function definition; `ptc` presents only the `run_code` transport plus a generated SDK and the rule that only `run_code` may be called directly. Agents that declare nothing inherit the nearest executor mounted in their composition.
+Add this row to an agent preset to fix how every agent joined to that preset sees its tools. `native` presents each visible tool schema as a function definition; `ptc` presents only the `run_code` transport plus a generated SDK and the rule that only `run_code` may be called directly; `codemode` presents `run_code` plus a core-only SDK with on-demand `codemode` discovery helpers inside the sandbox. Agents that declare nothing inherit the nearest executor mounted in their composition.
 
 ### Add the row to a preset
 
@@ -39,7 +39,7 @@ Add this row to an agent preset to fix how every agent joined to that preset see
 
 | Field | Default | Meaning |
 |---|---|---|
-| `mode` | required | `native` — every schema; `ptc` — `run_code` plus generated SDK |
+| `mode` | required | `native` — every schema; `ptc` — `run_code` plus generated SDK; `codemode` — `run_code` plus core-only SDK with sandbox discovery |
 
 The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-agent-tool-presentation) is the exhaustive source for every accepted field. `mode` is required rather than defaulted because a preset without this row inherits the deployment default.
 
