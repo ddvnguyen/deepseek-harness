@@ -1,17 +1,17 @@
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
-import SessionStore from '@deepseek-ai/dsh-session'
+import SessionStore, { SESSION_FORMAT_VERSION } from '@deepseek-ai/dsh-session'
 import { SessionAlreadyOwnedError } from '@deepseek-ai/dsh-session-persistence'
 import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
 import { describe, expect, it, vi, afterEach } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { SessionId } from '@deepseek-ai/dsh-session'
+import type { SessionHeader, SessionId } from '@deepseek-ai/dsh-session'
 import { ApiSessionAgentController } from '../src/agent.ts'
 import { SessionCommandController } from '../src/commands.ts'
 import { ExternalWriterRegistry } from '../src/external-writers.ts'
 import type { SessionRequestId } from '../src/types.ts'
-import { installSessionReadTestServices, testSessionPersistence } from './test-remote.ts'
+import { createSessionTestController, installSessionReadTestServices, testSessionPersistence } from './test-remote.ts'
 
 const SESSION = brandString<SessionId>('external-session')
 const USER_SOURCE = { kind: 'user', rpcId: 'req-1' as SessionRequestId } as const
@@ -183,5 +183,43 @@ describe('ExternalWriterRegistry', () => {
     await expect(controller.prompt(promptRequest([{ type: 'text', text: 'hello' }]), USER_SOURCE)).resolves.toEqual({ accepted: true })
     expect(first).not.toHaveBeenCalled()
     expect(second).toHaveBeenCalledTimes(1)
+  })
+
+  it('is provided by the composed SessionController and accepts a writer-held prompt through it', async () => {
+    const ctx = new Context()
+    roots.push(ctx)
+    await ctx.plugin(SessionStore)
+    await ctx.plugin(SessionProjectionRegistry)
+    await ctx.plugin(AgentRegistry)
+    const header: SessionHeader = {
+      version: SESSION_FORMAT_VERSION, id: SESSION, createdAt: 1, cwd: '/workspace', isSeeded: false,
+    }
+    ctx.provide('sessionPersistence', testSessionPersistence(ctx, {
+      list: () => Promise.resolve([header]),
+      inspect: () => Promise.resolve({ meta: header, events: [] }),
+    }) as never)
+    const controller = await createSessionTestController(ctx, {
+      defaultModelSelection: () => ({ provider: 'fixture', model: 'fixture-model' }),
+      cwd: '/workspace',
+    })
+    const registry = ctx.get('externalWriters')
+    if (registry === undefined) throw new Error('composed SessionController did not provide externalWriters')
+    expect(registry).toBeInstanceOf(ExternalWriterRegistry)
+
+    ctx.sessions.create(SESSION, { meta: { cwd: '/workspace' } })
+    vi.spyOn(ctx.agents, 'resume').mockRejectedValue(new SessionAlreadyOwnedError(SESSION))
+    const signal = new AbortController().signal
+    // The initially empty registry changes nothing.
+    await expectFailure(controller.prompt(promptRequest([{ type: 'text', text: 'hello' }]), signal), 'session/writer-held')
+
+    const delegate = vi.fn(() => ({ status: 'accepted' as const }))
+    registry.register(delegate)
+    await expect(controller.prompt(promptRequest([{ type: 'text', text: 'hello' }]), signal)).resolves.toEqual({ accepted: true })
+    expect(delegate).toHaveBeenCalledWith({
+      sessionId: SESSION,
+      requestId: 'req-1',
+      mode: 'queue',
+      content: [{ type: 'text', text: 'hello' }],
+    })
   })
 })
