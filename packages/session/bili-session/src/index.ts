@@ -65,14 +65,23 @@ declare module '@deepseek-ai/dsh-session-projection/types' {
 export const BILI_CONTEXT_TOOL_NAMES = ['compress', 'decompress', 'acp_status'] as const
 
 /** Folded bili selection for one Session: `false` until a selection event turns it on. */
+interface BiliContextState {
+  selected?: boolean
+  locked: boolean
+}
+
 const biliContextProjectionDefinition = {
   key: 'biliContext',
-  stateVersion: 1,
-  stateSchema: z.boolean(),
-  init: () => false,
-  apply: (state: boolean, event: SessionEvent) => event.type === 'bili-context/selected' ? event.data.enabled : state,
-  wire: { viewSchema: z.boolean(), view: (state: boolean) => state },
-} satisfies ProjectionDefinition<'biliContext', boolean>
+  stateVersion: 2,
+  stateSchema: z.object({ selected: z.boolean().optional(), locked: z.boolean() }),
+  init: () => ({ locked: false }),
+  apply: (state, event) => {
+    if (event.type === 'bili-context/selected') return { ...state, selected: event.data.enabled }
+    if (event.type === 'turn/start') return state.locked ? state : { ...state, locked: true }
+    return state
+  },
+  wire: { viewSchema: z.boolean(), view: state => state.selected ?? false },
+} satisfies ProjectionDefinition<'biliContext', BiliContextState>
 
 /** Read face for the Loader entry list, used only to tell whether the
  *  `bili-native` entry is composed in this process. */
@@ -84,7 +93,7 @@ interface LoaderEntriesFace {
 export class BiliContextService extends Service {
   static inject = ['sessionProjections']
 
-  private projectionHandle!: ProjectionHandle<boolean>
+  private projectionHandle!: ProjectionHandle<BiliContextState>
 
   /** Live tool-restriction disposers, one per gated Agent. Re-selection lifts
    *  the previous restriction through its disposer before re-applying. */
@@ -146,7 +155,7 @@ export class BiliContextService extends Service {
    * @returns the Session's recorded selection, defaulting to off.
    */
   enabledFor(session: Session): boolean {
-    return this.projectionHandle.stateOf(session)
+    return this.projectionHandle.stateOf(session).selected ?? false
   }
 
   /**
@@ -155,11 +164,7 @@ export class BiliContextService extends Service {
    * @returns the last-selected value, or `undefined` before any selection event.
    */
   selectionOf(session: Session): boolean | undefined {
-    let selected: boolean | undefined
-    for (const event of session.snapshotEvents()) {
-      if (event.type === 'bili-context/selected') selected = event.data.enabled
-    }
-    return selected
+    return this.projectionHandle.stateOf(session).selected
   }
 
   /**
@@ -168,7 +173,7 @@ export class BiliContextService extends Service {
    * @returns `true` once any `turn/start` exists in the Session log.
    */
   isLocked(session: Session): boolean {
-    return session.snapshotEvents().some(event => event.type === 'turn/start')
+    return this.projectionHandle.stateOf(session).locked
   }
 
   /**

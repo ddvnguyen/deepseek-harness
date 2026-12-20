@@ -930,6 +930,7 @@ applyToAgent(agent: Agent): void
 Types: [Agent](core.md) · [SessionId](core.md)
 
 Source: [`packages/session/bili-session/src/index.ts`](../../packages/session/bili-session/src/index.ts)
+
 <a id="ctxexternalwriters--externalwriterregistry"></a>
 
 ### `ctx.externalWriters` — `ExternalWriterRegistry`

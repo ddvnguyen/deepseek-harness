@@ -100,7 +100,7 @@ describe('biliContext selection', () => {
     bili.select(session, true)
     session.append('turn/start', { turn: 1 })
     expect(bili.isLocked(session)).toBe(true)
-    expect(() => bili.select(session, false)).toThrow(/locked after the first turn/)
+    expect(() => { bili.select(session, false; }).toThrow/locked after the first turn/)
     expect(bili.enabledFor(session)).toBe(true)
   })
 
@@ -113,7 +113,7 @@ describe('biliContext selection', () => {
     const resumed = ctx.sessions.create(SessionId('resumed'), { seed: original.snapshotEvents() })
     expect(bili.enabledFor(resumed)).toBe(true)
     expect(ctx.sessionProjections.snapshot(resumed).values.biliContext).toBe(true)
-    expect(() => bili.select(resumed, false)).toThrow(/locked/)
+    expect(() => { bili.select(resumed, false; }).toThrow/locked/)
   })
 })
 

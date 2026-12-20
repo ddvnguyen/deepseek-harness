@@ -170,45 +170,45 @@ export function AgentPresetSeat({
     <>
       <span className={css.heroRow}>
         {ready && <Menu
-        open={open && options.length > 0}
-        onClose={() => { setOpen(false) }}
-        items={options.map((option) => {
-          const text = presetDisplayText(option, t)
-          return {
-            id: option.id,
-            // Name and description together: the id alone never says what a
-            // preset does, which is why the roster carries display copy.
-            label: (
-              <span className={css.item}>
-                <span className={css.itemName}>{text.name}</span>
-                <span className={css.itemDesc}>{text.description ?? t('noDescription')}</span>
-              </span>
-            ),
-          }
-        })}
-        selectedId={state.current}
-        onSelect={(id) => {
-          setOpen(false)
-          void select(id)
-        }}
-        align="start"
-        portal
-        className={css.menuAnchor}
-        anchor={(
-          <button
-            type="button"
-            className={css.seat}
-            aria-haspopup="menu"
-            aria-expanded={open && options.length > 0}
-            title={(typeof state.error === 'object' ? state.error?.reason : state.error) ?? t('seatHint')}
-            disabled={state.busy || options.length === 0}
-            onClick={() => { setOpen(value => !value) }}
-          >
-            <IconAgentPresetOutlineRegular className={introducing ? `${css.seatIcon} ${css.introIcon}` : css.seatIcon} />
-            <span className={css.seatLabel}>{shownLabel}</span>
-            <IconChevronDownOutlineRegular className={css.chevron} />
-          </button>
-        )}
+          open={open && options.length > 0}
+          onClose={() => { setOpen(false) }}
+          items={options.map((option) => {
+            const text = presetDisplayText(option, t)
+            return {
+              id: option.id,
+              // Name and description together: the id alone never says what a
+              // preset does, which is why the roster carries display copy.
+              label: (
+                <span className={css.item}>
+                  <span className={css.itemName}>{text.name}</span>
+                  <span className={css.itemDesc}>{text.description ?? t('noDescription')}</span>
+                </span>
+              ),
+            }
+          })}
+          selectedId={state.current}
+          onSelect={(id) => {
+            setOpen(false)
+            void select(id)
+          }}
+          align="start"
+          portal
+          className={css.menuAnchor}
+          anchor={(
+            <button
+              type="button"
+              className={css.seat}
+              aria-haspopup="menu"
+              aria-expanded={open && options.length > 0}
+              title={(typeof state.error === 'object' ? state.error?.reason : state.error) ?? t('seatHint')}
+              disabled={state.busy || options.length === 0}
+              onClick={() => { setOpen(value => !value) }}
+            >
+              <IconAgentPresetOutlineRegular className={introducing ? `${css.seatIcon} ${css.introIcon}` : css.seatIcon} />
+              <span className={css.seatLabel}>{shownLabel}</span>
+              <IconChevronDownOutlineRegular className={css.chevron} />
+            </button>
+          )}
         />}
         <button
           type="button"

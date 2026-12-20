@@ -49,8 +49,7 @@ describe('web bundle bili wiring', () => {
     expect(patches.find(patch => patch.id === 'compaction-basic')?.config).toMatchObject({ auto: true })
   })
 
-  it('disables the bundle compaction gate and clears preset gate injects', () => {
-    expect(patches.find(patch => patch.id === 'bili-compaction-gate')?.disabled).toBe(true)
+  it('clears preset gate injects (gate disable rides the profile layer when billion is mounted)', () => {
     for (const id of ['preset-standard', 'preset-ptc', 'preset-minimal', 'preset-cordis']) {
       expect(patches.find(patch => patch.id === id)?.inject).toEqual([])
     }
@@ -85,11 +84,12 @@ describe('web bundle bili wiring', () => {
     const composed = applyEntryPatches([], [
       ...loadPatches('../../../bundle/base/cordis.patch.yml'),
       ...loadOverlayPatches('bili-wiring', fileURLToPath(new URL('../node_modules/billion-context/dsh.bundle.patch.yml', import.meta.url))),
-      ...patches,
       ...loadPatches('../presets/standard.patch.yml'),
       ...loadPatches('../presets/ptc.patch.yml'),
       ...loadPatches('../presets/minimal.patch.yml'),
       ...loadPatches('../presets/cordis.patch.yml'),
+      ...patches,
+      ...loadPatches('./fixtures/profile-layer.patch.yml'),
     ], warn)
     const byId = rowsById(composed)
 

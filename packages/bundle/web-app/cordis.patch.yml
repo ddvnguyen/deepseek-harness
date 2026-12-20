@@ -617,8 +617,6 @@
 # where `bili-native` is composed. The preset-nested rows above therefore run
 # stock for OFF sessions. These override rows must apply after the
 # billion-context bundle layer in the profile's bundle order.
-- id: bili-compaction-gate
-  disabled: true
 
 - id: preset-standard
   inject: []
