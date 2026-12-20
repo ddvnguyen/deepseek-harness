@@ -31,6 +31,8 @@ External packages installed for runtime use or embedded in distributed Host or b
 
 | Package | License |
 | --- | --- |
+| [`@a2ui/react`](https://github.com/a2ui-project/a2ui) | Apache-2.0 |
+| [`@a2ui/web_core`](https://github.com/a2ui-project/a2ui) | Apache-2.0 |
 | [`@agentclientprotocol/sdk`](https://github.com/agentclientprotocol/typescript-sdk) | Apache-2.0 |
 | [`@anthropic-ai/claude-agent-sdk`](https://github.com/anthropics/claude-agent-sdk-typescript) | SEE LICENSE IN README.md |
 | [`@anthropic-ai/sdk`](https://github.com/anthropics/anthropic-sdk-typescript) | MIT |
