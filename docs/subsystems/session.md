@@ -871,6 +871,32 @@ type SessionLogUploadExclusion = (request: SessionLogUploadRequest) => boolean
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxexternalwriters--externalwriterregistry"></a>
+
+### `ctx.externalWriters` — `ExternalWriterRegistry`
+
+Optional host registry of external writer delegates, provided as `ctx.externalWriters` by the Session Controller, which registers an initially empty registry on init.
+
+A deployment without a registered delegate behaves exactly as before: a prompt for a Session whose writer is held elsewhere fails with `session/writer-held`. A host plugin that owns Sessions outside the local writer (for example a task runner holding the writer in another process) registers a delegate to claim those prompts instead.
+
+```ts cordis-catalog
+/**
+ * Register one delegate, consulted in registration order.
+ * @param delegate - delegate consulted for prompts the local writer cannot admit.
+ * @returns disposer removing the delegate; safe to call more than once.
+ */
+register(delegate: ExternalWriterDelegate): () => void
+
+/**
+ * Offer one claim to delegates in registration order.
+ * @param claim - Session, prompt identity, mode, and text-only content.
+ * @returns the first accepted or rejected outcome, or unclaimed when no delegate claims it.
+ */
+async claim(claim: ExternalWriterClaim): Promise<ExternalWriterClaimResult>
+```
+
+Source: [`packages/api/session-controller/src/external-writers.ts`](../../packages/api/session-controller/src/external-writers.ts)
+
 <a id="ctxsessioncontroller--sessioncontroller"></a>
 
 ### `ctx.sessionController` — `SessionController`

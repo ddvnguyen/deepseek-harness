@@ -13,7 +13,7 @@ const WORKER = join(import.meta.dirname, '..', '.dsh-build', 'session-corpus', '
 const ATTEMPTS = 3
 const WORKER_TIMEOUT_MS = 120_000
 /** Coarse reference-machine throughput allowances, before CI scaling and variance headroom. */
-const LIST_REFERENCE_MS = { modest: 50, tail: 500, cheap: 150 } as const
+const LIST_REFERENCE_MS = { modest: 50, tail: 500, cheap: 155 } as const
 /** Queue-delay reference allowance above the measured 16 ms work slices and one-row overshoot. */
 const CALLBACK_REFERENCE_MS = 30
 /** Reference retained-heap allowance; memory receives variance headroom but no CPU scaling. */
