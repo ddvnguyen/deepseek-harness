@@ -171,6 +171,10 @@ export const ja = {
   'createPluginChecking': 'クリエイターモードが利用可能か確認中',
   'createPluginUnavailable': '一時的に利用できません。このメニューを開き直して再試行してください',
   'createPluginMissing': 'この構成にはクリエイターモードが含まれていません',
+  biliToggleHint: '新しいタスクで bili により圧縮するかどうかを選択します',
+  biliHeaderHint: 'このタスク開始時に選ばれた bili モード',
+  biliOn: 'bili オン',
+  biliOff: 'bili オフ',
 } satisfies Record<keyof typeof en, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -216,6 +220,10 @@ export const es = {
   createPluginUnavailable: 'Temporalmente no disponible. Vuelve a abrir este menú para volver a intentarlo.',
   createPluginMissing: 'El modo creador no está incluido en esta configuración.',
 
+  biliToggleHint: 'Elige si bili comprime esta nueva tarea',
+  biliHeaderHint: 'Modo bili elegido al iniciar esta tarea',
+  biliOn: 'bili activado',
+  biliOff: 'bili desactivado',
 } satisfies Record<keyof typeof en, string>
 
 /** French dictionary, checked against the English keys. */
@@ -261,6 +269,10 @@ export const fr = {
   createPluginUnavailable: 'Temporairement indisponible. Rouvrez ce menu pour réessayer',
   createPluginMissing: "Le mode Créateur n'est pas inclus dans cette configuration",
 
+  biliToggleHint: 'Choisir si bili compresse cette nouvelle tâche',
+  biliHeaderHint: 'Mode bili choisi au démarrage de cette tâche',
+  biliOn: 'bili activé',
+  biliOff: 'bili désactivé',
 } satisfies Record<keyof typeof en, string>
 
 /** German dictionary, checked against the English keys. */
@@ -306,6 +318,10 @@ export const de = {
   createPluginUnavailable: 'Vorübergehend nicht verfügbar. Öffnen Sie dieses Menü erneut, um es erneut zu versuchen',
   createPluginMissing: 'Der Creator-Modus ist in dieser Konfiguration nicht enthalten',
 
+  biliToggleHint: 'Wählen, ob bili diese neue Aufgabe komprimiert',
+  biliHeaderHint: 'Beim Start dieser Aufgabe gewählter Bili-Modus',
+  biliOn: 'bili an',
+  biliOff: 'bili aus',
 } satisfies Record<keyof typeof en, string>
 
 /** Russian dictionary, checked against the English keys. */
@@ -351,6 +367,10 @@ export const ru = {
   createPluginUnavailable: 'Временно недоступен. Откройте это меню еще раз, чтобы повторить попытку.',
   createPluginMissing: 'Режим Creator не включен в эту конфигурацию.',
 
+  biliToggleHint: 'Выбрать, сжимает ли bili эту новую задачу',
+  biliHeaderHint: 'Режим bili, выбранный при запуске этой задачи',
+  biliOn: 'bili включён',
+  biliOff: 'bili выключен',
 } satisfies Record<keyof typeof en, string>
 
 /** Portuguese dictionary, checked against the English keys. */
@@ -396,4 +416,8 @@ export const pt = {
   createPluginUnavailable: 'Temporariamente indisponível. Reabra este menu para tentar novamente',
   createPluginMissing: 'O modo criador não está incluído nesta configuração',
 
+  biliToggleHint: 'Escolha se o bili compacta esta nova tarefa',
+  biliHeaderHint: 'Modo bili escolhido ao iniciar esta tarefa',
+  biliOn: 'bili ativo',
+  biliOff: 'bili desativado',
 } satisfies Record<keyof typeof en, string>

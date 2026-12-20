@@ -6,7 +6,6 @@ import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import type { Agent, AgentFactory } from '@deepseek-ai/dsh-agent'
-import { turnBoundaryProjectionDefinition } from '@deepseek-ai/dsh-agent-loop'
 import BiliContextService from '@deepseek-ai/dsh-bili-session'
 import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
@@ -77,7 +76,6 @@ async function harness(options: { bili?: boolean } = {}) {
     defaultModelSelection: () => ({ provider: 'test', model: 'test-model' }),
     cwd,
   })
-  ctx.sessionProjections.register(turnBoundaryProjectionDefinition)
   if (options.bili !== false) await ctx.plugin(BiliContextService)
   const bili = options.bili === false ? undefined : ctx.biliContext
   const selectedValues = (id: SessionId): unknown[] => {
