@@ -11,13 +11,13 @@
  * pinned by lease.two-process.e2e.ts.
  */
 
-import { existsSync } from 'node:fs'
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { existsSync, mkdirSync } from 'node:fs'
+import { mkdtemp, open, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import { SESSION_FORMAT_VERSION, SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
+import { SESSION_FORMAT_VERSION, type SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
 import type { SessionHeader } from '@deepseek-ai/dsh-session'
 import {
   SessionAlreadyExistsError,
@@ -26,9 +26,10 @@ import {
 } from '@deepseek-ai/dsh-session-persistence'
 import type { SessionPersistence } from '@deepseek-ai/dsh-session-persistence'
 import * as JsonlSessionPersistence from '../src/index.ts'
-import { LEASE_FILENAME, SessionWriteLease } from '../src/lease.ts'
+import { externalWriterLeaseProbe, LEASE_FILENAME, SessionWriteLease } from '../src/lease.ts'
 import type { JsonlSessionHandle } from '../src/storage.ts'
 import { sessionDir } from '../src/format.ts'
+import { brandString } from '@deepseek-ai/dsh-brand'
 
 // The lock's base name, duplicated for the hoisted mock factories: they run
 // while `../src/lease.ts` is still evaluating, before LEASE_FILENAME exists.
@@ -105,6 +106,8 @@ const dirs: string[] = []
 const contexts: Context[] = []
 
 afterEach(async () => {
+  vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   refuse.lockOpen = false
   refuse.flock = false
   refuse.flockBusy = false
@@ -116,7 +119,7 @@ afterEach(async () => {
 })
 
 function meta(id: string, cwd = '/work'): SessionHeader {
-  return { version: SESSION_FORMAT_VERSION, id: SessionId(id), createdAt: 1_000, cwd, isSeeded: false }
+  return { version: SESSION_FORMAT_VERSION, id: brandString<SessionId>(id), createdAt: 1_000, cwd, isSeeded: false }
 }
 
 async function freshRoot(): Promise<string> {
@@ -133,7 +136,7 @@ async function mount(root: string): Promise<SessionPersistence> {
 }
 
 function lockPath(root: string, id: string, cwd = '/work'): string {
-  return join(sessionDir(root, cwd, SessionId(id)), LEASE_FILENAME)
+  return join(sessionDir(root, cwd, brandString<SessionId>(id)), LEASE_FILENAME)
 }
 
 /**
@@ -155,6 +158,14 @@ const EVENTS = [
 ] as const
 
 describe('cross-process write lock', () => {
+  it('reports no lease for missing or not-yet-materialized sessions', async () => {
+    const backend = await mount(await freshRoot())
+    expect(await backend.writeLease(brandString<SessionId>('missing'))).toBeUndefined()
+    const pending = await backend.create(meta('pending'))
+    expect(await backend.writeLease(brandString<SessionId>('pending'))).toBeUndefined()
+    await pending.close()
+  })
+
   it('excludes a second instance while the holder is live, and admits it after close', async () => {
     const root = await freshRoot()
     const first = await mount(root)
@@ -166,7 +177,7 @@ describe('cross-process write lock', () => {
     // the materialized duplicate is an existence fact, the write open an
     // ownership one.
     await expect(second.create(meta('excluded'))).rejects.toBeInstanceOf(SessionAlreadyExistsError)
-    await expect(second.open(SessionId('excluded'), 'write')).rejects.toBeInstanceOf(SessionAlreadyOwnedError)
+    await expect(second.open(brandString<SessionId>('excluded'), 'write')).rejects.toBeInstanceOf(SessionAlreadyOwnedError)
     // Unmaterialized creates hold no lock and leave no artifact, so a rival
     // instance's create succeeds; the collision surfaces at the loser's first
     // materializing write, where the winner already holds the lock.
@@ -177,7 +188,7 @@ describe('cross-process write lock', () => {
     await pendingLoser.close()
     await pendingWinner.close()
     // Reads never touch the lock.
-    const reader = await second.open(SessionId('excluded'), 'read')
+    const reader = await second.open(brandString<SessionId>('excluded'), 'read')
     expect((await reader.read()).events.map(event => event.seq)).toEqual([0, 1])
     await reader.close()
 
@@ -185,7 +196,7 @@ describe('cross-process write lock', () => {
     // POSIX keeps the materialized session's lock file (Windows locks a kernel
     // object with no filesystem footprint); the kernel lock itself is gone.
     if (process.platform !== 'win32') expect(existsSync(lockPath(root, 'excluded'))).toBe(true)
-    const reopened = await second.open(SessionId('excluded'), 'write')
+    const reopened = await second.open(brandString<SessionId>('excluded'), 'write')
     await reopened.append([{ type: 'turn/start', seq: SessionSeq(2), time: 3, data: { turn: 2 } }])
     await reopened.close()
   })
@@ -200,7 +211,7 @@ describe('cross-process write lock', () => {
     // The documented escape hatch for a live-but-stuck holder: deleting the
     // lock file orphans the held inode, and a successor locks the fresh one.
     await rm(lockPath(root, 'wedged'))
-    const successor = await second.open(SessionId('wedged'), 'write')
+    const successor = await second.open(brandString<SessionId>('wedged'), 'write')
     await successor.append([{ type: 'turn/start', seq: SessionSeq(2), time: 3, data: { turn: 2 } }])
     await successor.close()
     await wedged.close()
@@ -209,7 +220,7 @@ describe('cross-process write lock', () => {
   it('write-opening an absent session leaves no lock residue', async () => {
     const root = await freshRoot()
     const backend = await mount(root)
-    await expect(backend.open(SessionId('absent'), 'write')).rejects.toBeInstanceOf(SessionPersistenceNotFoundError)
+    await expect(backend.open(brandString<SessionId>('absent'), 'write')).rejects.toBeInstanceOf(SessionPersistenceNotFoundError)
     expect(existsSync(join(root, LEASE_FILENAME))).toBe(false)
   })
 
@@ -221,7 +232,7 @@ describe('cross-process write lock', () => {
     await writer.close()
     // The project directory exists but the id's session directory does not:
     // the generation scan reports absence rather than misreading a sibling.
-    await expect(backend.open(SessionId('absent-sibling'), 'write')).rejects.toBeInstanceOf(SessionPersistenceNotFoundError)
+    await expect(backend.open(brandString<SessionId>('absent-sibling'), 'write')).rejects.toBeInstanceOf(SessionPersistenceNotFoundError)
   })
 
   it('a never-materialized create leaves no filesystem footprint at all', async () => {
@@ -233,7 +244,7 @@ describe('cross-process write lock', () => {
     expect(existsSync(join(lockPath(root, 'erased'), '..'))).toBe(false)
     await handle.close()
     expect(existsSync(join(lockPath(root, 'erased'), '..'))).toBe(false)
-    await expect(backend.stat(SessionId('erased'))).resolves.toBeUndefined()
+    await expect(backend.stat(brandString<SessionId>('erased'))).resolves.toBeUndefined()
   })
 
   it('materialization publishes the lock before the first log bytes and keeps it on the handle', async () => {
@@ -244,11 +255,11 @@ describe('cross-process write lock', () => {
     await creator.append([...EVENTS])
     // The materializing append acquired and retained the lock.
     if (process.platform !== 'win32') expect(existsSync(lockPath(root, 'lazy-lock'))).toBe(true)
-    await expect(second.open(SessionId('lazy-lock'), 'write')).rejects.toBeInstanceOf(SessionAlreadyOwnedError)
+    await expect(second.open(brandString<SessionId>('lazy-lock'), 'write')).rejects.toBeInstanceOf(SessionAlreadyOwnedError)
     // A later append reuses the held lock rather than re-acquiring.
     await creator.append([{ type: 'turn/start', seq: SessionSeq(2), time: 3, data: { turn: 2 } }])
     await creator.close()
-    const reopened = await second.open(SessionId('lazy-lock'), 'write')
+    const reopened = await second.open(brandString<SessionId>('lazy-lock'), 'write')
     await reopened.close()
   })
 
@@ -258,7 +269,7 @@ describe('cross-process write lock', () => {
     const second = await mount(root)
     const creator = await first.create(meta('flush-lock'))
     await creator.flush()
-    await expect(second.open(SessionId('flush-lock'), 'write')).rejects.toBeInstanceOf(SessionAlreadyOwnedError)
+    await expect(second.open(brandString<SessionId>('flush-lock'), 'write')).rejects.toBeInstanceOf(SessionAlreadyOwnedError)
     await creator.close()
   })
 
@@ -270,7 +281,7 @@ describe('cross-process write lock', () => {
     await writer.close()
 
     refuse.lockOpen = true
-    await expect(backend.open(SessionId('open-blocked'), 'write')).rejects.toThrow(/EACCES/)
+    await expect(backend.open(brandString<SessionId>('open-blocked'), 'write')).rejects.toThrow(/EACCES/)
   })
 
   it.skipIf(process.platform === 'win32')('surfaces a non-contention flock failure', async () => {
@@ -281,7 +292,7 @@ describe('cross-process write lock', () => {
     await writer.close()
 
     refuse.flock = true
-    await expect(backend.open(SessionId('flock-blocked'), 'write')).rejects.toThrow(/EACCES/)
+    await expect(backend.open(brandString<SessionId>('flock-blocked'), 'write')).rejects.toThrow(/EACCES/)
   })
 
   it.skipIf(process.platform === 'win32')('maps the EWOULDBLOCK contention spelling to already-owned', async () => {
@@ -293,7 +304,7 @@ describe('cross-process write lock', () => {
 
     // Some libcs spell flock(2) contention EWOULDBLOCK rather than EAGAIN.
     refuse.flockBusy = true
-    await expect(backend.open(SessionId('win-contended'), 'write')).rejects.toBeInstanceOf(SessionAlreadyOwnedError)
+    await expect(backend.open(brandString<SessionId>('win-contended'), 'write')).rejects.toBeInstanceOf(SessionAlreadyOwnedError)
   })
 
   it.skipIf(process.platform === 'win32')('surfaces a lock-path stat refusal from the inode verification', async () => {
@@ -304,7 +315,7 @@ describe('cross-process write lock', () => {
     await writer.close()
 
     refuse.lockStat = true
-    await expect(backend.open(SessionId('stat-blocked'), 'write')).rejects.toThrow(/EACCES/)
+    await expect(backend.open(brandString<SessionId>('stat-blocked'), 'write')).rejects.toThrow(/EACCES/)
   })
 
   it.skipIf(process.platform === 'win32')('retries when the locked inode is no longer the lock path, and wins on a stable pass', async () => {
@@ -317,7 +328,7 @@ describe('cross-process write lock', () => {
     // One churn (unlink+recreate under the verify stat) orphans the first
     // locked inode; the retry locks the fresh file and verifies clean.
     refuse.swapLockOnStat = 1
-    const reopened = await backend.open(SessionId('churned'), 'write')
+    const reopened = await backend.open(brandString<SessionId>('churned'), 'write')
     await reopened.append([{ type: 'turn/start', seq: SessionSeq(2), time: 3, data: { turn: 2 } }])
     await reopened.close()
   })
@@ -330,7 +341,7 @@ describe('cross-process write lock', () => {
     await writer.close()
 
     refuse.dropLockOnStat = true
-    const reopened = await backend.open(SessionId('vanished'), 'write')
+    const reopened = await backend.open(brandString<SessionId>('vanished'), 'write')
     await reopened.close()
   })
 
@@ -343,7 +354,7 @@ describe('cross-process write lock', () => {
 
     // Churn on every attempt: the bounded retry refuses rather than spinning.
     refuse.swapLockOnStat = 3
-    await expect(backend.open(SessionId('unstable'), 'write')).rejects.toBeInstanceOf(SessionAlreadyOwnedError)
+    await expect(backend.open(brandString<SessionId>('unstable'), 'write')).rejects.toBeInstanceOf(SessionAlreadyOwnedError)
   })
 
   it('a failing lock release still frees the in-process claim on close', async () => {
@@ -355,7 +366,7 @@ describe('cross-process write lock', () => {
     failReleaseOnce()
     await expect(holder.close()).rejects.toThrow(/injected release failure/)
     // The claim is freed despite the failed release: the id is not wedged.
-    const reopened = await backend.open(SessionId('release-fails'), 'write')
+    const reopened = await backend.open(brandString<SessionId>('release-fails'), 'write')
     await reopened.append([{ type: 'turn/start', seq: SessionSeq(2), time: 3, data: { turn: 2 } }])
     await reopened.close()
   })
@@ -374,7 +385,7 @@ describe('cross-process write lock', () => {
     await writeFile(join(dir, String(log)), `#${stored.slice(1)}`)
 
     failReleaseOnce()
-    const outcome = await backend.open(SessionId('open-and-release-fail'), 'write').then(() => undefined, (error: unknown) => error)
+    const outcome = await backend.open(brandString<SessionId>('open-and-release-fail'), 'write').then(() => undefined, (error: unknown) => error)
     expect(outcome).toBeInstanceOf(AggregateError)
     const errors = (outcome as AggregateError).errors as Error[]
     expect(errors).toHaveLength(2)
@@ -382,7 +393,7 @@ describe('cross-process write lock', () => {
     expect(String(errors[1])).toMatch(/injected release failure/)
     // The original diagnostic survives, and the claim is freed: the next
     // attempt reports the corruption again rather than a phantom owner.
-    await expect(backend.open(SessionId('open-and-release-fail'), 'write')).rejects.toThrow(/corrupt/i)
+    await expect(backend.open(brandString<SessionId>('open-and-release-fail'), 'write')).rejects.toThrow(/corrupt/i)
   })
 
   it('a drain failure and a release failure reject close as one AggregateError', async () => {
@@ -399,20 +410,20 @@ describe('cross-process write lock', () => {
     expect(outcome).toBeInstanceOf(AggregateError)
     expect((outcome as AggregateError).errors.map(String).join('\n')).toMatch(/drain refusal[\s\S]*release failure/)
     // Both failures reported, and the id is still not wedged.
-    const reopened = await backend.open(SessionId('drain-and-release-fail'), 'write')
+    const reopened = await backend.open(brandString<SessionId>('drain-and-release-fail'), 'write')
     await reopened.close()
   })
 
   it.skipIf(process.platform === 'win32')('release is idempotent and never removes the lock file', async () => {
     const root = await freshRoot()
     const dir = join(root, 'solo')
-    const lease = await SessionWriteLease.acquire(dir, SessionId('solo'))
+    const lease = await SessionWriteLease.acquire(dir, brandString<SessionId>('solo'))
     await lease.release()
     await lease.release()
     // The file survives every release, keeping the stable inode later
     // lockers verify against; the kernel lock died with the descriptor.
     expect(existsSync(join(dir, LOCK))).toBe(true)
-    const successor = await SessionWriteLease.acquire(dir, SessionId('solo'))
+    const successor = await SessionWriteLease.acquire(dir, brandString<SessionId>('solo'))
     await successor.release()
     expect(existsSync(join(dir, LOCK))).toBe(true)
   })
@@ -430,5 +441,108 @@ describe('cross-process write lock', () => {
     }
     await a.close()
     await b.close()
+  })
+})
+
+/** Raw ppid record parser matching the acquire contract: first line pid. */
+async function readLockFile(dir: string): Promise<string | undefined> {
+  try {
+    return await readFile(join(dir, LOCK), 'utf8')
+  } catch {
+    return undefined
+  }
+}
+
+describe.skipIf(process.platform === 'win32')('lease holder record and liveness probe', () => {
+  it('treats an inaccessible process as live and malformed or oversized pids by lock age', async () => {
+    const dir = join(await freshRoot(), 'unknown-holder')
+    mkdirSync(dir, { recursive: true })
+    const lock = join(dir, LOCK)
+    await writeFile(lock, '12345\nexternal\n')
+    const kill = vi.spyOn(process, 'kill').mockImplementation(() => {
+      throw Object.assign(new Error('permission denied'), { code: 'EPERM' })
+    })
+    expect(await externalWriterLeaseProbe(dir)).toEqual({ running: true, processId: 12345, owner: 'external' })
+    kill.mockRestore()
+    for (const record of ['not-a-pid\n', '999999999999999999\n']) {
+      await writeFile(lock, record)
+      expect(await externalWriterLeaseProbe(dir)).toEqual({ running: true })
+    }
+    refuse.lockStat = true
+    expect(await externalWriterLeaseProbe(dir)).toBeUndefined()
+  })
+
+  it('omits an owner when the environment label contains only whitespace', async () => {
+    vi.stubEnv('DSH_SESSION_OWNER', ' \n\t ')
+    const dir = join(await freshRoot(), 'empty-owner')
+    const lease = await SessionWriteLease.acquire(dir, brandString<SessionId>('empty-owner'))
+    expect(await readLockFile(dir)).toBe(`${process.pid}\n`)
+    await lease.release()
+  })
+
+  it('an acquired lock records the holder pid, and release settles the probe', async () => {
+    const dir = join(await freshRoot(), 'solo')
+    const lease = await SessionWriteLease.acquire(dir, brandString<SessionId>('recorded'))
+    expect(await readLockFile(dir)).toBe(`${process.pid}\n`)
+    expect(await externalWriterLeaseProbe(dir)).toMatchObject({ running: true })
+    await lease.release()
+    expect(await readLockFile(dir)).toBe('0\n')
+    expect(await externalWriterLeaseProbe(dir)).toBeUndefined()
+  })
+
+  it('a contended second opener leaves the live holder\'s record intact', async () => {
+    const dir = join(await freshRoot(), 'solo')
+    const holder = await SessionWriteLease.acquire(dir, brandString<SessionId>('contended-record'))
+    // The failed acquisition must not have erased the holder's record.
+    expect(await readLockFile(dir)).toBe(`${process.pid}\n`)
+    await expect(SessionWriteLease.acquire(dir, brandString<SessionId>('contended-record'))).rejects.toBeInstanceOf(SessionAlreadyOwnedError)
+    expect(await readLockFile(dir)).toBe(`${process.pid}\n`)
+    expect(await externalWriterLeaseProbe(dir)).toMatchObject({ running: true })
+    await holder.release()
+  })
+
+  it('records the single-line owner label from the environment', async () => {
+    vi.stubEnv('DSH_SESSION_OWNER', ' label to keep\nsecond line dropped ')
+    const dir = join(await freshRoot(), 'solo')
+    expect(process.env.DSH_SESSION_OWNER).toContain('\n')
+    const lease = await SessionWriteLease.acquire(dir, brandString<SessionId>('labeled'))
+    expect(await readLockFile(dir)).toBe(`${process.pid}\nlabel to keep second line dropped\n`)
+    vi.unstubAllEnvs()
+    expect(await externalWriterLeaseProbe(dir)).toMatchObject({ running: true, owner: 'label to keep second line dropped' })
+    await lease.release()
+  })
+
+  it('probes an unrunnable pid record as settled, and a record-less lock rides the mtime grace', async () => {
+    const stale = join(await freshRoot(), 'stale')
+    mkdirSync(stale, { recursive: true })
+    const staleHandle = await open(join(stale, LOCK), 'a')
+    await staleHandle.write(String(0x7ffffffe) + '\n') // beyond init's pid space: ESRCH for certain
+    await staleHandle.close()
+    expect(await externalWriterLeaseProbe(stale)).toBeUndefined()
+
+    const fresh = join(await freshRoot(), 'fresh')
+    mkdirSync(fresh, { recursive: true })
+    const marker = await open(join(fresh, LOCK), 'a')
+    await marker.close()
+    expect(await externalWriterLeaseProbe(fresh)).toMatchObject({ running: true })
+
+    const expired = join(await freshRoot(), 'expired')
+    mkdirSync(expired, { recursive: true })
+    const expiredMarker = await open(join(expired, LOCK), 'a')
+    await expiredMarker.close()
+    const past = new Date(1)
+    await utimes(join(expired, LOCK), past, past)
+    expect(await externalWriterLeaseProbe(expired)).toBeUndefined()
+  })
+
+  it('a torn record rides the mtime grace rather than claiming a live holder', async () => {
+    const dir = join(await freshRoot(), 'torn')
+    mkdirSync(dir, { recursive: true })
+    const handle = await open(join(dir, LOCK), 'a')
+    await handle.write(`${process.pid}\npartial label`)
+    await handle.close()
+    // No second newline: the record is unfinished but fresh; the mtime grace
+    // still claims a holder.
+    expect(await externalWriterLeaseProbe(dir)).toMatchObject({ running: true })
   })
 })

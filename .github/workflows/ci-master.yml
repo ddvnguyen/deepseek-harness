@@ -14,6 +14,7 @@ on:
           - larger-runner-benchmark
           - consolidated-runner-benchmark
           - ssh-helper
+          - wine
 
 # New master pushes and manual runs replace obsolete checks in this workflow/ref.
 # Standby drills share cancellation; use completed runs as readiness evidence.
@@ -49,9 +50,9 @@ jobs:
     secrets:
       DEEPSEEK_API_KEY_EXTERNAL: ${{ secrets.DEEPSEEK_API_KEY_EXTERNAL }}
 
-  # Wine runs once here, independently of the native serial standby aggregates.
+  # Wine runs on master pushes or an explicit suite=wine dispatch, independently of native standbys.
   windows:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/master') || (github.event_name == 'workflow_dispatch' && inputs.suite == 'wine')
     runs-on: ubuntu-latest
     name: windows node 24 / wine
     timeout-minutes: 15
@@ -151,6 +152,17 @@ jobs:
         with:
           fetch-depth: 0
 
+      # The self-hosted runner starts jobs under umask 002 with TMPDIR inside
+      # a group-writable directory; the spill-local POSIX trust checks reject
+      # their own fixtures there (M-272). Carve a private 0700 TMPDIR under
+      # runner.temp so runner cleanup still owns it.
+      - name: Use runner-owned temporary storage
+        run: |
+          private_tmp="${{ runner.temp }}/dsh-tmp-${{ github.run_id }}-${{ github.run_attempt }}"
+          mkdir -p "$private_tmp"
+          chmod 700 "$private_tmp"
+          echo "TMPDIR=$private_tmp" >> "$GITHUB_ENV"
+
       # Redirect the Node compile cache (enabled by pnpm and TypeScript) off
       # the root partition's /tmp before the first pnpm call in this lane.
       # see .github/workflows/ci.yml.
@@ -175,6 +187,12 @@ jobs:
       # step also proves that browser provisioning remains usable for failover.
       - name: Install Playwright Chromium and WebKit
         run: pnpm --filter @deepseek-ai/dsh-web-frontend exec playwright install chromium webkit
+
+      # Same libwoff1 gap as the PR snapshots job: the VM image lacks
+      # libwoff2dec.so.1.0.2 and self-hosted runners have no
+      # passwordless sudo, so use the pinned-payload script instead.
+      - name: Provide WebKit libwoff2 runtime
+        run: bash scripts/prepare-ci-webkit-woff.sh
 
       - name: Prepare bubblewrap (unrestrict userns)
         run: bash scripts/prepare-ci-bubblewrap.sh
@@ -494,6 +512,9 @@ jobs:
           console.log(JSON.stringify({ arch: process.arch, cpus: os.cpus().length,
           memoryGiB: Math.round(os.totalmem() / 2 ** 30) }))"
 
+      # No archive cache: this manual matrix includes the persistent 64/96-core
+      # fleet rows, and a `~` cache written by an ephemeral runner does not
+      # restore into the preparation directory there.
       - name: Install and prepare Linux
         if: matrix.platform == 'linux'
         run: |

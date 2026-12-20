@@ -113,16 +113,16 @@ interface SessionHandle extends AsyncDisposable {
 
 只读观察即 `open(id, 'read')`：句柄提供经过验证的连续前缀切片，绝不返回撕裂尾部，且同一句柄上的重复读取绝不会观察到比先前读取更旧的状态。持久化侧不存在已准备 Session 缓存：session-query 拥有自己的冷读缓存，按 `stat().revision` 变更令牌为每个 id 缓存一个已配平的冷 Session，仅在令牌变化时重新读取。该生命周期由[基于句柄的持久化 Agent Note](../../.agents/notes/implemented/architecture/2026-08-27-handle-based-session-persistence.zh.md)定义；已归档的 [Session 准备阶段记录](../../.agents/notes/archived/architecture/2026-08-05-session-preparation.md)记载了发布边界 `SessionPreparation` 最初的决策。
 
-## `SessionLocation`——拒绝诊断的产物目标
+## `SessionLocation`——每一 Session 的产物元数据
 
-`SessionLocation` 不是面向消费者的查询：日志访问走会话句柄的 `read`。它仅作为拒绝诊断存在，使 `SessionFormatUnsupportedError` 能指出本构建拒绝解读的原始日志。JSONL 提供其项目/会话目录内 transcript（文本记录）的绝对路径；没有逐会话工件的后端则不提供。
+`SessionLocation` 用于诊断与导出的观察元数据；日志访问仍走会话句柄的 `read`。已物化的持久化快照携带选中产物路径，`SessionFormatUnsupportedError` 也能指出本构建拒绝解读的原始日志。JSONL 提供其项目/会话目录内 transcript（文本记录）的绝对路径；没有逐会话工件的后端则不提供。
 
 ```ts type-equiv
 /**
- * A backend-resolved, per-session local artifact location. Carried only by
- * refusal diagnostics ({@link SessionFormatUnsupportedError}) so a user can
- * find the raw log a build refused to interpret; it is not a consumer-facing
- * query — log access goes through a session handle's `read`.
+ * A backend-resolved, per-Session local artifact path used by observational
+ * snapshots and refusal diagnostics. It names a backend target for the Session
+ * and does not authorize reads; log access still goes through a session
+ * handle's `read`. It is not persisted Session content.
  */
 interface SessionLocation {
   /** Backend-specific artifact kind, for example `jsonl`. */
@@ -156,7 +156,11 @@ interface SessionHeader {
   readonly createdAt: number
   /** Absolute working directory the session was created in (if any). */
   readonly cwd?: string
-  /** The session this one was forked from (seed lineage), if any. */
+  /**
+   * Direct creator of a subagent Session. Ordinary forks omit this field;
+   * historical ordinary forks may retain their source id here. Presence alone
+   * does not classify a Session as a subagent; use `origin` for that distinction.
+   */
   readonly parentSession?: SessionId
   /**
    * Whether this Session contains a fork-inherited event prefix. The exact prefix
@@ -181,6 +185,14 @@ interface SessionHeader {
    * would replay history the model can no longer act on.
    */
   readonly agentPreset?: string
+  /**
+   * Opaque label of the external producer that owns this session's write
+   * side (for example an external run bridge: "Multica run M-142"), stamped
+   * at create from the process environment. Presentation metadata only: the
+   * write lease — not this label — decides who may write, and a resumed
+   * session keeps its original header unchanged.
+   */
+  readonly externalOwner?: string
 }
 ```
 
@@ -219,6 +231,7 @@ interface CreateSessionOptions {
     readonly origin?: 'subagent'
     readonly delegationDepth?: number
     readonly agentPreset?: string
+    readonly externalOwner?: string
   }
 }
 ```
@@ -319,6 +332,20 @@ interface SessionPersistenceSnapshot {
   readonly eventCount?: number
   /** Physical artifact byte size, when the backend can provide it cheaply (JSONL); otherwise absent. */
   readonly sizeBytes?: number
+  /**
+   * Backend-resolved location of the selected materialized per-Session
+   * artifact, for diagnostics and export. Absent when the backend has no
+   * materialized per-Session file, including an unmaterialized pending Session.
+   */
+  readonly location?: SessionLocation
+  /**
+   * The session's write-lease probe ({@link SessionExternalWriterProbe}), when
+   * the backend can derive it from the artifact it just resolved without an
+   * extra id-resolution pass; absent otherwise, including routinely on
+   * unmaterialized sessions. Cheap listings read external liveness from here
+   * instead of one {@link SessionPersistence.writeLease} resolution per row.
+   */
+  readonly lease?: SessionExternalWriterProbe
 }
 ```
 
@@ -337,6 +364,25 @@ interface SessionPersistenceSnapshot {
 ## Cordis API
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+
+<a id="ctxdeepseekchatimport--deepseekchatimportservice"></a>
+
+### `ctx.deepseekChatImport` — `DeepseekChatImportService`
+
+Serves the owner-only export upload route and the limits the browser checks first.
+
+```ts cordis-catalog
+/**
+ * Report the limits the browser checks before uploading. Only the owner may
+ * import, so every other principal is refused.
+ * @param signal - Client cancellation or Remote withdrawal.
+ * @returns the largest accepted archive size.
+ * @throws {RemoteError} `deepseekChatImport/owner-only` for a caller that is not the owner.
+ */
+@Remote limits(signal: AbortSignal): DeepseekChatImportLimits
+```
+
+Source: [`packages/experimental/deepseek-chat-import/src/index.ts`](../../packages/experimental/deepseek-chat-import/src/index.ts)
 
 <a id="ctxsessionpersistence--sessionpersistence-abstract-seam"></a>
 
@@ -410,9 +456,41 @@ abstract stat(id: SessionId, options?: SessionPersistenceStatOptions): Promise<S
  * @returns one snapshot per stored session.
  */
 abstract list(options?: SessionPersistenceListOptions): Promise<readonly SessionPersistenceSnapshot[]>
+
+/**
+ * Probe whether an external process plausibly still holds this session's
+ * cross-process write lease. Backends that can answer (a kernel lock with a
+ * durable holder record) report liveness from the holder's pid when one is
+ * recorded, and from a bounded lock-file mtime grace when the record is
+ * missing or torn; a released or never-acquired lease reports `undefined`.
+ * Backends that cannot distinguish external holders return `undefined`,
+ * which means "no live external writer" for every consumer: the same
+ * read-only assumption every read has always made.
+ *
+ * The probe is best-effort by design: it never wakes, waits for, or
+ * expropriates a holder, and a live-but-recordless holder can read as
+ * stopped after the grace window. Readers use it to distinguish an active
+ * external writer from a crashed one; it is never proof of exit.
+ * @param id - the stored session to probe.
+ * @param options - optional cancellation.
+ * @returns the live external-writer probe, or `undefined` when no live
+ *   external writer is proven.
+ * @throws backend failures that make liveness unanswerable, minus routine
+ *   I/O refusals which report `undefined` (an unreadable lease proves nothing).
+ */
+writeLease( id: SessionId, options?: SessionPersistenceWriteLeaseOptions, ): Promise<SessionExternalWriterProbe | undefined>
 ```
 
 Types: [SessionId](core.zh.md)
 
 Source: [`packages/session/session-persistence/src/index.ts`](../../packages/session/session-persistence/src/index.ts)
 <!-- END GENERATED cordis-surface -->
+
+## 外部写入方探测的边界
+
+`writeLease` 在锁记录命名持有者 pid 时按 pid 优先作答（pid-primary）。这条规则带来两个边界，与 `packages/util/atomic-write` 的锁契约一致：
+
+- **被复用的 pid 在其存活期内会被读作“运行中”。** 写入方非干净退出（`kill -9`）后，锁记录保留其 pid；之后恰好得到同一 pid 的无关进程会让探测继续报告“运行中”，直到该 pid 退出或通过干净关闭以 `0` 释放标记覆盖记录。租约本身始终可靠：flock 被持有时新写入方无法取得锁，后来的获取者也不会在探测过程中抹掉存活持有者的记录，因此这个误报被限定在该 pid 的一个生命周期内，且只影响展示（持别视图可能显示一个它实际看不到的“运行中”）。
+- **不同 pid 命名空间的读取方会把存活持者读作“已退出”。** 探测的 `kill(pid, 0)` 在读取方自己的命名空间内执行：另一（非共享）命名空间中的持有者解析为 `ESRCH`，探测将其读作“未运行”，读取方退回 mtime 宽限窗口。dsh-z 与 Multica 守护进程目前共享同一主机 pid 命名空间，通道内得到的是 pid 真实的存活答复；命名空间化的读取方只在每次追加之后的宽限窗口内是正确的。
+
+两条边界都只影响展示：它们不改变谁可以写入，且探测失败时消费者保持既有假设。

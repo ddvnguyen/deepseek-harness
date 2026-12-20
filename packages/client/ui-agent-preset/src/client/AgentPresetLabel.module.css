@@ -19,7 +19,6 @@
 
 .icon {
   flex: none;
-  opacity: 0.7;
 }
 
 /* Read-only bili state beside the preset label: a deployment without the

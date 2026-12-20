@@ -64,6 +64,13 @@ interface PreparedEntry {
   readonly events: readonly SessionEvent[]
   /** Active observation leases; a pinned entry (`refs > 0`) is never evicted. */
   refs: number
+  /**
+   * Whether the seed was read while the lease probe still reported a live
+   * holder, so the open final turn is unbalanced and every reuse must probe
+   * again: a settled writer never moves the revision, so the probe is the
+   * only validity signal for such an entry.
+   */
+  readonly liveWriter: boolean
 }
 
 /**
@@ -89,6 +96,24 @@ export class SessionObservationReader {
   ) {}
 
   /**
+   * Read domain-owned state from a live or prepared Session without publishing it.
+   * The callback runs synchronously at a fresh cut and must not mutate or retain the Session.
+   * @param sessionId - logical Session identity.
+   * @param read - synchronous domain getter, typically an owned projection or policy resolver.
+   * @param signal - cancellation of preparation.
+   * @returns the getter's detached value.
+   */
+  async inspect<T>(sessionId: SessionId, read: (session: Session) => T, signal?: AbortSignal): Promise<T> {
+    const { observation, session } = await this.acquire(sessionId, { projectionMode: 'none', ...signal === undefined ? {} : { signal } })
+    try {
+      signal?.throwIfAborted()
+      return read(session)
+    } finally {
+      observation[Symbol.dispose]()
+    }
+  }
+
+  /**
    * Observe one live-preferred Session and retain a cold preparation until disposal.
    * @param sessionId - logical Session identity.
    * @param options - cancellation and all-or-none projection computation for this read.
@@ -99,23 +124,42 @@ export class SessionObservationReader {
     sessionId: SessionId,
     options: SessionObservationOptions = {},
   ): Promise<SessionObservation> {
+    return (await this.acquire(sessionId, options)).observation
+  }
+
+  /** Pair a live or prepared Session with the observation lease that retains it. */
+  private async acquire(
+    sessionId: SessionId,
+    options: SessionObservationOptions,
+  ): Promise<{ observation: SessionObservation; session: Session }> {
     const { signal, projectionMode = 'all' } = options
     for (;;) {
       throwIfObservationAborted(signal)
       const live = this.ctx.sessions.get(sessionId)
-      if (live !== undefined) return this.live(live, projectionMode)
+      if (live !== undefined) return { observation: this.live(live, projectionMode), session: live }
       const persistence = this.ctx.get('sessionPersistence')
       if (persistence === undefined) throw notFound(sessionId)
 
       const snapshot = await this.statSource(persistence, sessionId, signal)
       const attachedDuringStat = this.ctx.sessions.get(sessionId)
-      if (attachedDuringStat !== undefined) return this.live(attachedDuringStat, projectionMode)
+      if (attachedDuringStat !== undefined) {
+        return { observation: this.live(attachedDuringStat, projectionMode), session: attachedDuringStat }
+      }
       let entry = this.cachedEntry(persistence.identity, sessionId, snapshot.revision)
+      if (entry !== undefined && entry.liveWriter
+        && (await this.writerStillLive(persistence, sessionId, signal)) === false) {
+        // The cached seed was read while a live external writer held the
+        // lease, so it kept its open final turn unbalanced. The revision
+        // cannot expire it (a settled writer appends nothing more), so only
+        // a PROVEN settled probe reloads; a failed or unknown probe keeps
+        // the prior assumption (see writerStillLive).
+        entry = undefined
+      }
       if (entry === undefined) {
         const loaded = await this.loadSource(persistence, sessionId, signal)
         throwIfObservationAborted(signal)
         const attached = this.ctx.sessions.get(sessionId)
-        if (attached !== undefined) return this.live(attached, projectionMode)
+        if (attached !== undefined) return { observation: this.live(attached, projectionMode), session: attached }
         // The handle marks persisted events as adoptable; synthetic closers
         // are owned by this read, so the combined seed needs no copy.
         const seed = loaded.events
@@ -144,6 +188,7 @@ export class SessionObservationReader {
           session,
           events: Object.freeze(seed),
           refs: 0,
+          liveWriter: loaded.liveWriter,
         }
         this.store(sessionId, entry)
       }
@@ -158,7 +203,7 @@ export class SessionObservationReader {
           { cause: error },
         )
       }
-      return this.preparedLease(sessionId, entry, projections)
+      return { observation: this.preparedLease(sessionId, entry, projections), session: entry.session }
     }
   }
 
@@ -184,6 +229,25 @@ export class SessionObservationReader {
       )
     }
     return snapshot
+  }
+
+  /**
+   * Whether the lease probe still reports a live external writer. A probe
+   * failure says nothing about the holder's state, so such a read falls back
+   * to "unknown" and callers keep their prior assumption.
+   */
+  private async writerStillLive(
+    persistence: SessionPersistence,
+    sessionId: SessionId,
+    signal: AbortSignal | undefined,
+  ): Promise<boolean | undefined> {
+    try {
+      return (await persistence.writeLease(sessionId, signal === undefined ? undefined : { signal }))?.running === true
+    } catch (error: unknown) {
+      if (error instanceof Error && error.name === 'AbortError') throw error
+      throwIfObservationAborted(signal)
+      return undefined
+    }
   }
 
   /** Read the complete balanced cold log, mapping backend failures to the query taxonomy. */

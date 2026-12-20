@@ -35,15 +35,17 @@
  */
 import { sidebarTargetFromElement, type SidebarRightTarget } from './focus.ts'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
-import { createSnapshotStore, type ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
-import type { FloatRect, PaneId, TabId, TabRecord } from '@deepseek-ai/dsh-client-ui-dockkit'
+import { createSnapshotStore, type ObservableSnapshot, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { HostedPanels, HostedSession } from './hosted.ts'
+import type { FloatRect, LayoutState, PaneId, TabId, TabRecord } from '@deepseek-ai/dsh-client-ui-dockkit'
 import { activeDockPaneId, canSplit, findContentTab, findPaneContentTab, dockPaneIds, findTabPane, getPane } from '@deepseek-ai/dsh-client-ui-dockkit'
 import type { BoundActions } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SidebarRightNavigationParams, SidebarRightResourceParams, SidebarRightTabParamsFor } from './contract/params.ts'
 import { pageAddress } from './contract/seed.ts'
+import type { SidebarRightDestination } from './contract/slots.ts'
 import type { SidebarRightTabClaim, SidebarRightTabRegistry } from './tab-registry.ts'
-import { canCloseTab, type SidebarRightState, type SurfaceState } from './stores.ts'
+import { canCloseTab, findHostContentTab, type SidebarRightState, type SurfaceState } from './stores.ts'
 import type { createSidebarRightStore } from './stores.ts'
 import { TabDomain, type PinResource } from './tab-domain.ts'
 import { SidebarTabInventory } from './tab-inventory.ts'
@@ -75,8 +77,16 @@ interface SidebarRightSessions {
   readonly rooms: ReadonlyMap<SessionId, RoomRule>
   /** The Session the plugin names as on screen. */
   readonly onScreen: ObservableSnapshot<SessionId | undefined>
+  /** Whether the on-screen Session's column is showing its panel. */
+  readonly expanded: ObservableSnapshot<boolean>
+  /** The global `main` panels a plugin hosts the column beside. */
+  readonly hosted: HostedPanels
+  /** The Session a plugin named for the hosted column, or `undefined`. */
+  readonly hostedSession: HostedSession
   /** Open tab metadata across saved and adopted Sessions. */
   readonly openTabs: SidebarTabInventory['source']
+  /** Each Session's flash source, created on first use and released when the Session is forgotten. */
+  readonly flashes: Map<SessionId, SnapshotStore<SidebarRightFlash | undefined>>
 }
 
 /**
@@ -97,15 +107,37 @@ export function createSidebarRightController(tabs: SidebarRightTabRegistry, pin:
   const adopted = new Map<SessionId, Adoption>()
   const rooms = new Map<SessionId, RoomRule>()
   const onScreen = createSnapshotStore<SessionId | undefined>(undefined)
+  const expanded = createSnapshotStore(false)
+  const hosted = new HostedPanels()
+  const hostedSession = new HostedSession()
   const inventory = new SidebarTabInventory()
-  const controller = new SidebarRightController(tabs, pin, host, { adopted, rooms, onScreen, openTabs: inventory.source })
+  const flashes = new Map<SessionId, SnapshotStore<SidebarRightFlash | undefined>>()
+  /**
+   * Mirror the on-screen Session's expansion for subscribers. The store's own
+   * commits notify later than they commit, so this runs from the adoption's
+   * commit listener and from every change to which Session is on screen.
+   */
+  const syncExpanded = (): void => {
+    const sessionId = onScreen.getSnapshot()
+    const surface = sessionId === undefined ? undefined : adopted.get(sessionId)?.store.getSnapshot().bySession[sessionId]
+    const next = surface?.layout.expanded ?? false
+    if (expanded.getSnapshot() !== next) expanded.set(next)
+  }
+  const controller = new SidebarRightController(tabs, pin, host, {
+    adopted, rooms, onScreen, expanded, hosted, hostedSession, openTabs: inventory.source, flashes,
+  })
   return {
     controller,
     forget: (sessionId) => {
       inventory.remove(sessionId)
       rooms.delete(sessionId)
+      flashes.delete(sessionId)
     },
-    show: (sessionId) => { if (onScreen.getSnapshot() !== sessionId) onScreen.set(sessionId) },
+    show: (sessionId) => {
+      if (onScreen.getSnapshot() === sessionId) return
+      onScreen.set(sessionId)
+      syncExpanded()
+    },
     measure: (sessionId, canSplitPane) => { rooms.set(sessionId, canSplitPane) },
     adopt(sessionId, store) {
       adopted.get(sessionId)?.unsubscribe()
@@ -113,13 +145,16 @@ export function createSidebarRightController(tabs: SidebarRightTabRegistry, pin:
         const surface = store.getSnapshot().bySession[sessionId]
         inventory.update(sessionId, Object.values(surface?.layout.tabs ?? {}))
         if (surface !== undefined) controller.tabDomain.sync(sessionId, surface.layout)
+        syncExpanded()
       }
       const adoption: Adoption = { store, unsubscribe: store.subscribe(sync) }
       adopted.set(sessionId, adoption)
       sync()
       return () => {
         adoption.unsubscribe()
-        if (adopted.get(sessionId) === adoption) adopted.delete(sessionId)
+        if (adopted.get(sessionId) !== adoption) return
+        adopted.delete(sessionId)
+        syncExpanded()
       }
     },
   }
@@ -153,7 +188,15 @@ export interface SidebarRightPlacement {
   readonly paneId?: PaneId
   /** Prefer a new pane for new content; use the target pane when splitting is unavailable. */
   readonly preferNewPane?: boolean
-  /** Take this tab's place — its pane and its strip slot — and close it in the same step. */
+  /**
+   * Land new content in this tab's place and close it in the same step: a
+   * docked tab lends its pane and strip slot; a floating tab is replaced in its
+   * panel, and the new tab keeps the panel's pane id, rectangle, and stacking
+   * order, takes focus, and leaves the column as it is. Content already open is
+   * revealed, and this tab stays open. Where new content lands, it takes
+   * precedence over `paneId` and `preferNewPane`. A tab that has closed since
+   * is ignored, so the open places as without it.
+   */
   readonly replaceTab?: TabId
   /**
    * Resource tabs reveal an existing (kind, contentId) by default; `false`
@@ -168,6 +211,17 @@ export interface SidebarRightOpenResourceOptions extends SidebarRightPlacement {
   readonly kind?: string
   /** The resource's navigation parameters, typed by resource type; delivered as `navigation.params`. */
   readonly params?: SidebarRightResourceParams
+  /**
+   * Settle the resource in this host, matched by Session, claimed kind, and
+   * content id; `paneId`, `preferNewPane`, `replaceTab`, and `revealIfOpened`
+   * are then ignored and no tab closes. A copy already in the host is revealed;
+   * otherwise one copy from the other host moves there, keeping its tab id and
+   * occurrence; otherwise a new tab opens there. `'sidebar'` uses the default
+   * docked pane and expands the column; `'float'` uses a new floating panel and
+   * leaves the column as it is. Other copies stay open. Omitted, placement
+   * follows the fields above.
+   */
+  readonly destination?: SidebarRightDestination
 }
 
 /** How a caller wants a page type opened. */
@@ -178,6 +232,12 @@ export interface SidebarRightOpenTabOptions<K extends string = string> extends S
 
 /** The scheme every resource address carries; anything else is not a resource this face opens. */
 const RESOURCE_SCHEME = 'dsh-resource://'
+
+/** A request to highlight the pane holding a revealed tab; `serial` changes on every request, so a repeat restarts the highlight. */
+export interface SidebarRightFlash {
+  readonly paneId: PaneId
+  readonly serial: number
+}
 
 /** Synchronous close/replacement hook; resource owners retain any background cleanup. */
 export type SidebarRightCloseHandler = (sessionId: SessionId, tab: TabRecord) => void
@@ -195,16 +255,64 @@ export interface ISidebarRight {
    */
   readonly mounted: ObservableSnapshot<SessionId | undefined>
   /**
+   * Whether the on-screen Session's column is showing its panel, for a plugin
+   * header that draws a pressed toggle. It follows the same fact `isExpanded()`
+   * reads, as a subscription: `false` with no Session on screen and before the
+   * runtime mints that Session's store. The store's commits publish it after
+   * the commit, so a toggle redraws on the next frame rather than in the same
+   * one.
+   */
+  readonly expanded: ObservableSnapshot<boolean>
+  /**
+   * Let the column render beside a global `main` panel, and let every command
+   * on this face act on the selected Session while that panel is active.
+   *
+   * Call it inside `ctx.effect` and return its disposer, the way a tab type
+   * registers: the claim lasts as long as the calling plugin's effect. A panel
+   * that is not hosted hides the column exactly as before, and releasing the
+   * last claim while the panel is active hides it again. Claims are counted, so
+   * two plugins may host one panel without releasing each other.
+   * @param panelId - the panel's `main` registration key.
+   * @returns a disposer releasing this claim.
+   */
+  hostPanel(panelId: string): () => void
+  /**
+   * The Session `selectHostedSession` named, or `undefined` while none is.
+   *
+   * The column shows this Session instead of the selected one while a panel
+   * that hosts it fills the main column, and follows the selection again when
+   * that panel leaves or the claim is released.
+   */
+  readonly hostedSession: ObservableSnapshot<SessionId | undefined>
+  /**
+   * Name the Session the hosted column shows, so a hosted panel's files and
+   * terminal point at its own Workspace instead of whatever Session the
+   * Conversation last selected.
+   *
+   * Call it inside `ctx.effect` and return its disposer, beside the
+   * `hostPanel` claim it belongs to. The name applies only while a hosting
+   * panel is active: with the Conversation in the main column the column keeps
+   * following the selection. The last call wins; a disposer clears the name
+   * only while it is still the one in force.
+   * @param sessionId - Session whose Workspace the hosted panel edits.
+   * @returns a disposer withdrawing this name.
+   */
+  selectHostedSession(sessionId: SessionId): () => void
+  /**
    * Open a resource: claim it, place it, reveal the column, record the navigation.
    *
    * Without `options.kind` the registry ranks the types whose globs and
    * `canOpen` accept the address and the best band wins; with it, that kind's
    * type in force opens the address (its `canOpen` still applies). An address
    * outside `dsh-resource://`, or one no type will open, is a wiring mistake,
-   * not a user error, so it throws. The column expands in the same step,
-   * because content the user cannot see is not opened.
+   * not a user error, so it throws. A docked tab expands the column in the
+   * same step, because content the user cannot see is not opened; an open
+   * that settles in a floating panel leaves the column as it is.
+   * `options.destination` selects the host explicitly and takes precedence
+   * over the placement fields; the whole open, including a move between hosts,
+   * is one recorded intent.
    * @param address - a `dsh-resource://<type>/…` address.
-   * @param options - placement, the opening type, and navigation parameters.
+   * @param options - placement or an explicit host, the opening type, and navigation parameters.
    */
   openResource(address: string, options?: SidebarRightOpenResourceOptions): void
   /**
@@ -219,6 +327,11 @@ export interface ISidebarRight {
    * @param tabId - the tab to close.
    */
   close(tabId: TabId): void
+  /**
+   * Hide a tab: close its floating occurrence, or collapse its docked column.
+   * @param tabId - the tab to hide; missing tabs are unchanged.
+   */
+  hide(tabId: TabId): void
   /**
    * The active tab of the active pane.
    * @returns the record, or `undefined` with no Session on screen.
@@ -264,9 +377,18 @@ export class SidebarRightController implements ISidebarRight {
   readonly openTabs: SidebarTabInventory['source']
   /** The on-screen Session; see {@link ISidebarRight.mounted}. */
   readonly mounted: ObservableSnapshot<SessionId | undefined>
+  /** Whether the on-screen Session's column is showing its panel; see {@link ISidebarRight.expanded}. */
+  readonly expanded: ObservableSnapshot<boolean>
+  /** The hosted-panel set both gates read; see {@link ISidebarRight.hostPanel}. */
+  readonly hostedPanels: ObservableSnapshot<ReadonlySet<string>>
+  /** The Session the hosted column shows; see {@link ISidebarRight.hostedSession}. */
+  readonly hostedSession: ObservableSnapshot<SessionId | undefined>
+  private readonly hosted: HostedPanels
+  private readonly hostedTarget: HostedSession
   private readonly adopted: ReadonlyMap<SessionId, Adoption>
   private readonly rooms: ReadonlyMap<SessionId, RoomRule>
   private readonly closeHandlers = new Map<string, SidebarRightCloseHandler>()
+  private readonly flashes: Map<SessionId, SnapshotStore<SidebarRightFlash | undefined>>
 
   /**
    * Register resource cleanup before explicit removal. Failure preserves the tab.
@@ -301,8 +423,49 @@ export class SidebarRightController implements ISidebarRight {
     this.adopted = sessions.adopted
     this.rooms = sessions.rooms
     this.mounted = sessions.onScreen
+    this.expanded = sessions.expanded
+    this.hosted = sessions.hosted
+    this.hostedPanels = sessions.hosted.source
+    this.hostedSession = sessions.hostedSession.source
+    this.hostedTarget = sessions.hostedSession
     this.openTabs = sessions.openTabs
+    this.flashes = sessions.flashes
     this.tabDomain = new TabDomain(this, pin)
+  }
+
+  /**
+   * Read closeable tabs from the clicked pane.
+   * @param sessionId - owning Session.
+   * @param paneId - clicked pane.
+   * @param tabId - anchor tab.
+   * @returns closeable ids in display order, or empty sets after the anchor moves or closes.
+   */
+  menuTabs(sessionId: SessionId, paneId: PaneId, tabId: TabId): { all: readonly TabId[]; right: readonly TabId[]; close: boolean } {
+    const surface = this.adopted.get(sessionId)?.store.getSnapshot().bySession[sessionId]
+    const pane = surface?.layout.nodes[paneId]
+    if (surface === undefined || pane?.kind !== 'pane' || !pane.tabs.includes(tabId)) return { all: [], right: [], close: false }
+    const index = pane.tabs.indexOf(tabId)
+    const closeable = (id: TabId) => canCloseTab(surface, id)
+    return { close: closeable(tabId), all: pane.tabs.filter(id => id !== tabId && closeable(id)),
+      right: pane.tabs.slice(index + 1).filter(closeable) }
+  }
+
+  /**
+   * Let the column render beside a global `main` panel.
+   * @param panelId - the panel's `main` registration key.
+   * @returns a disposer releasing this claim; see {@link ISidebarRight.hostPanel}.
+   */
+  hostPanel(panelId: string): () => void {
+    return this.hosted.host(panelId)
+  }
+
+  /**
+   * Name the Session the hosted column shows.
+   * @param sessionId - Session whose Workspace the hosted panel edits.
+   * @returns a disposer withdrawing this name; see {@link ISidebarRight.selectHostedSession}.
+   */
+  selectHostedSession(sessionId: SessionId): () => void {
+    return this.hostedTarget.select(sessionId)
   }
 
   /**
@@ -391,7 +554,25 @@ export class SidebarRightController implements ISidebarRight {
     if (!address.startsWith(RESOURCE_SCHEME)) {
       throw new Error(`sidebarRight: no registered tab type claims "${address}"`)
     }
-    this.place(sessionId, actions, this.tabs.claim(address, options.kind), address, options, options.params)
+    const claim = this.tabs.claim(address, options.kind)
+    if (options.destination === undefined) this.place(sessionId, actions, claim, address, options, options.params)
+    else this.placeIn(sessionId, actions, claim, address, options.destination, options.params)
+  }
+
+  /** Settle a claimed resource in an explicit host: one store intent, no close handler, and a flash only for a reveal. */
+  private placeIn(
+    sessionId: SessionId,
+    actions: SurfaceActions,
+    claim: SidebarRightTabClaim,
+    address: string,
+    destination: SidebarRightDestination,
+    params: SidebarRightNavigationParams,
+  ): void {
+    const layout = this.adopted.get(sessionId)?.store.getSnapshot().bySession[sessionId]?.layout
+    const revealed = layout === undefined ? undefined : findHostContentTab(layout, destination, claim.contentId, claim.kind)
+    actions.openContent(sessionId, { kind: claim.kind, contentId: claim.contentId, title: claim.title, destination },
+      (tabId) => { this.tabDomain.navigate(sessionId, tabId, { address, params }) })
+    if (layout !== undefined && revealed !== undefined) this.flashShowing(sessionId, layout, revealed)
   }
 
   /** Place a page type in one session at the address pages are recorded under; an unregistered kind throws. */
@@ -417,16 +598,18 @@ export class SidebarRightController implements ISidebarRight {
     params: SidebarRightNavigationParams,
   ): void {
     const surface = this.adopted.get(sessionId)?.store.getSnapshot().bySession[sessionId]
-    const targetPane = surface === undefined ? undefined : placement.paneId ?? activeDockPaneId(surface.layout)
-    const target = targetPane === undefined ? undefined : surface?.layout.nodes[targetPane]
+    const layout = surface?.layout
+    const replaced = placement.replaceTab === undefined ? undefined : layout?.tabs[placement.replaceTab]
+    const targetPane = layout === undefined ? undefined : placement.paneId ?? activeDockPaneId(layout)
+    const target = targetPane === undefined ? undefined : layout?.nodes[targetPane]
     const preferNewPane = placement.preferNewPane === true
-      && placement.replaceTab === undefined
-      && surface !== undefined
+      && replaced === undefined
+      && layout !== undefined
       && target?.kind === 'pane'
       && target.host === 'dock'
       && target.tabs.length > 0
-      && canSplit(surface.layout)
-      && dockPaneIds(surface.layout).length < 2
+      && canSplit(layout)
+      && dockPaneIds(layout).length < 2
       && this.mounted.getSnapshot() === sessionId
       && this.canSplitPane(sessionId, target.id)
     const commit = (): void => { actions.openContent(sessionId, {
@@ -435,18 +618,56 @@ export class SidebarRightController implements ISidebarRight {
       title: claim.title,
       ...placement.paneId === undefined ? {} : { paneId: placement.paneId },
       ...preferNewPane ? { preferNewPane: true } : {},
-      ...placement.replaceTab === undefined ? {} : { replaceTab: placement.replaceTab },
+      ...replaced === undefined ? {} : { replaceTab: replaced.id },
       ...placement.revealIfOpened === undefined ? {} : { revealIfOpened: placement.revealIfOpened },
     }, (tabId) => { this.tabDomain.navigate(sessionId, tabId, { address, params }) }) }
-    const layout = surface?.layout
-    const replaced = placement.replaceTab === undefined ? undefined : layout?.tabs[placement.replaceTab]
-    const replacementPane = replaced === undefined || layout === undefined ? undefined : findTabPane(layout, replaced.id)
-    const revealed = layout === undefined ? undefined
+    // A page is unique per pane: the replaced tab's pane, docked or floating, else the landing pane.
+    const pagePane = layout === undefined ? undefined
+      : replaced === undefined ? targetPane : findTabPane(layout, replaced.id).id
+    const revealed = layout === undefined || pagePane === undefined ? undefined
       : claim.contentId === pageAddress(claim.kind)
-        ? findPaneContentTab(layout, replacementPane?.host === 'dock' ? replacementPane.id : placement.paneId ?? activeDockPaneId(layout), claim.contentId, claim.kind)
+        ? findPaneContentTab(layout, pagePane, claim.contentId, claim.kind)
         : placement.revealIfOpened === false ? undefined : findContentTab(layout, claim.contentId, claim.kind)
-    if (replaced === undefined || replaced.id === revealed) { commit(); return }
-    this.removeAfterCleanup(sessionId, replaced, commit)
+    // Only new content takes the replaced tab's place; a reveal keeps it open.
+    if (replaced === undefined || revealed !== undefined) commit()
+    else this.removeAfterCleanup(sessionId, replaced, commit)
+    // A reveal focuses the tab where it is.
+    if (layout !== undefined && revealed !== undefined) this.flashShowing(sessionId, layout, revealed)
+  }
+
+  /**
+   * The flash requests of one Session's seat: each open that reveals an
+   * existing tab names the pane holding it, with a serial that changes on
+   * every request.
+   * @param sessionId - the Session whose seat draws the highlight.
+   * @returns the Session's stable source.
+   */
+  flashOf(sessionId: SessionId): ObservableSnapshot<SidebarRightFlash | undefined> {
+    return this.flashSource(sessionId)
+  }
+
+  private flashSource(sessionId: SessionId): SnapshotStore<SidebarRightFlash | undefined> {
+    let source = this.flashes.get(sessionId)
+    if (source === undefined) {
+      source = createSnapshotStore<SidebarRightFlash | undefined>(undefined)
+      this.flashes.set(sessionId, source)
+    }
+    return source
+  }
+
+  /**
+   * Flash the pane holding a revealed tab only when that tab was already on screen; a reveal that switches
+   * tabs or expands the column is its own visible change.
+   */
+  private flashShowing(sessionId: SessionId, layout: LayoutState, tabId: TabId): void {
+    const pane = findTabPane(layout, tabId)
+    if (pane.activeTabId === tabId && (pane.host === 'float' || layout.expanded)) this.flash(sessionId, pane.id)
+  }
+
+  /** Ask a Session's seat to highlight the pane holding a revealed tab. */
+  private flash(sessionId: SessionId, paneId: PaneId): void {
+    const source = this.flashSource(sessionId)
+    source.set({ paneId, serial: (source.getSnapshot()?.serial ?? 0) + 1 })
   }
 
   /**
@@ -455,6 +676,17 @@ export class SidebarRightController implements ISidebarRight {
    */
   close(tabId: TabId): void {
     this.closeIn(this.require().sessionId, tabId)
+  }
+
+  /**
+   * Hide a tab: close its floating occurrence, or collapse its docked column.
+   * @param tabId - the tab to hide; missing tabs are unchanged.
+   */
+  hide(tabId: TabId): void {
+    const layout = this.mountedSurface()?.layout
+    if (layout?.tabs[tabId] === undefined) return
+    if (findTabPane(layout, tabId).host === 'float') this.close(tabId)
+    else if (layout.expanded) this.toggleExpanded()
   }
 
   /**
@@ -539,11 +771,15 @@ export class SidebarRightController implements ISidebarRight {
       if (target.host === 'float' && tab?.kind === kind && this.tabs.get(kind)?.multiple !== true) {
         actions.setExpanded(sessionId, true)
         this.focus(tab.id)
+        this.flash(sessionId, target.paneId)
       } else {
+        const guide = tab?.kind === 'guide' ? tab : undefined
         this.openTab(kind, {
           ...target.host === 'dock' ? { paneId: target.paneId } : {},
-          ...tab?.kind === 'guide' ? { replaceTab: tab.id } : {},
+          ...guide === undefined ? {} : { replaceTab: guide.id },
         })
+        // A reveal leaves the replaced guide open; it closes once it has led somewhere.
+        if (guide !== undefined) this.closeIn(sessionId, guide.id)
       }
       return this.mountedSurface()?.layout.activePaneId
     })
@@ -659,7 +895,7 @@ export class SidebarRightController implements ISidebarRight {
   }
 
   /**
-   * Return a floating panel's tab to the active docked pane; a missing or docked pane is left alone.
+   * Return a floating panel's tab to the active docked pane and expand the column; a missing or docked pane is left alone.
    * @param paneId - the floating pane.
    */
   dock(paneId: PaneId): void {

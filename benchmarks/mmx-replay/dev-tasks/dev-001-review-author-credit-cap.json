@@ -1,0 +1,37 @@
+{
+  "id": "dev-001-review-author-credit-cap",
+  "name": "DeepSeek Harness: raise author approval credit cap from a real fix",
+  "kind": "fix",
+  "source": {
+    "repo": "deepseek-harness",
+    "commit": "c7e7e8bc18b5f0bac3fb00ba6def00aeb5dc0d6a",
+    "path": ".github/review-ownership/author-weight.mjs",
+    "blobSha": "b76f5525fa0bad9f8f8add2c000c5f1fb6d9daae",
+    "parentCommit": "43e1e241ee6abcc4510977ca3d4ebf470d6417d8",
+    "test": {
+      "path": ".github/review-ownership/author-weight.test.mjs",
+      "commit": "c7e7e8bc18b5f0bac3fb00ba6def00aeb5dc0d6a",
+      "blobSha": "1c0c7fcf63ba9dfee103fafc37f56bec96aaccac"
+    }
+  },
+  "prompt": "In the deepseek-harness review policy, .github/review-ownership/author-weight.mjs caps author credit at 0.6 points after 150 merged PRs but the policy now requires 1.1 points after 100 merged PRs. Fix the module using the semantics asserted by .github/review-ownership/author-weight.test.mjs (do not edit the test file). Run `node --test .github/review-ownership/author-weight.test.mjs` and leave it passing.",
+  "grader": {
+    "type": "command",
+    "command": "mkdir -p .rsi-tmp && TMPDIR=\"$(pwd)/.rsi-tmp\" node --test .github/review-ownership/author-weight.test.mjs && node -e \"import('file://' + process.cwd() + '/.github/review-ownership/author-weight.mjs').then(m => { if (m.authorCreditPoints(100) !== 1.1 || m.authorCreditPoints(101) !== 1.1 || m.authorCreditPoints(0) !== 0) { console.error('authorCreditPoints cap wrong'); process.exit(1) } })\""
+  },
+  "metrics": [
+    "promptTokens",
+    "completionTokens",
+    "steps",
+    "compactions",
+    "repeatReminders",
+    "durationMs"
+  ],
+  "setup": {
+    "commands": [],
+    "files": {
+      ".github/review-ownership/author-weight.mjs": "/** Author credit from merged pull requests in the same repository. */\nconst CAP_COUNT = 150\n\n/**\n * Convert merged PR count to author points, capped at 0.6.\n * @param {number} mergedCount Merged PR count.\n * @returns {number} Author approval points.\n */\nexport function authorCreditPoints(mergedCount) {\n  return Math.min(CAP_COUNT, mergedCount) / 250\n}\n\n/**\n * Count merged PRs by immutable author account, stopping at the credit cap.\n * @param {{repository: string, number: number, authorId: string}} pull Current pull request.\n * @param {(path: string, options: object) => Promise<unknown>} api GitHub API caller.\n * @returns {Promise<number>} Merged count, capped at 150; incomplete responses reject.\n */\nexport async function countMergedAuthorPulls(pull, api) {\n  const [owner, name] = pull.repository.split('/')\n  const seen = new Set()\n  const cursors = new Set()\n  let after = null\n  let count = 0\n  do {\n    const response = await api('/graphql', {\n      method: 'POST',\n      body: {\n        query: `query($owner: String!, $name: String!, $after: String) {\n          repository(owner: $owner, name: $name) {\n            pullRequests(states: MERGED, first: 100, after: $after, orderBy: {field: CREATED_AT, direction: DESC}) {\n              nodes { number author { ... on Node { id } } }\n              pageInfo { hasNextPage endCursor }\n            }\n          }\n        }`,\n        variables: { owner, name, after },\n      },\n    })\n    const connection = response.data?.repository?.pullRequests\n    if (response.errors?.length || !Array.isArray(connection?.nodes)\n      || typeof connection.pageInfo?.hasNextPage !== 'boolean') {\n      throw new Error('GitHub merged PR history is incomplete')\n    }\n    for (const entry of connection.nodes) {\n      if (!Number.isSafeInteger(entry?.number) || entry.number <= 0\n        || (entry.author !== null && typeof entry.author?.id !== 'string')) {\n        throw new Error('GitHub returned an invalid merged PR')\n      }\n      if (seen.has(entry.number)) continue\n      seen.add(entry.number)\n      if (entry.number !== pull.number && entry.author?.id === pull.authorId) count++\n      if (count === CAP_COUNT) return count\n    }\n    if (!connection.pageInfo.hasNextPage) return count\n    after = connection.pageInfo.endCursor\n    if (typeof after !== 'string' || !after || cursors.has(after)) {\n      throw new Error('GitHub merged PR history cursor did not advance')\n    }\n    cursors.add(after)\n  } while (true)\n}\n",
+      ".github/review-ownership/author-weight.test.mjs": "import assert from 'node:assert/strict'\nimport test from 'node:test'\nimport { countMergedAuthorPulls } from './author-weight.mjs'\n\nconst pull = { repository: 'owner/repo', number: 999, authorId: 'account-id' }\nconst entry = (number, id = pull.authorId) => ({ number, author: id === null ? null : { id } })\nconst page = (nodes, hasNextPage = false, endCursor = null) => ({\n  data: { repository: { pullRequests: { nodes, pageInfo: { hasNextPage, endCursor } } } },\n})\n\ntest('counts only the same account and excludes the current PR and deleted accounts', async () => {\n  const count = await countMergedAuthorPulls(pull, async (path, { method, body }) => {\n    assert.equal(path, '/graphql')\n    assert.equal(method, 'POST')\n    assert.deepEqual(body.variables, { owner: 'owner', name: 'repo', after: null })\n    assert.match(body.query, /pullRequests\\(states: MERGED, first: 100, after: \\$after/u)\n    assert.match(body.query, /author \\{ \\.\\.\\. on Node \\{ id \\} \\}/u)\n    return page([entry(1), entry(2, 'another-id'), entry(3, null), entry(999)])\n  })\n  assert.equal(count, 1)\n})\n\ntest('follows cursors, deduplicates overlapping pages, and stops at 100', async () => {\n  let calls = 0\n  const count = await countMergedAuthorPulls(pull, async (path, { body }) => {\n    calls++\n    if (calls === 1) return page(Array.from({ length: 100 }, (_, i) => entry(i + 1, i < 50 ? pull.authorId : 'another-id')), true, 'next')\n    assert.equal(calls, 2)\n    assert.equal(body.variables.after, 'next')\n    return page(Array.from({ length: 100 }, (_, i) => entry(i + 51)), true, 'unused')\n  })\n  assert.equal(count, 100)\n  assert.equal(calls, 2)\n})\n\ntest('returns zero only for a complete empty history', async () => {\n  assert.equal(await countMergedAuthorPulls(pull, async () => page([])), 0)\n  for (const response of [{}, { errors: [{ message: 'rate limited' }], ...page([]) },\n    page([null]), page([{ number: 1 }]), page([], true, null)]) {\n    await assert.rejects(countMergedAuthorPulls(pull, async () => response), /GitHub/u)\n  }\n  await assert.rejects(countMergedAuthorPulls(pull, async () => { throw new Error('offline') }), /offline/u)\n})\n\ntest('rejects a repeated cursor instead of looping over a partial history', async () => {\n  await assert.rejects(countMergedAuthorPulls(pull, async () => page([], true, 'same')), /did not advance/u)\n})\n"
+    }
+  }
+}
