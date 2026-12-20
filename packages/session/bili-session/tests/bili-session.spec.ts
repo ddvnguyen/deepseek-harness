@@ -18,6 +18,7 @@ import type { Session } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
+import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
 import BiliContextService, { BILI_CONTEXT_TOOL_NAMES } from '../src/index.ts'
 
 const signal = new AbortController().signal
@@ -41,7 +42,9 @@ async function harness(): Promise<{ ctx: Context; bili: BiliContextService }> {
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt, {})
   await ctx.plugin(ToolRuntime)
-  const bili = new BiliContextService(ctx)
+  await ctx.plugin(NativeToolExecutor)
+  await ctx.plugin(BiliContextService)
+  const bili = ctx.biliContext
   for (const name of [...BILI_CONTEXT_TOOL_NAMES, 'read']) ctx.tools.register(tool(name))
   return { ctx, bili }
 }
@@ -60,13 +63,11 @@ async function mintAgent(ctx: Context, session: Session): Promise<Agent> {
 async function run(ctx: Context, name: string, agent: Agent): Promise<string> {
   const result = await ctx.tools.execute({
     signal,
-    callId: ToolCallId(`c-${name}`),
-    name,
-    arguments: {},
+    calls: [{ type: 'tool-call', id: ToolCallId(`c-${name}`), name, arguments: '{}' }],
     agent,
   })
-  const first = result.content[0]
-  return first?.type === 'text' ? first.text : JSON.stringify(result.content)
+  const first = result.results[0]?.result.content[0]
+  return first?.type === 'text' ? first.text : JSON.stringify(result.results[0]?.result.content)
 }
 
 describe('biliContext selection', () => {

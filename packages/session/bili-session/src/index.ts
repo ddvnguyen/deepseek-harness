@@ -24,8 +24,9 @@ import { z } from 'zod'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-compaction'
-import type { Session, SessionId } from '@deepseek-ai/dsh-session'
+import type { Session, SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-session-projection'
+import type { ProjectionDefinition, ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
 import type {} from '@deepseek-ai/dsh-tools'
 
 declare module '@deepseek-ai/cordis' {
@@ -53,11 +54,6 @@ declare module '@deepseek-ai/dsh-session-projection/types' {
     /** Recorded bili selection for Session observations; `false` until selected on. */
     biliContext: boolean
   }
-
-  interface SessionProjectionStateMap {
-    /** Last committed bili selection, or `false` before any selection event. */
-    biliContext: boolean
-  }
 }
 
 /**
@@ -66,23 +62,31 @@ declare module '@deepseek-ai/dsh-session-projection/types' {
  */
 export const BILI_CONTEXT_TOOL_NAMES = ['compress', 'decompress', 'acp_status'] as const
 
+/** Folded bili selection for one Session: `false` until a selection event turns it on. */
+const biliContextProjectionDefinition = {
+  key: 'biliContext',
+  stateVersion: 1,
+  stateSchema: z.boolean(),
+  init: () => false,
+  apply: (state: boolean, event: SessionEvent) => event.type === 'bili-context/selected' ? event.data.enabled : state,
+  wire: { viewSchema: z.boolean(), view: (state: boolean) => state },
+} satisfies ProjectionDefinition<'biliContext', boolean>
+
 /** Owner of the per-Session bili selection, its compaction veto, and its tool gating. */
 export class BiliContextService extends Service {
   static inject = ['sessionProjections']
 
+  private projectionHandle!: ProjectionHandle<boolean>
+
   constructor(ctx: Context) {
     super(ctx, 'biliContext')
-    ctx.sessionProjections.register({
-      key: 'biliContext',
-      stateVersion: 1,
-      stateSchema: z.boolean(),
-      init: () => false,
-      apply: (state, event) => event.type === 'bili-context/selected' ? event.data.enabled : state,
-      wire: { viewSchema: z.boolean(), view: state => state },
-    })
     ctx.on('compaction/veto', ({ session }, next) =>
       this.enabledFor(session) ? true : next())
     ctx.on('agent/created', ({ agent }) => { this.applyToAgent(agent) })
+  }
+
+  protected async [Service.init](): Promise<void> {
+    this.projectionHandle = await this.ctx.sessionProjections.register(biliContextProjectionDefinition)
   }
 
   /**
@@ -102,7 +106,7 @@ export class BiliContextService extends Service {
    * @returns the Session's recorded selection, defaulting to off.
    */
   enabledFor(session: Session): boolean {
-    return this.ctx.sessionProjections.stateOf(session, 'biliContext') ?? false
+    return this.projectionHandle.stateOf(session)
   }
 
   /**
