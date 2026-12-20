@@ -416,6 +416,8 @@ export default defineConfig({
         // Experimental webworker-runtime is outside the coverage requirement
         // by decision: its correctness signal is its uninstrumented suite and
         // the packer's end-to-end image spec.
+        // A2UI browser surface: GUI-heavy, exercised by its client specs and the Web snapshot; per-file coverage tracked separately.
+        'packages/experimental/client-ui-a2ui/src/**',
         'packages/experimental/webworker-runtime/src/**/*.ts',
         // Command executor lifecycle branches need the same maturing lanes.
         // TODO(gui): cover and remove with the client test lane above.

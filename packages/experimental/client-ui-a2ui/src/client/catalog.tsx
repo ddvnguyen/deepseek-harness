@@ -318,7 +318,7 @@ const TextFieldApi = {
 /* jscpd:ignore-start -- TextField/Select/Checkbox share the literal-fallback control pattern */
 const TextFieldView = createComponentImplementation(TextFieldApi, ({ props, accessibilityRef }) => {
   const sv = (props as { setValue?: unknown }).setValue
-  const bound = typeof sv === 'function' && (sv as Function).length > 0
+  const bound = typeof sv === 'function' && (sv as (...args: unknown[]) => unknown).length > 0
   const [localValue, setLocalValue] = useState(() => textValue(props.value))
   return (
     <label className={css.field}>
@@ -351,7 +351,7 @@ const CheckboxApi = {
 
 const CheckboxView = createComponentImplementation(CheckboxApi, ({ props, accessibilityRef }) => {
   const sv = (props as { setValue?: unknown }).setValue
-  const bound = typeof sv === 'function' && (sv as Function).length > 0
+  const bound = typeof sv === 'function' && (sv as (...args: unknown[]) => unknown).length > 0
   const [localChecked, setLocalChecked] = useState(() => props.value === true)
   return (
     <label className={css.checkboxLabel}>
@@ -388,7 +388,7 @@ const SelectApi = {
 /* jscpd:ignore-start -- Select mirrors TextField's literal-fallback control pattern */
 const SelectView = createComponentImplementation(SelectApi, ({ props, accessibilityRef }) => {
   const sv = (props as { setValue?: unknown }).setValue
-  const bound = typeof sv === 'function' && (sv as Function).length > 0
+  const bound = typeof sv === 'function' && (sv as (...args: unknown[]) => unknown).length > 0
   const [localValue, setLocalValue] = useState(() => textValue(props.value))
   return (
     <label className={css.field}>
