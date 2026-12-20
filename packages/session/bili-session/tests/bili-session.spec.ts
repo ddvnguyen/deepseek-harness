@@ -36,7 +36,7 @@ function tool(name: string): ToolDefinition {
   }
 }
 
-async function harness(): Promise<{ ctx: Context; bili: BiliContextService }> {
+async function harness(options: { biliTools?: boolean } = {}): Promise<{ ctx: Context; bili: BiliContextService }> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
   await ctx.plugin(SessionProjectionRegistry)
@@ -45,7 +45,8 @@ async function harness(): Promise<{ ctx: Context; bili: BiliContextService }> {
   await ctx.plugin(NativeToolExecutor)
   await ctx.plugin(BiliContextService)
   const bili = ctx.biliContext
-  for (const name of [...BILI_CONTEXT_TOOL_NAMES, 'read']) ctx.tools.register(tool(name))
+  const names = options.biliTools === false ? ['read'] : [...BILI_CONTEXT_TOOL_NAMES, 'read']
+  for (const name of names) ctx.tools.register(tool(name))
   return { ctx, bili }
 }
 
@@ -125,6 +126,14 @@ describe('biliContext compaction veto', () => {
     expect(ctx.waterfall('compaction/veto', { session: on }, () => false)).toBe(true)
     expect(ctx.waterfall('compaction/veto', { session: off }, () => false)).toBe(false)
   })
+
+  it('does not veto native compaction when bili-native is not composed', async () => {
+    const { ctx, bili } = await harness({ biliTools: false })
+    const on = ctx.sessions.create(SessionId('veto-no-native-on'))
+    bili.select(on, true)
+    expect(bili.enabledFor(on)).toBe(true)
+    expect(ctx.waterfall('compaction/veto', { session: on }, () => false)).toBe(false)
+  })
 })
 
 describe('biliContext tool gating', () => {
@@ -146,6 +155,27 @@ describe('biliContext tool gating', () => {
     expect(ctx.tools.schemas(onAgent).map(t => t.name).sort())
       .toEqual(['acp_status', 'compress', 'decompress', 'read'])
     expect(await run(ctx, 'compress', onAgent)).toBe('ran:compress')
+  })
+
+  it('re-applies gating when a blank session is re-selected after Agent creation', async () => {
+    const { ctx, bili } = await harness()
+    const session = ctx.sessions.create(SessionId('toggle-after-create'))
+    const agent = await mintAgent(ctx, session)
+
+    // Created under the default OFF choice: bili tools denied.
+    bili.applyToAgent(agent)
+    expect(ctx.tools.schemas(agent).map(t => t.name)).toEqual(['read'])
+
+    // UI toggle ON for the still-blank session lifts the denial.
+    bili.select(session, true)
+    expect(ctx.tools.schemas(agent).map(t => t.name).sort())
+      .toEqual(['acp_status', 'compress', 'decompress', 'read'])
+    expect(await run(ctx, 'compress', agent)).toBe('ran:compress')
+
+    // Toggling back OFF denies them again.
+    bili.select(session, false)
+    expect(ctx.tools.schemas(agent).map(t => t.name)).toEqual(['read'])
+    expect(await run(ctx, 'compress', agent)).toBe('Error: unknown tool "compress"')
   })
 
   it('inherits an explicit parent selection into a blank subagent child session', async () => {

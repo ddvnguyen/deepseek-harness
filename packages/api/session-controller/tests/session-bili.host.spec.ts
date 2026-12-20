@@ -118,6 +118,44 @@ describe('session.create bili selection', () => {
     expect(selectedValues(SessionId('draft'))).toEqual([{ enabled: false }, { enabled: true }])
   })
 
+  it('keeps the chosen preset on a bili-only write to a reused blank Session', async () => {
+    const { ctx, remote } = await harness()
+    const selections: string[] = []
+    const fakePresetOf = (session: Session): string | undefined => {
+      let chosen: string | undefined
+      for (const event of session.snapshotEvents()) {
+        if (event.type === 'agent-preset/selected') chosen = event.data.agentPreset
+      }
+      const header = session.header as { agentPreset?: unknown; meta?: { agentPreset?: unknown } }
+      const fromHeader = header.agentPreset ?? header.meta?.agentPreset
+      return chosen ?? (typeof fromHeader === 'string' ? fromHeader : undefined)
+    }
+    ctx.provide('agentPresets', {
+      defaultId: 'standard',
+      presetForSession: (session: Session) => fakePresetOf(session) ?? null,
+      resolve: (id?: string) => Promise.resolve({ id: id ?? 'standard' }),
+      mount: (_ctx: Context, id?: string) => Promise.resolve({ id: id ?? 'standard' }),
+      select: async (agent: Agent, agentPreset: string) => {
+        selections.push(agentPreset)
+        agent.session.append('agent-preset/selected', { agentPreset })
+        return agentPreset
+      },
+    } as never)
+
+    const created = await remote.create({ sessionId: SessionId('preset-draft'), agentPreset: 'chosen', biliContext: false })
+    expect(created).toMatchObject({ ok: true, value: { sessionId: 'preset-draft', agentPreset: 'chosen' } })
+
+    // Bili-only write: no preset named, so the chosen preset must survive
+    // (resolving the default here previously reset it).
+    const reused = await remote.create({ sessionId: SessionId('preset-draft'), biliContext: true })
+
+    expect(reused).toMatchObject({ ok: true, value: { sessionId: 'preset-draft', agentPreset: 'chosen', biliContext: true } })
+    expect(selections).toEqual([])
+    const session = ctx.sessions.get(SessionId('preset-draft'))!
+    expect(fakePresetOf(session)).toBe('chosen')
+    expect(session.snapshotEvents().filter(event => event.type === 'agent-preset/selected')).toEqual([])
+  })
+
   it('rejects changing the selection after the first turn', async () => {
     const { ctx, remote } = await harness()
     await remote.create({ sessionId: SessionId('started'), biliContext: true })

@@ -12,7 +12,9 @@
  * - `bili-native` (billion-context) reads {@link BiliContextService.enabled}
  *   by Session id to bypass its interception for OFF sessions.
  * - `compaction-basic` asks the generic `compaction/veto` waterfall; an ON
- *   session vetoes native compaction because bili owns compression for it.
+ *   session vetoes native compaction because bili owns compression for it —
+ *   but only when `bili-native` is actually composed in this process. Without
+ *   it, native compaction still runs for every session.
  * - OFF sessions lose the registered bili tools (`compress`, `decompress`,
  *   `acp_status`) through a scoped `tools.restrict({ deny })` on the Agent.
  *
@@ -72,17 +74,55 @@ const biliContextProjectionDefinition = {
   wire: { viewSchema: z.boolean(), view: (state: boolean) => state },
 } satisfies ProjectionDefinition<'biliContext', boolean>
 
+/** Read face for the Loader entry list, used only to tell whether the
+ *  `bili-native` entry is composed in this process. */
+interface LoaderEntriesFace {
+  entries: () => Iterable<{ id?: unknown; disabled?: unknown }>
+}
+
 /** Owner of the per-Session bili selection, its compaction veto, and its tool gating. */
 export class BiliContextService extends Service {
   static inject = ['sessionProjections']
 
   private projectionHandle!: ProjectionHandle<boolean>
 
+  /** Live tool-restriction disposers, one per gated Agent. Re-selection lifts
+   *  the previous restriction through its disposer before re-applying. */
+  private readonly restrictionDisposers = new WeakMap<Agent, () => void>()
+
+  /** Live Agents by Session id, so a blank-Session re-selection can re-apply
+   *  tool gating to Agents created under the earlier choice. */
+  private readonly agentsBySession = new Map<SessionId, Set<Agent>>()
+
   constructor(ctx: Context) {
     super(ctx, 'biliContext')
     ctx.on('compaction/veto', ({ session }, next) =>
-      this.enabledFor(session) ? true : next())
+      this.enabledFor(session) && this.biliNativeComposed() ? true : next())
     ctx.on('agent/created', ({ agent }) => { this.applyToAgent(agent) })
+    ctx.on('agent/disposed', ({ agent }) => { this.untrackAgent(agent) })
+  }
+
+  /**
+   * Whether `bili-native` (the billion-context interception entry) is
+   * composed in this process. The Loader entry list is authoritative when a
+   * Loader is mounted; without one (unit compositions), the registered bili
+   * tools are the composition signal. Without `bili-native` nothing owns
+   * compression for an ON Session, so native compaction must still run.
+   * @returns `true` when the bili-native entry is present and not disabled.
+   */
+  private biliNativeComposed(): boolean {
+    const loader = this.ctx.get('loader') as LoaderEntriesFace | undefined
+    if (loader?.entries !== undefined) {
+      try {
+        for (const entry of loader.entries()) {
+          if (entry.id === 'bili-native' && entry.disabled !== true) return true
+        }
+        return false
+      } catch {
+        return false
+      }
+    }
+    return this.ctx.get('tools')?.get('compress') !== undefined
   }
 
   protected async [Service.init](): Promise<void> {
@@ -144,6 +184,13 @@ export class BiliContextService extends Service {
       throw new Error('bili-context: selection is locked after the first turn')
     }
     session.append('bili-context/selected', { enabled })
+    // A blank Session may already carry a live Agent gated under the earlier
+    // choice (created while OFF, toggled ON in the UI). Re-apply so each
+    // selection lifts the previous restriction and re-denies when turning off.
+    const agents = this.agentsBySession.get(session.id)
+    if (agents !== undefined) {
+      for (const agent of [...agents]) this.applyToAgent(agent)
+    }
   }
 
   /**
@@ -154,7 +201,13 @@ export class BiliContextService extends Service {
    * @param agent - Agent whose Session selection governs its tools.
    */
   applyToAgent(agent: Agent): void {
+    this.trackAgent(agent)
     this.inheritFromParent(agent)
+    // Lift any restriction from an earlier application first: re-selection
+    // (OFF→ON) must make the bili tools usable again, and ON→OFF must deny
+    // them anew. The stored disposer is the exact restriction to lift.
+    this.restrictionDisposers.get(agent)?.()
+    this.restrictionDisposers.delete(agent)
     if (this.enabledFor(agent.session)) return
     // A composition without the tools service in this Agent's scope has no
     // bili tools to deny; creation must not fail for their absence.
@@ -162,7 +215,36 @@ export class BiliContextService extends Service {
     const deny = BILI_CONTEXT_TOOL_NAMES.filter(
       name => agent.ctx.tools.get(name, agent) !== undefined,
     )
-    if (deny.length > 0) agent.ctx.tools.restrict({ deny: [...deny] })
+    if (deny.length > 0) {
+      this.restrictionDisposers.set(agent, agent.ctx.tools.restrict({ deny: [...deny] }))
+    }
+  }
+
+  /**
+   * Record a live Agent under its Session id for later re-selection.
+   * @param agent - Agent to track.
+   */
+  private trackAgent(agent: Agent): void {
+    let agents = this.agentsBySession.get(agent.session.id)
+    if (agents === undefined) {
+      agents = new Set()
+      this.agentsBySession.set(agent.session.id, agents)
+    }
+    agents.add(agent)
+  }
+
+  /**
+   * Forget a disposed Agent and lift its tool restriction.
+   * @param agent - Agent being disposed.
+   */
+  private untrackAgent(agent: Agent): void {
+    const agents = this.agentsBySession.get(agent.session.id)
+    if (agents !== undefined) {
+      agents.delete(agent)
+      if (agents.size === 0) this.agentsBySession.delete(agent.session.id)
+    }
+    this.restrictionDisposers.get(agent)?.()
+    this.restrictionDisposers.delete(agent)
   }
 
   /**

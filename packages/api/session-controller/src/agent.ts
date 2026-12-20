@@ -254,7 +254,10 @@ export class ApiSessionAgentController {
    */
   async createSession(request: ApiSessionCreateRequest): Promise<ApiSessionCreated> {
     const named = request.sessionId
-    if (named === undefined) return this.created(await this.createMinted(request.cwd, await this.composeAgent(request.agentPreset, request.biliContext)))
+    if (named === undefined) {
+      const composition = await this.composeAgent(request.agentPreset, request.biliContext)
+      return this.created(await this.createMinted(request.cwd, composition))
+    }
     return this.inOrder(named, async () => this.created(await this.claim(named, request)))
   }
 
@@ -398,7 +401,10 @@ export class ApiSessionAgentController {
       return (await this.ctx.agents.resume({
         resumeSessionId: sessionId,
         agentOptions: this.agentOptions(),
-        setup: this.reuseSetup(composition),
+        setup: this.reuseSetup(
+          composition,
+          request.agentPreset === undefined && request.biliContext !== undefined,
+        ),
       })).agent
     } catch (error: unknown) {
       if (error instanceof ApiSessionStartedSinceObserved) return this.createMinted(request.cwd, composition)
@@ -425,7 +431,11 @@ export class ApiSessionAgentController {
     this.assertPresetApplicable(live.id, request.agentPreset)
     const current = this.presetForSession(live.session)
     const presets = this.ctx.get('agentPresets')
-    const target = composition.agentPreset
+    // A bili-only write (preset omitted, biliContext present) must keep the
+    // preset the blank Session already runs; resolving the default here
+    // would silently reset the user's chosen preset on a toggle.
+    const biliOnlyWrite = request.agentPreset === undefined && request.biliContext !== undefined
+    const target = biliOnlyWrite ? current : composition.agentPreset
     if (presets !== undefined && target !== undefined && target !== current) {
       try {
         await presets.select(live, target)
@@ -439,11 +449,13 @@ export class ApiSessionAgentController {
   }
 
   /** Setup that re-checks blankness under the acquired writer, then records a preset change before publication. */
-  private reuseSetup(composition: ApiSessionComposition): AgentSetup {
+  private reuseSetup(composition: ApiSessionComposition, keepCurrentPreset = false): AgentSetup {
     return async (agentCtx, agent) => {
       if (!this.isBlank(agent.session)) throw new ApiSessionStartedSinceObserved()
       const commit = await composition.setup(agentCtx, agent)
-      const target = composition.agentPreset
+      // A bili-only write keeps the preset this Session already recorded
+      // (mirrors reuseLive); the resolved default must not overwrite it.
+      const target = keepCurrentPreset ? this.presetForSession(agent.session) : composition.agentPreset
       if (target !== undefined && this.presetForSession(agent.session) !== target) {
         agent.session.append('agent-preset/selected', { agentPreset: target })
       }

@@ -597,9 +597,40 @@
 
 - id: compaction-basic
   disabled: true
+  config:
+    # Stock auto, restated so the billion-context bundle layer's
+    # `auto: false` row cannot turn native compaction off process-wide
+    # (M-1019): per-session gating is the `compaction/veto` waterfall's job.
+    auto: true
 
 - id: command-compact
   disabled: true
+
+# M-1019: the kept billion-context bundle layer also mounts
+# `bili-compaction-gate`, whose load-time transform disables the preset-nested
+# `compaction-basic`/`command-compact` rows process-wide, and gates each
+# preset entry on its `biliBasicCompactionPolicy` service. That would turn
+# native compaction (auto + `/compact`) off for bili-OFF sessions too. This
+# profile owns compaction per session instead: the gate entry stays disabled,
+# the preset injects are cleared so nothing pends on the gate service, and
+# `bili-session` vetoes native compaction only for ON sessions in a process
+# where `bili-native` is composed. The preset-nested rows above therefore run
+# stock for OFF sessions. These override rows must apply after the
+# billion-context bundle layer in the profile's bundle order.
+- id: bili-compaction-gate
+  disabled: true
+
+- id: preset-standard
+  inject: []
+
+- id: preset-ptc
+  inject: []
+
+- id: preset-minimal
+  inject: []
+
+- id: preset-cordis
+  inject: []
 
 - id: tool-result-pruner
   disabled: true

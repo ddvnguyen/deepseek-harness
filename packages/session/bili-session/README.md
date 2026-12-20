@@ -29,14 +29,14 @@ Mount the service beside the session store and the projection registry in any co
 | `ctx.biliContext.enabled(sessionId)` | The `bili-native` read face: `true` only for a live Session whose log selects bili on; unknown Sessions read off |
 | `ctx.biliContext.select(session, enabled)` | Records the choice on a blank Session; throws once the first `turn/start` exists |
 | `biliContext` projection value | Client-visible boolean for the Session header badge; `false` until selected on |
-| `compaction/veto` listener | Returns `true` for ON sessions so `compaction-basic` skips auto and manual compaction; delegates with `next()` otherwise |
+| `compaction/veto` listener | Returns `true` for ON sessions only when `bili-native` is composed in this process (Loader entry present and enabled), so `compaction-basic` skips auto and manual compaction; delegates with `next()` otherwise, including when `bili-native` is absent |
 | `agent/created` listener | Inherits an explicit parent selection into a blank subagent child Session and denies `compress` / `decompress` / `acp_status` for OFF Agents via scoped `tools.restrict({ deny })` over the registered subset |
 
 Selections are writable only while the Session is blank: the last `bili-context/selected` event before the first turn wins, and `select` throws after it. Forks inherit through their copied log prefix; subagent children inherit the parent Session recorded in their header at creation.
 
 ### Failures and recovery
 
-The plugin is inert without the projection registry: `inject` keeps the fiber pending and nothing registers. A Session with no selection event reads off everywhere, including cold readers. Tool denial names only tools registered at Agent creation; a bili tool registered later in the same process is not retroactively denied for that Agent.
+The plugin is inert without the projection registry: `inject` keeps the fiber pending and nothing registers. A Session with no selection event reads off everywhere, including cold readers. Tool denial names only tools registered at Agent creation; a bili tool registered later in the same process is not retroactively denied for that Agent. Re-selecting a still-blank Session re-applies gating to its live Agents: ON lifts the stored restriction, OFF denies the registered subset anew.
 
 -----
 
