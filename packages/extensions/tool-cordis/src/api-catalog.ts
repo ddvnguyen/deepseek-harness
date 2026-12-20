@@ -1178,8 +1178,8 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   },
   {
     key: 'externalWriters',
-    summary: 'Optional host registry of external writer delegates, provided as `ctx.externalWriters`.',
-    description: 'Optional host registry of external writer delegates, provided as `ctx.externalWriters`.\n\nA deployment without a registered delegate behaves exactly as before: a prompt for a Session whose writer is held elsewhere fails with `session/writer-held`. A host plugin that owns Sessions outside the local writer (for example a task runner holding the writer in another process) registers a delegate to claim those prompts instead.',
+    summary: 'Optional host registry of external writer delegates, provided as `ctx.externalWriters` by the Session Controller, which registers an initially empty registry on init.',
+    description: 'Optional host registry of external writer delegates, provided as `ctx.externalWriters` by the Session Controller, which registers an initially empty registry on init.\n\nA deployment without a registered delegate behaves exactly as before: a prompt for a Session whose writer is held elsewhere fails with `session/writer-held`. A host plugin that owns Sessions outside the local writer (for example a task runner holding the writer in another process) registers a delegate to claim those prompts instead.',
     methods: [
       {
         signature: 'register(delegate: ExternalWriterDelegate): () => void',

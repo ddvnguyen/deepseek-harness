@@ -36,7 +36,8 @@ export type ExternalWriterDelegate = (
 ) => ExternalWriterClaimResult | Promise<ExternalWriterClaimResult>
 
 /**
- * Optional host registry of external writer delegates, provided as `ctx.externalWriters`.
+ * Optional host registry of external writer delegates, provided as `ctx.externalWriters`
+ * by the Session Controller, which registers an initially empty registry on init.
  *
  * A deployment without a registered delegate behaves exactly as before: a prompt for a
  * Session whose writer is held elsewhere fails with `session/writer-held`. A host plugin

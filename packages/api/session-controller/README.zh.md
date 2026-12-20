@@ -70,7 +70,7 @@ Fork 将 `atSeq` 选定的含边界事件前缀（包括开放轮次内的截点
 
 恢复会话时若已有写句柄占用，返回 `session/writer-held`，并携带会话 id；其他恢复失败仍返回 `gateway/internal`。
 
-Host 插件可以构造可选的 `ctx.externalWriters` 注册表并注册 delegate，为本地 writer 之外的 Session 认领 prompt。只有当 admission 本应以 `session/writer-held` 失败时才会咨询 delegate；只转发文本内容，图片或文件部分改以 `session/attachment-invalid` 失败。接受的认领返回常规接受回执，拒绝的认领以携带 delegate 原因的 `session/agent-busy` 失败，未认领的 prompt 或 delegate 失败时保留原始的 `session/writer-held`。
+Session Controller 初始化时提供一个初始为空的 `ctx.externalWriters` 注册表；Host 插件在该注册表上注册 delegate，为本地 writer 之外的 Session 认领 prompt。只有当 admission 本应以 `session/writer-held` 失败时才会咨询 delegate；只转发文本内容，图片或文件部分改以 `session/attachment-invalid` 失败。接受的认领返回常规接受回执，拒绝的认领以携带 delegate 原因的 `session/agent-busy` 失败，未认领的 prompt 或 delegate 失败时保留原始的 `session/writer-held`。
 
 `loadThrough(seq)` 在共享目标被覆盖或加载结束前私下保留较早页面，随后把成功取得的页面按顺序作为一次前插发布。历史加载期间实时事件仍然可见。后续页面失败时保留已成功取得的部分；历史窗口被替换时丢弃被替换窗口的暂存页面。普通 `loadOlder()` 准备并消费 Host 选取的一页；传入 `{ deferConsumption: true }` 时保留这一页，直到 `consumeOlder()` 同步发布。暂存页阻止重复普通请求，但不阻止实时事件。`historyLoadStatus` 区分 `idle`、`loading`、`pendingConsumption` 和 `error`；`loadingOlder` 从 `loading` 派生，包含 Turn 跳转。失败和无进展页面允许明确重试，不伪装成历史耗尽。`historyWasPartial` 在客户端 Session 生命周期内记住可见窗口曾不完整，重连保留，但不持久化呈现状态。
 

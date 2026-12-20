@@ -215,7 +215,13 @@ describe('client bundle CSS Modules', () => {
     const classMap = manifest.factory(require)
     expect(Object.keys(classMap)).toEqual(['root'])
     expect(classMap['root']).toMatch(/_root$/u)
-    expect(stylesheetText(output, reference => reference)).toContain(`.${String(classMap['root'])}{color:red}`)
+    // CSS identifiers cannot start with a digit, so the emitted stylesheet escapes a
+    // leading digit (e.g. `3Foo` -> `\\33 Foo`); match that form too.
+    const rootClass = String(classMap['root'])
+    const cssRootClass = /^\d/u.test(rootClass)
+      ? `\\${rootClass.charCodeAt(0).toString(16)} ${rootClass.slice(1)}`
+      : rootClass
+    expect(stylesheetText(output, reference => reference)).toContain(`.${cssRootClass}{color:red}`)
   })
 })
 
