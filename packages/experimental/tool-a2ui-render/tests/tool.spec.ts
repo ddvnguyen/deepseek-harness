@@ -40,11 +40,16 @@ describe('a2ui_render tool', () => {
   })
 
   it('registers the tool and summarizes a valid surface', async () => {
-    const { call } = await setup()
+    const { ctx, call } = await setup()
     const result = await call({ title: 'Demo', messages })
     expect(result.isError).toBe(false)
     const text = result.content.filter(item => item.type === 'text').map(item => item.text).join('')
     expect(JSON.parse(text)).toEqual({ surfaceId: 'demo', components: 1 })
+    expect(ctx.tools.get('a2ui_render')?.presentCall?.({ title: 'Demo', messages })).toEqual({
+      card: 'generic',
+      title: 'a2ui_render',
+      rawInput: { title: 'Demo', messages },
+    })
   })
 
   it('rejects uncatalogued components before render', async () => {

@@ -91,11 +91,11 @@ export function A2uiToolRow(props: A2uiToolRowProps): ReactNode {
         onAction={handleAction}
         onError={(message) => { setStatus({ tone: 'error', text: message }) }}
       />
-      /* jscpd:ignore-start -- tool-row mirrors fence's status line */
+      {/* jscpd:ignore-start -- tool-row mirrors fence's status line */}
       {status === null
         ? null
         : <div className={status.tone === 'error' ? css.statusError : css.status} role={status.tone === 'error' ? 'alert' : 'status'}>{status.text}</div>}
-      /* jscpd:ignore-end */
+      {/* jscpd:ignore-end */}
     </div>
   )
 }

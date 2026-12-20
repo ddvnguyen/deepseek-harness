@@ -59,11 +59,11 @@ export function A2uiFenceLayer({ code, streaming, children, steer, t }: A2uiFenc
         onAction={handleAction}
         onError={(message) => { setStatus({ tone: 'error', text: message }) }}
       />
-      /* jscpd:ignore-start -- fence and tool-row share the status line */
+      {/* jscpd:ignore-start -- fence and tool-row share the status line */}
       {status === null
         ? null
         : <div className={status.tone === 'error' ? css.statusError : css.status} role={status.tone === 'error' ? 'alert' : 'status'}>{status.text}</div>}
-      /* jscpd:ignore-end */
+      {/* jscpd:ignore-end */}
     </div>
   )
 }
