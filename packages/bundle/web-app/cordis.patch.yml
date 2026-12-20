@@ -131,16 +131,6 @@
     - id: bili-session
       name: '@deepseek-ai/dsh-bili-session'
 
-    # The billion-context native intercept, mounted alone (pin: the
-    # `billion-context` dependency in this bundle's package.json, matching the
-    # shared daemon version). The deployment sets
-    # `BILLION_CONTEXT_ATTACH=http://127.0.0.1:8790` so the plugin attaches to
-    # the one supervised daemon instead of spawning a second proxy; with that
-    # env unset it spawns its own. Per-session bypass for OFF sessions lives in
-    # the upstream early-bypass change, not here.
-    - id: bili-native
-      name: billion-context
-
     # One background job's observation record streamed over Typert Remote;
     # the roster rides the session control stream above.
     - id: job-controller
@@ -613,21 +603,3 @@
       config:
         default: standard
 
-# MALFORMED_RESPONSE retry (carried over from billion-context's stock bundle
-# layer, which this profile no longer mounts): DSH's default retry whitelist
-# omits it, so one sampling flake that breaks a tool-call argument JSON kills
-# the turn unretried. A patch replaces the targeted row's WHOLE config (no deep
-# merge), so each row restates every default code plus MALFORMED_RESPONSE —
-# dropping any default code silently removes its retries. The defaults restated
-# here are `DEFAULT_RETRYABLE_CODES` in `@deepseek-ai/dsh-llm` retry-policy.
-- id: llm-deepseek
-  config:
-    retryPolicy:
-      mode: normal
-      retryableCodes: [EMPTY_RESPONSE, RATE_LIMIT, SERVER, TIMEOUT, TRANSPORT, MALFORMED_RESPONSE]
-
-- id: llm-deepseek-account
-  config:
-    retryPolicy:
-      mode: normal
-      retryableCodes: [EMPTY_RESPONSE, RATE_LIMIT, SERVER, TIMEOUT, TRANSPORT, MALFORMED_RESPONSE]

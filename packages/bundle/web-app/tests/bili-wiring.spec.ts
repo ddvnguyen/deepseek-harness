@@ -1,4 +1,4 @@
-/** Web profile bili wiring (M-1019 S2 slice 5): only `bili-native` + `bili-session` mount. */
+/** Web profile bili wiring (M-1019 S2): bili-session mount; bili-native + retry owned by kept billion-context bundle. */
 
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -10,13 +10,14 @@ const patches = loadOverlayPatches('bili-wiring', patchPath)
 const inserts = patches.flatMap(patch => patch.insert ?? [])
 
 describe('web bundle bili wiring', () => {
-  it('mounts bili-session ahead of bili-native, with no compaction gate', () => {
+  it('mounts bili-session (bili-native provided by the kept billion-context bundle), no compaction gate', () => {
     const ids = inserts.map(row => row.id)
     expect(ids).toContain('bili-session')
-    expect(ids).toContain('bili-native')
     expect(inserts.find(row => row.id === 'bili-session')?.name).toBe('@deepseek-ai/dsh-bili-session')
-    expect(inserts.find(row => row.id === 'bili-native')?.name).toBe('billion-context')
-    expect(ids.indexOf('bili-session')).toBeLessThan(ids.indexOf('bili-native'))
+    // bili-native + MALFORMED_RESPONSE retry are owned by the kept billion-context
+    // bundle layer (profiles/web keeps billion-context in dsh.profile.bundles and
+    // points BILLION_CONTEXT_ATTACH at the shared server bili); not restated here.
+    expect(ids).not.toContain('bili-native')
     expect(ids).not.toContain('bili-compaction-gate')
   })
 
@@ -28,18 +29,6 @@ describe('web bundle bili wiring', () => {
     const text = readFileSync(patchPath, 'utf8')
     expect(text).not.toMatch(/auto:\s*false/)
     expect(patches.find(patch => patch.id === 'compaction-basic')?.config).toBeUndefined()
-  })
-
-  it('restates the MALFORMED_RESPONSE retry policy on both llm-deepseek rows', () => {
-    for (const id of ['llm-deepseek', 'llm-deepseek-account']) {
-      const row = patches.find(patch => patch.id === id)
-      expect(row?.config).toEqual({
-        retryPolicy: {
-          mode: 'normal',
-          retryableCodes: ['EMPTY_RESPONSE', 'RATE_LIMIT', 'SERVER', 'TIMEOUT', 'TRANSPORT', 'MALFORMED_RESPONSE'],
-        },
-      })
-    }
   })
 
   it('pins billion-context to the shared daemon version', () => {
