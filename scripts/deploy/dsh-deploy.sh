@@ -127,14 +127,32 @@ PROFILE_DIR="$STATE_HOME/profiles/web"
 BACKUPS="$CLOUDS_ROOT/$SERVICE/data/backups"
 SCRATCH="$CLOUDS_ROOT/$SERVICE/.scratch/$RELEASE_SHA"
 LOGDIR="$CLOUDS_ROOT/$SERVICE/logs"
+UNIT_FILE_EXPLICIT="${UNIT_FILE:-}"
 UNIT_FILE="${UNIT_FILE:-/home/ddv/.config/systemd/user/$SERVICE.service}"
 # The smoke asks the lane where the unit makes it listen: the harness refuses
-# a wildcard bind, so the lane binds one concrete address (the host's podman
-# bridge, which is where the Cloudflare tunnel dials), and a smoke on
-# 127.0.0.1 would never reach it.
-LANE_HOST="$(sed -n 's/^ExecStart=.*--host \([^ ]*\).*/\1/p' "$UNIT_FILE" 2>/dev/null | head -1)"
+# a wildcard bind, so the lane binds one concrete address, and a smoke on the
+# wrong address never reaches it. Read the EFFECTIVE ExecStart as systemd will
+# run it: drop-ins under $SERVICE.service.d/ override the base unit (M-824
+# moved lane z to 127.0.0.1:3182 behind Caddy), and parsing only the base file
+# made the smoke wait for http://192.168.7.99:3180/?token=... while the unit
+# published http://127.0.0.1:3182/?token=... (M-882). `systemctl --user cat`
+# prints the base file first and each drop-in in override order, so the last
+# ExecStart= line is the one systemd runs. A caller that pins UNIT_FILE to a
+# custom file reads that file alone.
+unit_execstart() {
+  local line=""
+  if [ -z "$UNIT_FILE_EXPLICIT" ]; then
+    line="$(systemctl --user cat "$SERVICE" 2>/dev/null | sed -n 's/^ExecStart=//p' | grep -v '^[[:space:]]*$' | tail -1 || true)"
+  fi
+  if [ -z "$line" ]; then
+    line="$(sed -n 's/^ExecStart=//p' "$UNIT_FILE" 2>/dev/null | grep -v '^[[:space:]]*$' | tail -1 || true)"
+  fi
+  printf '%s\n' "$line"
+}
+UNIT_EXECSTART="$(unit_execstart)"
+LANE_HOST="$(printf '%s\n' "$UNIT_EXECSTART" | sed -n 's/.*--host \([^ ]*\).*/\1/p' | head -1)"
 [ -n "$LANE_HOST" ] || LANE_HOST="127.0.0.1"
-LANE_PORT="$(sed -n 's/^ExecStart=.*--port \([^ ]*\).*/\1/p' "$UNIT_FILE" 2>/dev/null | head -1)"
+LANE_PORT="$(printf '%s\n' "$UNIT_EXECSTART" | sed -n 's/.*--port \([^ ]*\).*/\1/p' | head -1)"
 [ -n "$LANE_PORT" ] || LANE_PORT="${PORT:-3180}"
 BASE_URL="http://$LANE_HOST:$LANE_PORT"
 PATCH_FILE="$CLOUDS_ROOT/$SERVICE/data/overlay.yml"
@@ -187,7 +205,19 @@ fi
 PREV_RELEASE=""
 if [ -L "$CURRENT" ]; then
   RESOLVED="$(readlink -f "$CURRENT" 2>/dev/null || true)"
-  case "$RESOLVED" in "$CLOUDS_ROOT/$SERVICE/releases/"*) PREV_RELEASE="$RESOLVED";; esac
+  case "$RESOLVED" in
+    "$CLOUDS_ROOT/$SERVICE/releases/"*) PREV_RELEASE="$RESOLVED";;
+    *)
+      # `current` may point at a release outside the lane tree (lane z serves
+      # /mnt/storage/dsh-z-releases/<sha>): any existing packaged release is a
+      # valid rollback target. The old prefix-only test missed it and the
+      # rollback took the "no previous release" branch, dropping current and
+      # leaving the lane stopped (M-882).
+      if [ -n "$RESOLVED" ] && [ -d "$RESOLVED" ] && [ -f "$RESOLVED/manifest.json" ]; then
+        PREV_RELEASE="$RESOLVED"
+      fi
+      ;;
+  esac
 fi
 HAD_PLACEHOLDER=0
 [ -d "$CURRENT" ] && [ ! -L "$CURRENT" ] && HAD_PLACEHOLDER=1
@@ -198,7 +228,7 @@ rollback() {
   log "ROLLBACK: stopping $SERVICE"
   systemctl --user stop "$SERVICE" 2>/dev/null || true
   if [ -n "$PREV_RELEASE" ] && [ -d "$PREV_RELEASE" ]; then
-    ln -sfn "releases/$(basename "$PREV_RELEASE")" "$CURRENT.new"
+    ln -sfn "$PREV_RELEASE" "$CURRENT.new"
     mv -T "$CURRENT.new" "$CURRENT"
     log "ROLLBACK: current -> $PREV_RELEASE"
   elif [ "$SWITCHED" = "1" ]; then
@@ -211,10 +241,28 @@ rollback() {
   if [ "$TOOK_BACKUP" = "1" ]; then
     LATEST="$(ls -1t "$BACKUPS"/dsh-state-*.tar.gz 2>/dev/null | head -1 || true)"
     if [ -n "$LATEST" ]; then
-      rm -rf "$STATE_HOME"
-      mkdir -p "$(dirname "$STATE_HOME")"
-      tar -xzf "$LATEST" -C "$(dirname "$STATE_HOME")"
-      log "ROLLBACK: restored state from $LATEST"
+      # Extract into a fresh directory first: the live state home holds
+      # root-owned podman overlay dirs that `rm -rf` cannot remove, and the
+      # sessions/storages symlinks already exist, so extracting in place hit
+      # "File exists" / "Permission denied" and left a half-restored home
+      # (M-882). A rename swaps the whole tree; removing the old copy is
+      # best-effort because root-owned subtrees may survive.
+      RESTORE_TMP="$(dirname "$STATE_HOME")/.restore-$$"
+      rm -rf "$RESTORE_TMP" 2>/dev/null || true
+      mkdir -p "$RESTORE_TMP"
+      if tar -xzf "$LATEST" -C "$RESTORE_TMP" 2>/dev/null \
+        && [ -d "$RESTORE_TMP/$(basename "$STATE_HOME")" ]; then
+        OLD_STATE="$STATE_HOME.pre-rollback-$$"
+        mv "$STATE_HOME" "$OLD_STATE" 2>/dev/null || true
+        mv "$RESTORE_TMP/$(basename "$STATE_HOME")" "$STATE_HOME" 2>/dev/null \
+          || { rm -rf "$STATE_HOME" 2>/dev/null || true; mv "$RESTORE_TMP/$(basename "$STATE_HOME")" "$STATE_HOME" || true; }
+        rm -rf "$OLD_STATE" 2>/dev/null || true
+        rm -rf "$RESTORE_TMP" 2>/dev/null || true
+        log "ROLLBACK: restored state from $LATEST"
+      else
+        rm -rf "$RESTORE_TMP" 2>/dev/null || true
+        log "ROLLBACK: WARNING could not restore state from $LATEST; live state left in place"
+      fi
     fi
   fi
   # Bring the unit back ONLY when there is a release to serve. Restarting on a
@@ -294,11 +342,11 @@ check_host_codes() { # $1 = the host_codes line, $2 = accepted trusted code(s) (
 # unit states its bind address. Only ExecStart= lines count: a comment that
 # mentions --host 0.0.0.0 must not satisfy this check.
 if [ "$TARGET" = "x" ]; then
-  grep '^ExecStart=' "$UNIT_FILE" | grep -q -- '--host 0\.0\.0\.0' \
-    || die "unit $UNIT_FILE does not bind 0.0.0.0; add --host 0.0.0.0 to ExecStart"
+  printf '%s\n' "$UNIT_EXECSTART" | grep -q -- '--host 0\.0\.0\.0' \
+    || die "unit $UNIT_FILE (effective ExecStart) does not bind 0.0.0.0; add --host 0.0.0.0 to ExecStart"
 else
-  grep '^ExecStart=' "$UNIT_FILE" | grep -q -- '--host\( \|$\)' \
-    || die "unit $UNIT_FILE states no --host in ExecStart"
+  printf '%s\n' "$UNIT_EXECSTART" | grep -q -- '--host\( \|$\)' \
+    || die "unit $UNIT_FILE (effective ExecStart) states no --host"
 fi
 [ -f "$REPO_ROOT/apps/cli/lib/bin.js" ] || die "no built apps/cli/lib/bin.js in $REPO_ROOT — run the build step first"
 [ -d "$HARNESS_ROOT/.git" ] || die "harness checkout missing: $HARNESS_ROOT"
@@ -340,7 +388,7 @@ fi
 # address needs the patch's allowWildcardHost, a concrete address does not.
 # The rehearsal binds 127.0.0.1, so it cannot catch a wildcard refusal; this
 # check does, and it fails with the live lane untouched.
-UNIT_HOST="$(sed -n 's/^ExecStart=.*--host \([^ ]*\).*/\1/p' "$UNIT_FILE" 2>/dev/null | head -1)"
+UNIT_HOST="$(printf '%s\n' "$UNIT_EXECSTART" | sed -n 's/.*--host \([^ ]*\).*/\1/p' | head -1)"
 case "$UNIT_HOST" in
   0.0.0.0|::|'[::]'|'')
     grep -q 'allowWildcardHost: true' "$PATCH_FILE" \
@@ -515,6 +563,11 @@ fi
 SESSION_URL=""
 for _ in $(seq 1 120); do
   SESSION_URL="$(lane_journal | grep -o "http://$LANE_HOST:$LANE_PORT/?token=[A-Za-z0-9_-]*" | tail -1 || true)"
+  if [ -z "$SESSION_URL" ]; then
+    # Tolerate the unit printing the bind address in another spelling
+    # (localhost, hostname, [::1]) for the same port.
+    SESSION_URL="$(lane_journal | grep -o "http://[A-Za-z0-9.:_-]*:$LANE_PORT/?token=[A-Za-z0-9_-]*" | tail -1 || true)"
+  fi
   [ -n "$SESSION_URL" ] && break
   sleep 0.5
 done
