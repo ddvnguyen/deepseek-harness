@@ -39,6 +39,7 @@
     "presets/minimal.patch.yml",
     "presets/cordis.patch.yml",
     "cordis.patch.yml",
+    "presets/bili-compaction.patch.yml",
     "lib/public-url-*.js",
     "lib/types/**/*.d.ts",
     "lib/types/**/*.d.ts.map",
@@ -53,7 +54,8 @@
         "./presets/ptc.patch.yml",
         "./presets/minimal.patch.yml",
         "./presets/cordis.patch.yml",
-        "./cordis.patch.yml"
+        "./cordis.patch.yml",
+        "./presets/bili-compaction.patch.yml"
       ]
     }
   },

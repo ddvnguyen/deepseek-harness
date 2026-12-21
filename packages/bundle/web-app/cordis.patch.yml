@@ -606,29 +606,13 @@
 - id: command-compact
   disabled: true
 
-# M-1019: the kept billion-context bundle layer also mounts
-# `bili-compaction-gate`, whose load-time transform disables the preset-nested
-# `compaction-basic`/`command-compact` rows process-wide, and gates each
-# preset entry on its `biliBasicCompactionPolicy` service. That would turn
-# native compaction (auto + `/compact`) off for bili-OFF sessions too. This
-# profile owns compaction per session instead: the gate entry stays disabled,
-# the preset injects are cleared so nothing pends on the gate service, and
-# `bili-session` vetoes native compaction only for ON sessions in a process
-# where `bili-native` is composed. The preset-nested rows above therefore run
-# stock for OFF sessions. These override rows must apply after the
-# billion-context bundle layer in the profile's bundle order.
-
-- id: preset-standard
-  inject: []
-
-- id: preset-ptc
-  inject: []
-
-- id: preset-minimal
-  inject: []
-
-- id: preset-cordis
-  inject: []
+# M-1019: the billion-context bundle layer's compaction rows (the
+# `bili-compaction-gate` disabled, the preset gate injects cleared) live in
+# `presets/bili-compaction.patch.yml`, the last patch of this bundle, so they
+# apply after the preset inserts above and after the billion-context bundle
+# layer in the profile's bundle order. Per-session ownership is
+# `dsh-bili-session`'s `compaction/veto`; the preset-nested rows above run
+# stock for OFF sessions.
 
 - id: tool-result-pruner
   disabled: true
@@ -669,4 +653,3 @@
       name: '@deepseek-ai/dsh-agent-preset-registry'
       config:
         default: standard
-

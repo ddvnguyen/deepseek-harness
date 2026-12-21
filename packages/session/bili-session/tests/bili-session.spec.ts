@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
+import { Context, Service } from '@deepseek-ai/cordis'
 import { createScope } from '@deepseek-ai/dsh-scope'
 import type { Scope } from '@deepseek-ai/dsh-scope'
 import type { Agent } from '@deepseek-ai/dsh-agent'
@@ -19,7 +19,8 @@ import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
-import BiliContextService, { BILI_CONTEXT_TOOL_NAMES } from '../src/index.ts'
+import BiliContextService from '../src/index.ts'
+import { BILI_CONTEXT_TOOL_NAMES } from '../src/tool-names.ts'
 
 const signal = new AbortController().signal
 
@@ -61,6 +62,25 @@ async function mintAgent(ctx: Context, session: Session): Promise<Agent> {
   return agent
 }
 
+/** Fake Loader service exposing a fixed entry list to the bili veto read. */
+class FakeLoaderService extends Service {
+  private readonly list: () => Iterable<{ id?: unknown; disabled?: unknown }>
+
+  constructor(ctx: Context, list: () => Iterable<{ id?: unknown; disabled?: unknown }>) {
+    super(ctx, 'loader')
+    this.list = list
+  }
+
+  entries(): Iterable<{ id?: unknown; disabled?: unknown }> {
+    return this.list()
+  }
+}
+
+/** Mount a fake Loader service exposing the given entry list. */
+async function mountLoader(ctx: Context, entries: () => Iterable<{ id?: unknown; disabled?: unknown }>): Promise<void> {
+  await ctx.plugin(FakeLoaderService, entries)
+}
+
 async function run(ctx: Context, name: string, agent: Agent): Promise<string> {
   const result = await ctx.tools.execute({
     signal,
@@ -99,6 +119,9 @@ describe('biliContext selection', () => {
     const session = ctx.sessions.create(SessionId('locked'))
     bili.select(session, true)
     session.append('turn/start', { turn: 1 })
+    expect(bili.isLocked(session)).toBe(true)
+    // A later turn/start keeps the same locked fold state.
+    session.append('turn/start', { turn: 2 })
     expect(bili.isLocked(session)).toBe(true)
     expect(() => { bili.select(session, false) }).toThrow(/locked after the first turn/)
     expect(bili.enabledFor(session)).toBe(true)
@@ -207,5 +230,83 @@ describe('biliContext tool gating', () => {
     expect(bili.enabledFor(child)).toBe(false)
     expect(child.snapshotEvents().some(event => event.type === 'bili-context/selected')).toBe(false)
     expect(ctx.tools.schemas(childAgent).map(t => t.name)).toEqual(['read'])
+  })
+})
+
+describe('biliContext loader composition signal', () => {
+  it('vetoes when the loader lists an enabled bili-native entry, even without bili tools', async () => {
+    const { ctx, bili } = await harness({ biliTools: false })
+    await mountLoader(ctx, () => [{ id: 'bili-native' }])
+    const on = ctx.sessions.create(SessionId('loader-native-on'))
+    bili.select(on, true)
+    expect(ctx.waterfall('compaction/veto', { session: on }, () => false)).toBe(true)
+  })
+
+  it('does not veto when the loader entries omit bili-native, even with bili tools composed', async () => {
+    const { ctx, bili } = await harness()
+    await mountLoader(ctx, () => [{ id: 'other-entry' }])
+    const on = ctx.sessions.create(SessionId('loader-native-absent'))
+    bili.select(on, true)
+    expect(ctx.waterfall('compaction/veto', { session: on }, () => false)).toBe(false)
+  })
+
+  it('treats a disabled bili-native entry as not composed', async () => {
+    const { ctx, bili } = await harness()
+    await mountLoader(ctx, () => [{ id: 'bili-native', disabled: true }])
+    const on = ctx.sessions.create(SessionId('loader-native-disabled'))
+    bili.select(on, true)
+    expect(ctx.waterfall('compaction/veto', { session: on }, () => false)).toBe(false)
+  })
+
+  it('does not veto when the loader entry list throws', async () => {
+    const { ctx, bili } = await harness()
+    await mountLoader(ctx, () => { throw new Error('loader unavailable') })
+    const on = ctx.sessions.create(SessionId('loader-throws'))
+    bili.select(on, true)
+    expect(ctx.waterfall('compaction/veto', { session: on }, () => false)).toBe(false)
+  })
+})
+
+describe('biliContext tool gating guards', () => {
+  it('applies no restriction when no bili tools are registered', async () => {
+    const { ctx, bili } = await harness({ biliTools: false })
+    const session = ctx.sessions.create(SessionId('no-bili-tools'))
+    const agent = await mintAgent(ctx, session)
+    bili.applyToAgent(agent)
+    expect(ctx.tools.schemas(agent).map(t => t.name)).toEqual(['read'])
+  })
+
+  it('ignores a child whose recorded parent session does not exist', async () => {
+    const { ctx, bili } = await harness()
+    const child = ctx.sessions.create(SessionId('ghost-child'), {
+      meta: { parentSession: SessionId('ghost-parent'), origin: 'subagent', delegationDepth: 1 },
+    })
+    const agent = await mintAgent(ctx, child)
+    bili.applyToAgent(agent)
+    expect(bili.enabledFor(child)).toBe(false)
+    expect(child.snapshotEvents().some(event => event.type === 'bili-context/selected')).toBe(false)
+  })
+})
+
+describe('biliContext agent disposal', () => {
+  it('lifts the restriction of a disposed agent while a sibling stays gated', async () => {
+    const { ctx, bili } = await harness()
+    const session = ctx.sessions.create(SessionId('dispose-session'))
+    const first = await mintAgent(ctx, session)
+    const second = await mintAgent(ctx, session)
+    bili.applyToAgent(first)
+    bili.applyToAgent(second)
+    expect(ctx.tools.schemas(first).map(t => t.name)).toEqual(['read'])
+
+    ctx.emit('agent/disposed', { agent: first })
+    expect(ctx.tools.schemas(first).map(t => t.name)).toContain('compress')
+    expect(ctx.tools.schemas(second).map(t => t.name)).toEqual(['read'])
+  })
+
+  it('disposing an untracked agent is a no-op', async () => {
+    const { ctx } = await harness()
+    const session = ctx.sessions.create(SessionId('dispose-untracked'))
+    const agent = await mintAgent(ctx, session)
+    expect(() => { ctx.emit('agent/disposed', { agent }) }).not.toThrow()
   })
 })

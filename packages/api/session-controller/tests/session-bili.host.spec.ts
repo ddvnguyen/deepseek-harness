@@ -7,9 +7,9 @@ import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import type { Agent, AgentFactory } from '@deepseek-ai/dsh-agent'
 import BiliContextService from '@deepseek-ai/dsh-bili-session'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore, { SESSION_FORMAT_VERSION, SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
-import type { Session } from '@deepseek-ai/dsh-session'
+import type { Session, SessionEvent, SessionHeader } from '@deepseek-ai/dsh-session'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createSessionTestRemote, testSessionPersistence } from './test-remote.ts'
@@ -22,10 +22,21 @@ afterEach(async () => {
 })
 
 function stubAgent(session: Session): Agent {
-  return { id: session.id, session, status: 'idle' } as unknown as Agent
+  return { id: session.id, session, status: 'idle' } as Agent
 }
 
-async function harness(options: { bili?: boolean } = {}) {
+/** A stored Session the persistence double serves until an Agent resumes it. */
+interface StoredSession {
+  readonly header: SessionHeader
+  readonly events: readonly SessionEvent[]
+}
+
+interface HarnessOptions {
+  bili?: boolean
+  stored?: ReadonlyMap<SessionId, StoredSession> | ((cwd: string) => ReadonlyMap<SessionId, StoredSession>)
+}
+
+async function harness(options: HarnessOptions = {}) {
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'dsh-session-bili-')))
   tempDirs.push(cwd)
   const ctx = new Context()
@@ -33,9 +44,14 @@ async function harness(options: { bili?: boolean } = {}) {
   await ctx.plugin(SessionStore)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
+  const stored = typeof options.stored === 'function' ? options.stored(cwd) : options.stored ?? new Map<SessionId, StoredSession>()
+  const resumed: SessionId[] = []
   ctx.provide('sessionPersistence', testSessionPersistence(ctx, {
-    list: () => Promise.resolve([]),
-    inspect: () => Promise.resolve(undefined),
+    list: () => Promise.resolve([...stored.values()].map(record => record.header)),
+    inspect: (id: SessionId) => {
+      const record = stored.get(id)
+      return Promise.resolve(record === undefined ? undefined : { meta: record.header, events: [...record.events] })
+    },
   }) as never)
   const workspace = { id: 'workspace-1', path: cwd, sessionIds: [], attachSession: () => Promise.resolve() }
   ctx.provide('workspaceRegistry', {
@@ -67,8 +83,13 @@ async function harness(options: { bili?: boolean } = {}) {
       const session = ctx.sessions.prepare(create.sessionId, create.meta === undefined ? {} : { meta: create.meta })
       return publish(session, create.setup)
     },
-    async resume() {
-      throw new Error('test factory: resume is not exercised by the bili create specs')
+    async resume(_ownerCtx, resume) {
+      const id = resume.resumeSessionId
+      const record = stored.get(id)
+      if (record === undefined) throw new Error(`test persistence cannot open Session "${id}" for writing`)
+      resumed.push(id)
+      const session = ctx.sessions.prepare(id, { meta: record.header, seed: [...record.events] })
+      return publish(session, resume.setup)
     },
   }
   ctx.agents.setFactory(factory)
@@ -84,7 +105,23 @@ async function harness(options: { bili?: boolean } = {}) {
       .filter(event => event.type === 'bili-context/selected')
       .map(event => event.data)
   }
-  return { ctx, remote, bili, selectedValues }
+  return { ctx, remote, bili, selectedValues, resumed, cwd }
+}
+
+function storedHeader(id: SessionId, cwd: string): SessionHeader {
+  return { version: SESSION_FORMAT_VERSION, id, createdAt: 1, isSeeded: false, cwd }
+}
+
+function biliSelection(seq: number, enabled: boolean): SessionEvent {
+  return { type: 'bili-context/selected', seq: SessionSeq(seq), time: 1, data: { enabled } }
+}
+
+function presetSelection(seq: number, agentPreset: string): SessionEvent {
+  return { type: 'agent-preset/selected', seq: SessionSeq(seq), time: 1, data: { agentPreset } }
+}
+
+function turnStart(seq: number): SessionEvent {
+  return { type: 'turn/start', seq: SessionSeq(seq), time: 1, data: { turn: 1 } }
 }
 
 describe('session.create bili selection', () => {
@@ -172,5 +209,76 @@ describe('session.create bili selection', () => {
     const response = await remote.create({ sessionId: SessionId('no-service'), biliContext: true })
 
     expect(response).toMatchObject({ ok: false, error: { code: 'bili-context/unavailable' } })
+  })
+
+  it('records no second selection when a reused draft already carries the requested one', async () => {
+    const { remote, selectedValues } = await harness()
+    await remote.create({ sessionId: SessionId('same-draft'), biliContext: false })
+
+    const reused = await remote.create({ sessionId: SessionId('same-draft'), biliContext: false })
+
+    expect(reused).toMatchObject({ ok: true, value: { sessionId: 'same-draft', biliContext: false } })
+    expect(selectedValues(SessionId('same-draft'))).toEqual([{ enabled: false }])
+  })
+
+  it('keeps the stored preset on a bili-only write to a resumed blank Session', async () => {
+    const id = SessionId('resume-draft')
+    const stored = (cwd: string) => new Map<SessionId, StoredSession>([
+      [id, { header: storedHeader(id, cwd), events: [presetSelection(0, 'chosen')] }],
+    ])
+    const { ctx, remote, resumed, selectedValues } = await harness({ stored })
+    const selections: string[] = []
+    const fakePresetOf = (session: Session): string | undefined => {
+      let chosen: string | undefined
+      for (const event of session.snapshotEvents()) {
+        if (event.type === 'agent-preset/selected') chosen = event.data.agentPreset
+      }
+      return chosen
+    }
+    ctx.provide('agentPresets', {
+      defaultId: 'standard',
+      presetForSession: (session: Session) => fakePresetOf(session) ?? null,
+      resolve: (presetId?: string) => Promise.resolve({ id: presetId ?? 'standard' }),
+      mount: (_ctx: Context, presetId?: string) => Promise.resolve({ id: presetId ?? 'standard' }),
+      select: async (agent: Agent, agentPreset: string) => {
+        selections.push(agentPreset)
+        agent.session.append('agent-preset/selected', { agentPreset })
+        return agentPreset
+      },
+    } as never)
+
+    const created = await remote.create({ sessionId: id, biliContext: true })
+
+    expect(created).toMatchObject({ ok: true, value: { sessionId: 'resume-draft', agentPreset: 'chosen', biliContext: true } })
+    expect(resumed).toEqual(['resume-draft'])
+    expect(selections).toEqual([])
+    expect(selectedValues(id)).toEqual([{ enabled: true }])
+    const session = ctx.sessions.get(id)!
+    expect(session.snapshotEvents().filter(event => event.type === 'agent-preset/selected')).toHaveLength(1)
+  })
+
+  it('rejects changing the stored selection of a started Session', async () => {
+    const id = SessionId('stored-started')
+    const stored = (cwd: string) => new Map<SessionId, StoredSession>([
+      [id, { header: storedHeader(id, cwd), events: [biliSelection(0, true), turnStart(1)] }],
+    ])
+    const { remote } = await harness({ stored })
+
+    const response = await remote.create({ sessionId: id, biliContext: false })
+
+    expect(response).toMatchObject({ ok: false, error: { code: 'bili-context/locked' } })
+  })
+
+  it('reports a selection that locks between the blank check and recording as locked', async () => {
+    const { ctx, remote } = await harness({ bili: false })
+    ctx.provide('biliContext', {
+      selectionOf: () => undefined,
+      select: () => { throw new Error('bili-context: selection is locked after the first turn') },
+      enabledFor: () => false,
+    } as never)
+
+    const response = await remote.create({ sessionId: SessionId('locked-race'), biliContext: true })
+
+    expect(response).toMatchObject({ ok: false, error: { code: 'bili-context/locked' } })
   })
 })

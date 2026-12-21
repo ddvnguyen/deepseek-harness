@@ -1,3 +1,0 @@
-# Profile user layer (deploy-time): a profile listing billion-context in dsh.profile.bundles disables the bundle compaction gate here, after every bundle layer. Stock profiles without billion-context never see this row.
-- id: bili-compaction-gate
-  disabled: true

@@ -49,9 +49,14 @@ describe('web bundle bili wiring', () => {
     expect(patches.find(patch => patch.id === 'compaction-basic')?.config).toMatchObject({ auto: true })
   })
 
-  it('clears preset gate injects (gate disable rides the profile layer when billion is mounted)', () => {
+  it('disables the bundle compaction gate and clears preset gate injects', () => {
+    const biliPatches = loadPatches('../presets/bili-compaction.patch.yml')
+    expect(biliPatches.find(patch => patch.id === 'bili-compaction-gate')?.disabled).toBe(true)
+    // The gate entry belongs to the external billion-context bundle; where that
+    // bundle is not composed the row must apply to nothing without warning.
+    expect(biliPatches.find(patch => patch.id === 'bili-compaction-gate')?.optional).toBe(true)
     for (const id of ['preset-standard', 'preset-ptc', 'preset-minimal', 'preset-cordis']) {
-      expect(patches.find(patch => patch.id === id)?.inject).toEqual([])
+      expect(biliPatches.find(patch => patch.id === id)?.inject).toEqual([])
     }
   })
 
@@ -89,7 +94,7 @@ describe('web bundle bili wiring', () => {
       ...loadPatches('../presets/minimal.patch.yml'),
       ...loadPatches('../presets/cordis.patch.yml'),
       ...patches,
-      ...loadPatches('./fixtures/profile-layer.patch.yml'),
+      ...loadPatches('../presets/bili-compaction.patch.yml'),
     ], warn)
     const byId = rowsById(composed)
 

@@ -60,7 +60,19 @@ The plugin is inert without the projection registry: `inject` keeps the fiber pe
 
 ## Model Experience
 
-The selection changes which tools an OFF Agent sees (no bili tools) and whether native compaction runs (never for ON sessions). It adds no prompt text and no model-visible events; the `biliContext` projection value is host/client state only.
+### Tool list and native compaction
+
+#### What the model sees
+
+The selection itself adds no prompt text and no model-visible events; the `biliContext` projection value is host/client state only. Its effects reach the model indirectly: an OFF Agent does not see the registered bili tools (`compress` / `decompress` / `acp_status`) in its tool list, and an ON Session (with `bili-native` composed) never sees native compaction replace its history, while an OFF Session keeps the usual `compaction-basic` behavior owned by the compaction packages.
+
+#### Token effect
+
+Indirect only: this package injects no text. Tool denial removes bili tool definitions and results from OFF requests; the veto avoids summarizer calls for ON Sessions but leaves their history uncompressed, so later prompts can carry more history than a natively compacted Session.
+
+#### KV Cache effect
+
+The selection adds no prompt-prefix text, so flipping it does not by itself disturb the KV cache. Downstream, the changed tool list (OFF) and the uncompacted history (ON) alter later request assembly exactly as those mechanisms do in their owning packages.
 
 ## Known Limitations and Deferred Work
 
@@ -68,6 +80,6 @@ The selection changes which tools an OFF Agent sees (no bili tools) and whether 
 - Profile bundle wiring (mounting `bili-native` plus this service without the global billion-context bundle) is a follow-up slice.
 - Tool denial is evaluated at `agent/created`; tools registered after an Agent is created are outside that Agent's restriction.
 
-## Dev Note
+### Dev Note
 
 Tests mount the session store, projection registry, system prompt, and tool runtime directly and mint scoped Agent faces over real Sessions; run them with `corepack pnpm exec vitest run packages/session/bili-session/tests/bili-session.spec.ts`.

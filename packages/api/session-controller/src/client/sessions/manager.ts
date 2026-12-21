@@ -486,8 +486,8 @@ export class SessionManager {
    * Contract session.create; on success merge into summaries immediately (no
    * wait for the next refresh). A created session is blank by definition
    * (entity birth precedes the first message).
-   * @param opts - target workspace or working directory, an optional blank Session to reuse, an optional
-   *   Agent preset, and an optional bili selection recorded on a blank Session.
+   * @param opts - target workspace or working directory, an optional blank Session to reuse, an
+   * optional Agent preset, and an optional bili selection recorded on a blank Session.
    * @returns the create result, naming the Session the Host created or reused.
   */
   async create(
