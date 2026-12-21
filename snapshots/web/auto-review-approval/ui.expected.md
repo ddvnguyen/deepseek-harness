@@ -2,6 +2,7 @@
 
 - banner:
   - navigation "Session hierarchy": {{workspace}}
+  - text: bili off
   - button "More actions"
   - button "Open right sidebar"
   - tablist:
@@ -28,6 +29,7 @@
 
 - banner:
   - navigation "Session hierarchy": {{workspace}}
+  - text: bili off
   - button "More actions"
   - button "Open right sidebar"
   - tablist:

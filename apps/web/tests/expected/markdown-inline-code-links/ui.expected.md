@@ -1,5 +1,6 @@
 - banner:
   - navigation "Session hierarchy": Inline code links
+  - text: bili off
   - button "More actions"
   - tablist:
     - tab "Chat" [selected]

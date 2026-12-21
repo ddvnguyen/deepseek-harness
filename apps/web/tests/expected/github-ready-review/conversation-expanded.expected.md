@@ -10,7 +10,7 @@
 
 - banner:
   - navigation "Session hierarchy": Review deepseek-ai/deepseek-harness#314
-  - text: Standard mode
+  - text: Standard mode bili off
   - button "More actions"
   - button "Open right sidebar"
   - tablist:
