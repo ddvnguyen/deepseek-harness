@@ -28,8 +28,10 @@
   cursor: pointer;
 }
 
-.biliToggle:not(:disabled):hover {
-  background: var(--dsw-alias-interactive-bg-hover);
+@media (hover: hover) {
+  .biliToggle:not(:disabled):hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
 }
 
 .biliToggle:disabled {
@@ -42,6 +44,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
+  corner-shape: round;
   background: var(--dsw-alias-label-quaternary);
 }
 

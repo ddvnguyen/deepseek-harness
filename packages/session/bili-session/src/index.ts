@@ -26,7 +26,7 @@ import { z } from 'zod'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-compaction'
-import type { Session, SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
+import type { Session, SessionId } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-session-projection'
 import type { ProjectionDefinition, ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
 import type {} from '@deepseek-ai/dsh-tools'
@@ -66,7 +66,7 @@ export const BILI_CONTEXT_TOOL_NAMES = ['compress', 'decompress', 'acp_status'] 
 
 /** Folded bili selection for one Session: `false` until a selection event turns it on. */
 interface BiliContextState {
-  selected?: boolean
+  selected?: boolean | undefined
   locked: boolean
 }
 
