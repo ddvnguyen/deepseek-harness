@@ -363,7 +363,7 @@
       "@deepseek-ai/dsh-client-ui-user-questions": ["./packages/client/ui-user-questions/src"],
       "@deepseek-ai/dsh-client-ui-a2ui": ["./packages/experimental/client-ui-a2ui/src"],
       "@deepseek-ai/dsh-client-ui-a2ui/client": ["./packages/experimental/client-ui-a2ui/src/client/index.ts"],
-      "@deepseek-ai/dsh-client-ui-a2ui/types": ["./packages/experimental/client-ui-a2ui/src/types.ts"],
+      "@deepseek-ai/dsh-client-ui-a2ui/src/*": ["./packages/experimental/client-ui-a2ui/src/*"],
       "@deepseek-ai/dsh-client-ui-trajectory": ["./packages/client/ui-trajectory/src"],
       "@deepseek-ai/dsh-client-ui-trajectory/types": ["./packages/client/ui-trajectory/src/types.ts"],
       "@deepseek-ai/dsh-client-ui-workspace": ["./packages/client/ui-workspace/src"],

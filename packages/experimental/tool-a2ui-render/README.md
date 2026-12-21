@@ -25,7 +25,7 @@ The optional [`a2ui-bundle`](../a2ui-bundle/README.md) mounts the tool as `tool-
 
 ## Understand the implementation
 
-`src/index.ts` registers one `defineTool` entry and runs `validateA2uiValue` from `@deepseek-ai/dsh-client-ui-a2ui/types`; `src/skill.ts` registers the `a2ui-ui` skill from `skills/a2ui-ui.md`. Invalid payloads throw `ToolArgsError` with the diagnosis code and message.
+`src/index.ts` registers one `defineTool` entry and runs `validateA2uiValue` from `@deepseek-ai/dsh-client-ui-a2ui/src/types.ts`; `src/skill.ts` registers the `a2ui-ui` skill from `skills/a2ui-ui.md`. Invalid payloads throw `ToolArgsError` with the diagnosis code and message.
 
 ## Model Experience
 

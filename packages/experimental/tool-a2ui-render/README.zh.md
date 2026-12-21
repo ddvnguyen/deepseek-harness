@@ -29,7 +29,7 @@ kind: "package-reference"
 
 ## 实现原理
 
-`src/index.ts` 注册一个 `defineTool` 条目，并调用 `@deepseek-ai/dsh-client-ui-a2ui/types` 的 `validateA2uiValue`；`src/skill.ts` 从 `skills/a2ui-ui.md` 注册 `a2ui-ui` skill。无效载荷会抛出带有诊断代码和信息的 `ToolArgsError`。
+`src/index.ts` 注册一个 `defineTool` 条目，并调用 `@deepseek-ai/dsh-client-ui-a2ui/src/types.ts` 的 `validateA2uiValue`；`src/skill.ts` 从 `skills/a2ui-ui.md` 注册 `a2ui-ui` skill。无效载荷会抛出带有诊断代码和信息的 `ToolArgsError`。
 
 <a id="model-experience"></a>
 
