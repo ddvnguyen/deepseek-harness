@@ -13,7 +13,8 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-skill'
 import { defineTool, ToolArgsError } from '@deepseek-ai/dsh-tools'
-import { validateA2uiValue, type ValidatedA2uiPayload } from '@deepseek-ai/dsh-client-ui-a2ui/src/types.ts'
+import type { ValidatedA2uiPayload } from '@deepseek-ai/dsh-client-ui-a2ui/src/types.ts'
+import { validateA2uiValue } from '@deepseek-ai/dsh-client-ui-a2ui/src/types.js'
 import { registerA2uiSkill } from './skill.ts'
 
 /** Cordis plugin name. */
