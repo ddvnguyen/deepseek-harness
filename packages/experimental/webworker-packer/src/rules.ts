@@ -35,7 +35,6 @@ export const EXCLUDE: readonly string[] = [
  * under either directory.
  */
 export const EXCLUDE_WORKSPACE: readonly string[] = [
-  'src/**',
   'dist/**',
 ]
 
