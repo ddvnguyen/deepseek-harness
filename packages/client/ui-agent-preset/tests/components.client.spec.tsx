@@ -18,6 +18,7 @@ import { AgentPresetSeat } from '../src/client/AgentPresetSeat.tsx'
 import type { AgentPresetSeatProps } from '../src/client/AgentPresetSeat.tsx'
 import type { AgentPresetSettingsState } from '../src/client/settings-store.ts'
 import type { AgentPresetSeatState } from '../src/client/seat-store.ts'
+import type { BiliContextSeatState } from '../src/client/bili-context-store.ts'
 import { en } from '../src/client/locales.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
@@ -50,16 +51,28 @@ function translate(key: keyof typeof en, params?: Record<string, unknown>): stri
     : template.replace(/\{(\w+)\}/g, (match, name: string) => name in params ? String(params[name]) : match)
 }
 
+/** The preset chip is the only button that opens a menu; the bili toggle does not. */
+function seatButton(): HTMLElement {
+  const element = document.querySelector<HTMLElement>('button[aria-haspopup="menu"]')
+  if (element === null) throw new Error('no preset chip in the document')
+  return element
+}
+
 function renderSeat(
   state: Partial<AgentPresetSeatState> = {},
   select: () => Promise<string | undefined> = () => Promise.resolve(undefined),
   session?: { id: string; retainInfo: SessionRetainInfo | undefined },
   enabled = true,
+  biliState: Partial<BiliContextSeatState> = {},
 ) {
   const store = createSnapshotStore<AgentPresetSeatState>({ ...SEAT_READY, ...state })
   const developerTools = createSnapshotStore(enabled)
+  const biliStore = createSnapshotStore<BiliContextSeatState>({ enabled: false, busy: false, error: null, ...biliState })
   const actions = {
-    load: vi.fn(() => Promise.resolve()), select: vi.fn(select), introduced: vi.fn(),
+    load: vi.fn(() => Promise.resolve()), select: vi.fn(select), selectBiliContext: vi.fn((enabled: boolean) => {
+      biliStore.set({ ...biliStore.getSnapshot(), enabled })
+      return Promise.resolve(undefined)
+    }), introduced: vi.fn(),
     dismissRefusal: vi.fn((error: AgentPresetSeatState['error']) => {
       if (store.getSnapshot().error === error && error !== null && typeof error === 'object') {
         store.set({ ...store.getSnapshot(), error: error.reason })
@@ -71,17 +84,18 @@ function renderSeat(
     sessionId: session === undefined ? undefined : brandString<SessionId>(session.id),
     useDeveloperTools: bindSnapshotSelector(developerTools),
     useAgentPresetSeat: bindSnapshotSelector(store),
+    useBiliContext: bindSnapshotSelector(biliStore),
     useSessionRetainInfo: session === undefined
       ? useSessionRetainInfo
       : <Selected,>(selector: (value: SessionRetainInfo | undefined) => Selected) => selector(session.retainInfo),
     t: translate,
   } as AgentPresetSeatProps
   render(<AgentPresetSeat {...props} />)
-  return { ...actions, developerTools, store }
+  return { ...actions, developerTools, store, biliStore }
 }
 
 function renderLabel(
-  summary: { blank: boolean; projectionValues?: { agentPreset?: string | null } } | undefined,
+  summary: { blank: boolean; projectionValues?: { agentPreset?: string | null; biliContext?: boolean | null } } | undefined,
   roster: Partial<AgentPresetSettingsState> = {},
 ) {
   // The chip and the label read the same roster, metadata included.
@@ -106,7 +120,7 @@ describe('the new-session chip', () => {
       { id: 'standard' }, { id: 'ptc' }, { id: 'minimal' }, { id: 'cordis' }, { id: 'mine' },
     ] }, undefined, undefined, enabled)
 
-    fireEvent.click(screen.getByRole('button'))
+    fireEvent.click(seatButton())
     expect(screen.getAllByRole('menuitem')).toHaveLength(enabled ? 5 : 3)
     expect(screen.getByRole('menuitem', { name: /^Standard mode/ })).toBeTruthy()
     expect(screen.getByRole('menuitem', { name: /^mine/ })).toBeTruthy()
@@ -118,7 +132,7 @@ describe('the new-session chip', () => {
 
   it('keeps a named custom preset that overrides a development preset id', () => {
     renderSeat({ options: [{ id: 'ptc', name: 'My workflow' }] }, undefined, undefined, false)
-    fireEvent.click(screen.getByRole('button'))
+    fireEvent.click(seatButton())
     expect(screen.getByRole('menuitem', { name: /^My workflow/ })).toBeTruthy()
   })
 
@@ -153,25 +167,25 @@ describe('the new-session chip', () => {
     renderSeat({}, undefined, {
       id: 's1', retainInfo: { referenceCount: 1, retainedBy: { mainView: 1 } },
     })
-    expect(screen.getByRole('button')).toBeTruthy()
+    expect(seatButton()).toBeTruthy()
     cleanup()
 
     renderSeat({}, undefined, { id: 's1', retainInfo: undefined })
-    expect(screen.queryByRole('button')).toBeNull()
+    expect(document.querySelector('button[aria-haspopup="menu"]')).toBeNull()
   })
 
   it('reads the roster once and shows the staged preset by name', async () => {
     const actions = renderSeat()
 
     await waitFor(() => { expect(actions.load).toHaveBeenCalledTimes(1) })
-    expect(screen.getByRole('button').textContent).toContain(en.presetStandardName)
-    expect(screen.getByRole('button').getAttribute('title')).toBe(en.seatHint)
+    expect(seatButton().textContent).toContain(en.presetStandardName)
+    expect(seatButton().getAttribute('title')).toBe(en.seatHint)
   })
 
   it('offers each preset with what it is for', () => {
     renderSeat()
 
-    fireEvent.click(screen.getByRole('button'))
+    fireEvent.click(seatButton())
 
     // The id alone never said what a preset does; the description is the
     // whole reason a preset can publish metadata at all.
@@ -184,68 +198,68 @@ describe('the new-session chip', () => {
 
   it('closes the picker immediately when developer tools turn off without changing the staged preset', () => {
     const actions = renderSeat()
-    fireEvent.click(screen.getByRole('button'))
+    fireEvent.click(seatButton())
     expect(screen.getByText(en.presetStandardDescription)).toBeTruthy()
     act(() => { actions.developerTools.set(false) })
-    expect(screen.getByRole('button').getAttribute('aria-expanded')).toBe('false')
+    expect(seatButton().getAttribute('aria-expanded')).toBe('false')
     expect(screen.queryByText(en.presetStandardDescription)).toBeNull()
     expect(actions.select).not.toHaveBeenCalled()
     act(() => { actions.developerTools.set(true) })
-    expect(screen.getByRole('button').getAttribute('aria-expanded')).toBe('false')
-    expect(screen.getByRole('button').textContent).toContain(en.presetStandardName)
+    expect(seatButton().getAttribute('aria-expanded')).toBe('false')
+    expect(seatButton().textContent).toContain(en.presetStandardName)
   })
 
   it('falls back to the id when the staged preset published no name', () => {
     renderSeat({ current: 'mine' })
 
-    expect(screen.getByRole('button').textContent).toContain('mine')
+    expect(seatButton().textContent).toContain('mine')
   })
 
   it('shows the staged id until a stale roster contains it', () => {
     renderSeat({ current: 'arriving' })
 
-    expect(screen.getByRole('button').textContent).toContain('arriving')
+    expect(seatButton().textContent).toContain('arriving')
   })
 
   it('stages the picked preset and closes the menu', () => {
     const actions = renderSeat()
-    fireEvent.click(screen.getByRole('button'))
+    fireEvent.click(seatButton())
 
     fireEvent.click(screen.getByText('mine'))
 
     expect(actions.select).toHaveBeenCalledWith('mine')
-    expect(screen.getByRole('button').getAttribute('aria-expanded')).toBe('false')
+    expect(seatButton().getAttribute('aria-expanded')).toBe('false')
   })
 
   it('disables the trigger while a switch is in flight', () => {
     renderSeat({ busy: true })
 
-    expect(screen.getByRole('button')).toHaveProperty('disabled', true)
+    expect(seatButton()).toHaveProperty('disabled', true)
   })
 
   it('shows a refused switch on the trigger', () => {
     renderSeat({ error: 'session has already started' })
 
-    expect(screen.getByRole('button').getAttribute('title')).toBe('session has already started')
+    expect(seatButton().getAttribute('title')).toBe('session has already started')
   })
 
   it('renders nothing before the roster arrives or when there is none', () => {
     const empty = renderSeat({ options: [] })
     expect(empty).toBeTruthy()
-    expect(screen.queryByRole('button')).toBeNull()
+    expect(document.querySelector('button[aria-haspopup="menu"]')).toBeNull()
     cleanup()
 
     renderSeat({ current: '' })
-    expect(screen.queryByRole('button')).toBeNull()
+    expect(document.querySelector('button[aria-haspopup="menu"]')).toBeNull()
   })
 
   it('closes on an outside dismissal', () => {
     renderSeat()
-    fireEvent.click(screen.getByRole('button'))
+    fireEvent.click(seatButton())
 
     fireEvent.keyDown(document, { key: 'Escape' })
 
-    expect(screen.getByRole('button').getAttribute('aria-expanded')).toBe('false')
+    expect(seatButton().getAttribute('aria-expanded')).toBe('false')
   })
 })
 
@@ -266,7 +280,7 @@ describe('a refused switch', () => {
       const banner = screen.getByRole('alert')
       expect(banner.textContent).toContain(reason)
       expect(banner.textContent).toContain(en.presetCordisName)
-      expect(screen.queryByRole('button')).toBeNull()
+      expect(document.querySelector('button[aria-haspopup="menu"]')).toBeNull()
 
       act(() => { vi.advanceTimersByTime(7000) })
       act(() => { actions.store.set({ ...actions.store.getSnapshot(), error: { ...refusal } }) })
@@ -286,7 +300,7 @@ describe('a refused switch', () => {
   it('says nothing when the switch lands', async () => {
     const actions = renderSeat()
 
-    fireEvent.click(screen.getByRole('button'))
+    fireEvent.click(seatButton())
     fireEvent.click(screen.getByRole('menuitem', { name: /mine/ }))
 
     await waitFor(() => { expect(actions.select).toHaveBeenCalledWith('mine') })
@@ -302,7 +316,7 @@ describe('the chip introduce cue', () => {
 
   /** Character spans carry inline animation delays; nothing else does. */
   function delayedChars(): HTMLElement[] {
-    return Array.from(screen.getByRole('button').querySelectorAll<HTMLElement>('[style]'))
+    return Array.from(seatButton().querySelectorAll<HTMLElement>('[style]'))
   }
 
   it('reveals a long Latin name inside the shared window, then acknowledges', () => {
@@ -382,7 +396,49 @@ describe('the chip introduce cue', () => {
   })
 })
 
+describe('the new-session bili toggle', () => {
+  it('starts off and stages on beside the preset chip', () => {
+    const actions = renderSeat()
+    const toggle = screen.getByRole('button', { name: en.biliOff })
+    expect(toggle.getAttribute('aria-pressed')).toBe('false')
+
+    fireEvent.click(toggle)
+    expect(actions.selectBiliContext).toHaveBeenCalledWith(true)
+    expect(screen.getByRole('button', { name: en.biliOn }).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('stages off from a recorded on state and shows a refusal in place', () => {
+    const actions = renderSeat(undefined, undefined, undefined, true, {
+      enabled: true, error: 'bili-context/locked',
+    })
+    const toggle = screen.getByRole('button', { name: en.biliOn })
+    expect(toggle.getAttribute('aria-pressed')).toBe('true')
+    expect(toggle.getAttribute('title')).toBe('bili-context/locked')
+
+    fireEvent.click(toggle)
+    expect(actions.selectBiliContext).toHaveBeenCalledWith(false)
+    expect(screen.queryByRole('menuitem')).toBeNull()
+  })
+})
+
 describe('the session-header label', () => {
+  it('shows a read-only bili badge from the session projection', async () => {
+    const { load } = renderLabel({
+      blank: false,
+      projectionValues: { agentPreset: 'standard', biliContext: true },
+    })
+
+    await waitFor(() => { expect(load).toHaveBeenCalledTimes(1) })
+    expect(screen.getByTitle(en.biliHeaderHint).textContent).toContain(en.biliOn)
+    expect(document.querySelector('button[aria-haspopup="menu"]')).toBeNull()
+  })
+
+  it('shows bili off when the session recorded the default selection', () => {
+    renderLabel({ blank: true, projectionValues: { biliContext: false } })
+    expect(screen.getByTitle(en.biliHeaderHint).textContent).toContain(en.biliOff)
+    expect(screen.queryByTitle(en.headerHint)).toBeNull()
+  })
+
   it('names the preset the session runs, and never offers a switch', async () => {
     const { load } = renderLabel({
       blank: false,
@@ -391,7 +447,7 @@ describe('the session-header label', () => {
 
     await waitFor(() => { expect(load).toHaveBeenCalledTimes(1) })
     // A control here would promise a switch the host refuses outright.
-    expect(screen.queryByRole('button')).toBeNull()
+    expect(document.querySelector('button[aria-haspopup="menu"]')).toBeNull()
     expect(screen.getByTitle(en.presetStandardDescription).textContent).toBe(en.presetStandardName)
   })
 

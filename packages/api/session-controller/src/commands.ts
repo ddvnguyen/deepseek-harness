@@ -32,6 +32,8 @@ import type {
 } from './external-writers.ts'
 import {
   ApiSessionAgentController,
+  ApiSessionBiliLocked,
+  ApiSessionBiliUnavailable,
   ApiSessionCwdConflict,
   ApiSessionPresetConflict,
   ApiSessionSubagentOwnership,
@@ -141,6 +143,7 @@ export class SessionCommandController {
         ...(request.sessionId === undefined ? {} : { sessionId: request.sessionId }),
         cwd,
         ...(request.agentPreset === undefined ? {} : { agentPreset: request.agentPreset }),
+        ...(request.biliContext === undefined ? {} : { biliContext: request.biliContext }),
         reusable: sessionId => !this.ctx.workspaceRegistry.archivedSessionIds.includes(sessionId)
           && (workspace === undefined || workspace.sessionIds.includes(sessionId)),
       })
@@ -159,7 +162,11 @@ export class SessionCommandController {
         )
       }
     }
-    return { sessionId, ...(created.agentPreset === undefined ? {} : { agentPreset: created.agentPreset }) }
+    return {
+      sessionId,
+      ...(created.agentPreset === undefined ? {} : { agentPreset: created.agentPreset }),
+      ...(created.biliContext === undefined ? {} : { biliContext: created.biliContext }),
+    }
   }
 
   /**
@@ -618,6 +625,17 @@ export class SessionCommandController {
     }
     if (error instanceof ApiSessionSubagentOwnership) {
       throw apiSessionSubagentOwnershipError(error.sessionId)
+    }
+    if (error instanceof ApiSessionBiliLocked) {
+      throw new RemoteError('bili-context/locked', error.message, {
+        sessionId: error.sessionId,
+        requestedBiliContext: error.requestedBiliContext,
+      })
+    }
+    if (error instanceof ApiSessionBiliUnavailable) {
+      throw new RemoteError('bili-context/unavailable', error.message, {
+        sessionId: error.sessionId,
+      })
     }
     throw new RemoteError('gateway/internal', `failed to create session: ${String(error)}`, {})
   }

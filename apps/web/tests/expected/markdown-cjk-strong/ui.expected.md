@@ -1,5 +1,6 @@
 - banner:
   - navigation "Session hierarchy": CJK strong emphasis
+  - text: bili off
   - button "More actions"
   - button "Open right sidebar"
   - tablist:

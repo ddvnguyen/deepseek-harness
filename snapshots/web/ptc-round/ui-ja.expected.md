@@ -1,6 +1,6 @@
 - banner:
   - navigation "セッション階層": "Using ONE run_code program: run"
-  - text: PTC モード
+  - text: PTC モード bili オフ
   - button "その他の操作"
   - button "右サイドバーを開く"
   - tablist:

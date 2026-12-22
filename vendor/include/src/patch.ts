@@ -6,6 +6,12 @@ export interface PatchOptions {
   id?: string
   insert?: EntryOptions[]
   name?: string
+  /**
+   * When `true`, a patch whose targeted entry is absent is skipped silently
+   * instead of warning. Consumed by `applyPatches`; never written onto the
+   * targeted entry. Unset keeps the loud warning for a missing entry.
+   */
+  optional?: boolean
   config?: any
   group?: boolean | null
   disabled?: boolean | null
@@ -43,6 +49,8 @@ export function ensureInsertIds(patches: PatchOptions[] | undefined, used: (id: 
 /**
  * Overlay `patches` onto a fresh clone of `data`. Inserted entries are cloned
  * too, so the tree owns every object it mounts.
+ * A patch with `optional: true` whose targeted entry is absent is skipped
+ * without warning; every other missing target still warns.
  */
 export function applyPatches(data: EntryOptions[], patches: PatchOptions[] | undefined, warn: Warn): EntryOptions[] {
   data = structuredClone(data)
@@ -60,14 +68,14 @@ export function applyPatches(data: EntryOptions[], patches: PatchOptions[] | und
   buildMap(data)
 
   for (const patch of patches) {
-    const { id, insert, name, ...overrides } = patch
+    const { id, insert, name, optional, ...overrides } = patch
 
     if (insert) {
       const clone = structuredClone(insert)
       if (id) {
         const target = entryMap.get(id)
         if (!target) {
-          warn('patch insert: entry %C not found', id)
+          if (!optional) warn('patch insert: entry %C not found', id)
           continue
         }
         if (!target.group) {
@@ -90,7 +98,7 @@ export function applyPatches(data: EntryOptions[], patches: PatchOptions[] | und
 
     const target = entryMap.get(id)
     if (!target) {
-      warn('patch: entry %C not found', id)
+      if (!optional) warn('patch: entry %C not found', id)
       continue
     }
 
@@ -157,7 +165,7 @@ export class PatchIndex {
       }
       if (!id) return
       const keys = this.keys.get(id) ?? new Map<string, number>()
-      for (const key of Object.keys(omit(patch, ['id', 'insert', 'name']))) {
+      for (const key of Object.keys(omit(patch, ['id', 'insert', 'name', 'optional']))) {
         keys.set(key, index)
       }
       this.keys.set(id, keys)
