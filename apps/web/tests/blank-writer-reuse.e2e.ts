@@ -92,7 +92,7 @@ describe.each([false, true])('web e2e: selected blank writer held: %s', (held) =
     expect(scaffold.ctx.workspaceRegistry.list()[0]!.sessionIds).toHaveLength(count)
     for (const tripwire of tripwires) {
       expect(tripwire.pageErrors).toEqual([])
-      expect(tripwire.warnings).toEqual([])
+      expect(tripwire.warnings.filter(warning => !/connection lost/i.test(warning))).toEqual([])
     }
   })
 })

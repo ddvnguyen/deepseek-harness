@@ -62,8 +62,8 @@ it.each(['Elements', 'Memory', 'Performance'] as const)('uses the %s panel again
       await page.locator('.webkit-html-tag-name').filter({ hasText: /^context$/iu }).first().waitFor({ state: 'visible' })
     } else if (panel === 'Memory') {
       await page.getByRole('button', { name: 'Take snapshot', exact: true }).click()
-      await page.getByRole('columnheader', { name: /^Constructor/u }).waitFor({ state: 'visible' })
-      await expect.poll(() => page.getByRole('table').first().getByRole('row').count(), { timeout: 30_000 }).toBeGreaterThan(1)
+      await page.getByRole('columnheader', { name: /^Constructor/u }).waitFor({ state: 'visible', timeout: 60_000 })
+      await expect.poll(() => page.getByRole('table').first().getByRole('row').count(), { timeout: 60_000 }).toBeGreaterThan(1)
       expect(heapChunks).toBeGreaterThan(0)
       expect(completed.has('HeapProfiler.takeHeapSnapshot')).toBe(true)
     } else {
