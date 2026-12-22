@@ -701,6 +701,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Domains register state-driven fold units; the eager drive keeps per-session watermark states and the Session controller serves baselines and pushes changed values.',
   },
   {
+    key: 'biliContext',
+    pkg: 'bili-session',
+    title: 'Per-session bili selection',
+    mode: 'core',
+    consumers: ['api-session-controller'],
+    note: 'Records one sticky default-off bili choice per Session in the Session log; the projection serves the client badge, `enabled` feeds the bili-native intercept, and ON sessions veto native compaction when bili-native is composed.',
+  },
+  {
     key: 'sessionProjectionCache',
     pkg: 'session-projection-cache',
     title: 'Persisted projection cache',

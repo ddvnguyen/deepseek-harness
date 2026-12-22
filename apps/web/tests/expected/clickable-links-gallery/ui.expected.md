@@ -1,5 +1,6 @@
 - banner:
   - navigation "Session hierarchy": Clickable links gallery
+  - text: bili off
   - button "More actions"
   - button "Open right sidebar"
   - tablist:

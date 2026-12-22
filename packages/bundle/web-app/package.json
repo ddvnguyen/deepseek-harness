@@ -34,11 +34,12 @@
     "locale/startup/*.json",
     "lib/index.js",
     "lib/startup.js",
-    "cordis.patch.yml",
     "presets/standard.patch.yml",
     "presets/ptc.patch.yml",
     "presets/minimal.patch.yml",
     "presets/cordis.patch.yml",
+    "cordis.patch.yml",
+    "presets/bili-compaction.patch.yml",
     "lib/public-url-*.js",
     "lib/types/**/*.d.ts",
     "lib/types/**/*.d.ts.map",
@@ -49,11 +50,12 @@
   "dsh": {
     "bundle": {
       "patch": [
-        "./cordis.patch.yml",
         "./presets/standard.patch.yml",
         "./presets/ptc.patch.yml",
         "./presets/minimal.patch.yml",
-        "./presets/cordis.patch.yml"
+        "./presets/cordis.patch.yml",
+        "./cordis.patch.yml",
+        "./presets/bili-compaction.patch.yml"
       ]
     }
   },
@@ -138,6 +140,7 @@
     "@deepseek-ai/dsh-client-ui-user-questions": "workspace:*",
     "@deepseek-ai/dsh-client-ui-workflow-run": "workspace:*",
     "@deepseek-ai/dsh-client-ui-workspace": "workspace:*",
+    "@deepseek-ai/dsh-bili-session": "workspace:*",
     "@deepseek-ai/dsh-cmdline": "workspace:*",
     "@deepseek-ai/dsh-command-compact": "workspace:*",
     "@deepseek-ai/dsh-command-goal": "workspace:*",
@@ -203,6 +206,7 @@
     "@deepseek-ai/dsh-workspace": "workspace:*",
     "@deepseek-ai/dsh-workspace-changes": "workspace:*",
     "@deepseek-ai/schemastery": "workspace:~",
+    "billion-context": "0.1.219",
     "commander": "^15.0.0",
     "open": "^11.0.2"
   },

@@ -1,5 +1,6 @@
 - banner:
   - navigation "Session hierarchy": "Run two shell commands: wait"
+  - text: bili off
   - button "More actions"
   - button "Open right sidebar"
   - tablist:

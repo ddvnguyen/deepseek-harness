@@ -550,6 +550,28 @@ describe('ui-agent-preset apply', () => {
     conversation()
   })
 
+  it('commits the bili toggle through the seat actions to a blank main-view Session without projection values', async () => {
+    const { ctx, slots } = await bench()
+    declareRoot(slots)
+    declareConversation(slots)
+    ctx.provide('conversation', {} as never)
+    const create = vi.fn(async (_request: unknown) => 'blank')
+    const sessions = sessionsDouble(ctx, {
+      current: 'blank',
+      byId: { blank: { id: 'blank', blank: true } },
+    })
+    Object.assign(sessions, { create })
+    ctx.provide('sessions', sessions as never)
+    ctx.provide('uiWorkspace', uiWorkspaceDouble() as never)
+    await ctx.plugin({ inject: [...inject, 'conversation', 'sessions', 'uiWorkspace'], apply }).await()
+
+    const chip = slots.entries('conversation.hero.agentPreset')[0]!
+    const seat = chip.inject!()
+    const selectBiliContext = seat.selectBiliContext as (enabled: boolean) => Promise<string | undefined>
+    expect(await selectBiliContext(true)).toBeUndefined()
+    expect(create).toHaveBeenCalledWith({ sessionId: 'blank', biliContext: true })
+  })
+
   it('keys bound seats by Provider generation and refreshes every live seat', async () => {
     const { ctx, slots, calls, remote } = await bench()
     declareRoot(slots)

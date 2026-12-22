@@ -120,6 +120,7 @@ export const SERVICE_PAGE: Record<string, string> = {
   sessionFileReferences: 'session-reference.md',
   sessionReferenceResolver: 'session-reference.md',
   sessionProjectionCache: 'session-projection.md',
+  biliContext: 'session.md',
   sessionProjections: 'session-projection.md',
   workingDirectory: 'working-directory.md',
   worktrees: 'worktrees.md',

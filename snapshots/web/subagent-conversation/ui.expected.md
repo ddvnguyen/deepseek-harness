@@ -4,7 +4,7 @@
     - text: /
     - 'button "Switch subagent: event-sourcing researcher"': event-sourcing researcher
     - button "1 subagent"
-  - text: Standard mode
+  - text: Standard mode bili off
   - button "More actions"
   - button "Open right sidebar"
   - tablist:

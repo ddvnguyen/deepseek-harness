@@ -117,6 +117,16 @@
     - id: session-controller
       name: '@deepseek-ai/dsh-api-session-controller'
 
+    # Per-conversation billion-context (bili) selection (M-1019 S2): the
+    # sticky default-off `biliContext` projection, ON-session compaction veto,
+    # and OFF-session bili tool denial. Mounted ahead of `bili-native` so the
+    # service exists before interception starts. Deliberately NOT billion-context's
+    # stock bundle (`dsh.profile.bundles`): its `dsh-compaction-gate` row and
+    # global compaction auto-off / `command-compact` disable would turn native
+    # compaction off process-wide, including OFF sessions.
+    - id: bili-session
+      name: '@deepseek-ai/dsh-bili-session'
+
     # One background job's observation record streamed over Typert Remote;
     # the roster rides the session control stream above.
     - id: job-controller
@@ -587,9 +597,22 @@
 
 - id: compaction-basic
   disabled: true
+  config:
+    # Stock auto, restated so the billion-context bundle layer's
+    # `auto: false` row cannot turn native compaction off process-wide
+    # (M-1019): per-session gating is the `compaction/veto` waterfall's job.
+    auto: true
 
 - id: command-compact
   disabled: true
+
+# M-1019: the billion-context bundle layer's compaction rows (the
+# `bili-compaction-gate` disabled, the preset gate injects cleared) live in
+# `presets/bili-compaction.patch.yml`, the last patch of this bundle, so they
+# apply after the preset inserts above and after the billion-context bundle
+# layer in the profile's bundle order. Per-session ownership is
+# `dsh-bili-session`'s `compaction/veto`; the preset-nested rows above run
+# stock for OFF sessions.
 
 - id: tool-result-pruner
   disabled: true
