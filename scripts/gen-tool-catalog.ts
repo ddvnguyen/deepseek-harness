@@ -91,6 +91,7 @@ import type { WorkflowRun, WorkflowStartRequest } from '@deepseek-ai/dsh-workflo
 import * as ToolRalph from '@deepseek-ai/dsh-tool-ralph'
 import * as ToolWorkflow from '@deepseek-ai/dsh-tool-workflow'
 import * as ToolWorkspaceDependencies from '@deepseek-ai/dsh-tool-workspace-dependencies'
+import * as ToolA2uiRender from '@deepseek-ai/dsh-tool-a2ui-render'
 import { githubSlug } from './verify-md-links.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
@@ -684,6 +685,18 @@ const TOOL_PACKAGES: ToolPackage[] = [
     scope: ctx => catalogChildScopes.get(ctx) as Agent,
     note:
       'Four task-board tools share the subagent tree’s root Session. Enabling Team mode on the root Session adds task-board guidance alongside standard subagent delegation and control tools. Standard subagent controls provide required identity independently of Team mode.',
+  },
+  {
+    pkg: '@deepseek-ai/dsh-tool-a2ui-render',
+    dir: 'tool-a2ui-render',
+    source: 'packages/experimental/tool-a2ui-render/src/index.ts',
+    requires: ['ctx.tools', 'ctx.skills'],
+    writes: ['tool/call', 'tool/result', 'bundled a2ui-ui skill catalog'],
+    async mount(ctx) {
+      await ctx.plugin(SkillRegistry)
+      await ctx.plugin(ToolA2uiRender)
+    },
+    note: 'Registers the a2ui_render tool and bundled a2ui-ui skill; the browser client plugin renders validated surfaces and steers userActions back into the session.',
   },
   {
     pkg: '@deepseek-ai/dsh-tool-todo',

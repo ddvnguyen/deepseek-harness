@@ -49,6 +49,7 @@ describe('release families', () => {
     expect(members
       .filter(member => member.directory.startsWith('packages/experimental/'))
       .map(member => member.name)).toEqual([
+      '@deepseek-ai/dsh-a2ui-bundle',
       '@deepseek-ai/dsh-action-cards',
       '@deepseek-ai/dsh-experimental-api-speech-to-text',
       '@deepseek-ai/dsh-experimental-auto-review',
@@ -59,6 +60,7 @@ describe('release families', () => {
       '@deepseek-ai/dsh-experimental-browser-use-runtime',
       '@deepseek-ai/dsh-experimental-browser-use-stagehand-native',
       '@deepseek-ai/dsh-experimental-claude-code-mods',
+      '@deepseek-ai/dsh-client-ui-a2ui',
       '@deepseek-ai/dsh-client-ui-action-cards',
       '@deepseek-ai/dsh-experimental-client-ui-claude-code-mods',
       '@deepseek-ai/dsh-experimental-client-ui-cot-translation',
@@ -104,6 +106,7 @@ describe('release families', () => {
       '@deepseek-ai/dsh-experimental-terminal-bundle',
       '@deepseek-ai/dsh-terminal-panel',
       '@deepseek-ai/dsh-timeline',
+      '@deepseek-ai/dsh-tool-a2ui-render',
       '@deepseek-ai/dsh-tool-ralph',
       '@deepseek-ai/dsh-tool-session-query',
       '@deepseek-ai/dsh-experimental-tool-subagent-oar',
