@@ -96,6 +96,10 @@ export const Config: z<Omit<ConnectionConfig, 'recovery'> & { recovery?: Connect
   recovery: ConnectionRecoveryConfigSchema.default({}).volatile(),
   trustedHosts: z.array(String).default([]),
   maxRequestBodyBytes: z.natural().min(1).default(DEFAULT_MAX_REQUEST_BODY_BYTES),
+  // Omitted stays omitted, so the stock resolved config is unchanged.
+  fork: z.object({
+    noAuth: z.boolean().default(false),
+  }).default(undefined as never),
 })
 
 /**
@@ -116,9 +120,19 @@ export function apply(ctx: Context, config?: ConnectionConfig): void {
   // silently authorizing its hostname prefix at request time.
   for (const entry of trustedHosts) assertTrustedAuthority(entry)
   assertImageBodyCapacity(ctx, maxRequestBodyBytes)
+  const noAuth = config?.fork?.noAuth === true
   new ConnectionAuthentication(ctx)
   ctx.inject(['connection.authentication'], (connectionCtx) => {
     const connection = new HostConnectionService(connectionCtx, trustedHosts)
+    if (noAuth) {
+      // dsh#02 fork.noAuth: register in the inject that owns the service, so the
+      // provider closes over `connection` instead of looking it up before it
+      // exists. The Host/Origin fence still runs first (admit, webserver
+      // authorize), so an untrusted Host is refused 403 and never reaches here.
+      connectionCtx.effect(() => connection.authentication.register({
+        authenticate: () => connection.browserPeer,
+      }), 'client-connection: noAuth bypass')
+    }
     connectionCtx.inject(['webServer'], (webCtx) => {
       assertImageBodyCapacity(webCtx, maxRequestBodyBytes)
       const fetchHandler = connection.createSharedFetchHandler(API_PATH)
