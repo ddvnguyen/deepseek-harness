@@ -74,6 +74,12 @@ function catalogSourceEntries(
 export interface Config {
   /** Maximum normalized description length rendered in the session catalog; minimum 3. */
   catalogDescriptionMaxLength?: number
+  /** Model-facing skill catalog presentation mode. */
+  catalogMode?: 'full' | 'compact' | 'names-only'
+  /** Maximum normalized description length rendered in `compact` catalog mode; minimum 3. */
+  catalogCompactMaxLength?: number
+  /** Maximum number of skills returned by the `skill` tool's query search. */
+  catalogSearchLimit?: number
   /** Exact skill names omitted from this tool's catalog, named loads and user invocations. */
   excludedSkills?: string[]
 }
@@ -81,6 +87,9 @@ export interface Config {
 /** Validate and default the model-facing skill catalog configuration. */
 export const Config: z<Config> = z.object({
   catalogDescriptionMaxLength: z.number().default(DEFAULT_CATALOG_DESCRIPTION_MAX_LENGTH),
+  catalogMode: z.union([z.const('full'), z.const('compact'), z.const('names-only')]).default('full'),
+  catalogCompactMaxLength: z.number().min(3).default(COMPACT_CATALOG_DESCRIPTION_MAX_LENGTH),
+  catalogSearchLimit: z.number().min(1).max(50).default(DEFAULT_CATALOG_SEARCH_LIMIT),
   excludedSkills: z.array(z.string()).default([]),
 })
 
@@ -100,8 +109,6 @@ export function apply(ctx: Context, config: Config = {}): void {
   if (!Number.isInteger(catalogSearchLimit) || catalogSearchLimit < 1 || catalogSearchLimit > CATALOG_SEARCH_MAX_LIMIT) {
     throw new Error(`tool-skill: catalogSearchLimit must be an integer between 1 and ${CATALOG_SEARCH_MAX_LIMIT}`)
   }
-  const catalogEntryMaxLength = catalogMode === 'compact' ? catalogCompactMaxLength : catalogDescriptionMaxLength
-
   const excludedSkills = new Set(config.excludedSkills)
   for (const name of excludedSkills) {
     if (!isSkillName(name)) throw new RangeError(`invalid excluded skill name "${name}"`)
@@ -143,21 +150,40 @@ export function apply(ctx: Context, config: Config = {}): void {
     },
     output: {
       schema: {
-        type: 'object',
-        additionalProperties: false,
-        properties: {
-          name: { type: 'string', required: true },
-          provider: { type: 'string', required: true },
-          resourceBase: {
-            oneOf: [
-              {
-                type: 'object',
-                additionalProperties: false,
-                properties: {
-                  kind: { type: 'string', required: true, const: 'directory' },
-                  path: { type: 'string', required: true },
-                  host: { type: 'string' },
-                },
+        oneOf: [
+          {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              name: { type: 'string', required: true },
+              provider: { type: 'string', required: true },
+              resourceBase: {
+                oneOf: [
+                  {
+                    type: 'object',
+                    additionalProperties: false,
+                    properties: {
+                      kind: { type: 'string', required: true, 'const': 'directory' },
+                      path: { type: 'string', required: true },
+                    },
+                  },
+                  {
+                    type: 'object',
+                    additionalProperties: false,
+                    properties: {
+                      kind: { type: 'string', required: true, 'const': 'url' },
+                      url: { type: 'string', required: true },
+                    },
+                  },
+                  {
+                    type: 'object',
+                    additionalProperties: false,
+                    properties: {
+                      kind: { type: 'string', required: true, 'const': 'opaque' },
+                      description: { type: 'string', required: true },
+                    },
+                  },
+                ],
               },
               content: { type: 'string', required: true },
             },
