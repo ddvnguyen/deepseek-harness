@@ -620,46 +620,5 @@ export class AgentLoop extends Service {
   }
 }
 
-/**
- * Process environment variable whose single-line value names the external
- * producer of this harness process — an opaque label such as
- * `"Multica run M-142"` that an external bridge sets when it launches this
- * writer. The harness only records the label (fresh-session header plus the
- * write lease it acquires); it never interprets it.
- */
-const SESSION_OWNER_ENV = 'DSH_SESSION_OWNER'
-
-/** Long enough for a run identifier, short enough to stay one record line. */
-const SESSION_OWNER_MAX = 100
-
-/** This process's single-line external-owner label, or `undefined`. */
-function processExternalOwner(): string | undefined {
-  const raw = process.env[SESSION_OWNER_ENV]
-  if (raw === undefined) return undefined
-  const label = raw.replace(/[\v\f\n\r\u2028\u2029]+/gu, ' ').trim().slice(0, SESSION_OWNER_MAX)
-  return label === '' ? undefined : label
-}
-
-/**
- * Merge this process's external-owner label into a fresh session's creation
- * metadata. An explicit caller-supplied label wins; an absent one stays
- * absent, so credentials-less or same-process environments stamp nothing.
- */
-function applyExternalOwnerMeta(
-  meta: NonNullable<CreateSessionOptions['meta']>,
-  configured: string | undefined,
-): NonNullable<CreateSessionOptions['meta']>
-function applyExternalOwnerMeta(
-  meta: CreateSessionOptions['meta'] | undefined,
-  configured: string | undefined,
-): CreateSessionOptions['meta'] | undefined
-function applyExternalOwnerMeta(
-  meta: CreateSessionOptions['meta'] | undefined,
-  configured: string | undefined,
-): CreateSessionOptions['meta'] | undefined {
-  if (configured === undefined) return meta
-  if (meta === undefined) return { externalOwner: configured }
-  return meta.externalOwner === undefined ? { ...meta, externalOwner: configured } : meta
-}
 
 export default AgentLoop
