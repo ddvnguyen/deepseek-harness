@@ -19,7 +19,7 @@ import { errorMessage } from '@deepseek-ai/dsh-error'
 import type { ContentBlock, MessageId, ToolCallId, ToolSchema } from '@deepseek-ai/dsh-llm'
 import { PtcImage, PtcInspectableValue } from '@deepseek-ai/dsh-ptc-runtime'
 import type { PtcJsonValue, PtcOutput } from '@deepseek-ai/dsh-ptc-runtime'
-import type { PtcBindingFunction, PtcRunResult, PtcRunSandbox, PtcRuntime } from '@deepseek-ai/dsh-ptc-runtime'
+import type { PtcBindingFunction, PtcBindingNamespace, PtcRunResult, PtcRunSandbox, PtcRuntime } from '@deepseek-ai/dsh-ptc-runtime'
 import { approveEscalation, ESCALATION_TARGETS, validateEscalationArgs } from '@deepseek-ai/dsh-sandbox'
 import type { SandboxExecutionPolicy } from '@deepseek-ai/dsh-sandbox'
 import type {} from '@deepseek-ai/dsh-user-approval'
@@ -36,6 +36,7 @@ import { WorkspaceRootChanged, type PtcCalls } from './ptc-calls.ts'
 import { CodeRunFailedError, ToolCallLimitExceededError } from './errors.ts'
 import { substituteProgramImages } from './program-images.ts'
 import type { Config } from './config.ts'
+import { codemodeCatalog, createCodemodeBindings } from './codemode.ts'
 import type {
   ToolDefinition, ToolHostMode, ToolExecution, ToolExecutionFailure, ToolExecutionResult, ToolRunContext,
 } from '@deepseek-ai/dsh-tools'
@@ -778,7 +779,7 @@ export function createRunCodeTransport(
           functions,
           errorClass: { name: 'ToolCallError', memberNameProperty: 'toolName' },
         }]
-        if (options === undefined && config.presentation === 'codemode') {
+        if (entry.name === RUN_CODE_NAME && config.presentation === 'codemode') {
           namespaces.push(createCodemodeBindings(
             codemodeCatalog(tools.definitions(exec.agent, exec.toolSet)),
             server => resolveCodemodeInstructions(ctx, server, exec.agent),
