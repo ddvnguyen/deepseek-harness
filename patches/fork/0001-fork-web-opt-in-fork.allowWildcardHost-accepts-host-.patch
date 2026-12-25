@@ -144,10 +144,11 @@ index 5a883dcca1..67cf2f4e73 100644
  - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
  - [Dev Note](#dev-note)
  
-@@ -214,6 +215,17 @@ One catalog summary in each initial catalog; the skill body only when the model
+@@ -214,6 +215,18 @@ One catalog summary in each initial catalog; the skill body only when the model
  #### KV Cache effect
  
  While resources and configuration stay unchanged, the built-in Office summary and Python environment section stay stable; the [Office skills](../../skill/skill-office/README.md#model-experience) describe when the catalog changes.
++
 +<a id="fork-wildcard-host"></a>
 +## Fork opt-in: wildcard bind (dsh#02)
 +
@@ -174,10 +175,11 @@ index f72a414f44..03e2e0057a 100644
  - [已知限制与延期工作](#known-limitations-and-deferred-work)
  - [开发备注](#dev-note)
  
-@@ -214,6 +215,17 @@ preset 提供一条目录项。没有其他 skill 的会话还会收到目录的
+@@ -214,6 +215,18 @@ preset 提供一条目录项。没有其他 skill 的会话还会收到目录的
  #### KV Cache 影响
  
  资源和配置不变时，内置 Office 摘要和 Python 环境说明保持稳定；目录何时变化见 [Office 技能](../../skill/skill-office/README.zh.md#model-experience)。
++
 +<a id="fork-wildcard-host"></a>
 +## Fork 可选项：通配地址绑定（dsh#02）
 +
@@ -452,7 +454,7 @@ diff --git a/packages/host/webserver/src/index.ts b/packages/host/webserver/src/
 index 3ed162f3b4..5766f122ec 100644
 --- a/packages/host/webserver/src/index.ts
 +++ b/packages/host/webserver/src/index.ts
-@@ -196,6 +196,38 @@ export interface Config {
+@@ -196,6 +196,41 @@ export interface Config {
    compressionLevel?: number
    /** Minimum known response length eligible for gzip; unknown-length streams are eligible. @default 1024 */
    compressionThresholdBytes?: number
@@ -482,6 +484,9 @@ index 3ed162f3b4..5766f122ec 100644
 + * The wildcard rejection is stock behavior; only the dsh#02 fork opt-in lifts
 + * it. It runs at plugin load (the constructor) because it needs `host` and
 + * `fork` together, which a per-field schema transform cannot see.
++ *
++ * @param host the host string to validate before binding.
++ * @param fork optional fork switches; `allowWildcardHost` lifts the wildcard rejection.
 + */
 +export function assertBindHost(host: string, fork?: ForkConfig): void {
 +  const parsed = parseIpLiteral(host)
@@ -491,7 +496,7 @@ index 3ed162f3b4..5766f122ec 100644
  }
  
  const DEFAULT_COMPRESSION = 'none' as const
-@@ -434,9 +466,6 @@ export class WebServer extends Service {
+@@ -434,9 +469,6 @@ export class WebServer extends Service {
      host: z.transform(z.string(), (value) => {
        const parsed = parseIpLiteral(value)
        if (parsed === undefined) throw notLiteralError(value)
@@ -501,7 +506,7 @@ index 3ed162f3b4..5766f122ec 100644
        return value
      }).required(),
      port: z.natural().max(65535).required(),
-@@ -448,6 +477,10 @@ export class WebServer extends Service {
+@@ -448,6 +480,10 @@ export class WebServer extends Service {
      compression: z.union([z.const('none'), z.const('gzip')]).default(DEFAULT_COMPRESSION),
      compressionLevel: z.number().step(1).min(0).max(9).default(DEFAULT_COMPRESSION_LEVEL),
      compressionThresholdBytes: z.natural().default(DEFAULT_COMPRESSION_THRESHOLD_BYTES),
@@ -512,7 +517,7 @@ index 3ed162f3b4..5766f122ec 100644
    })
  
    private readonly exact = new Map<string, WebRoute | WebResourceRoute>()
-@@ -471,6 +504,7 @@ export class WebServer extends Service {
+@@ -471,6 +507,7 @@ export class WebServer extends Service {
  
    constructor(ctx: Context, private config: Config) {
      super(ctx, 'webServer')

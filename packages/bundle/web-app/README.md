@@ -217,6 +217,7 @@ One catalog summary in each initial catalog; the skill body only when the model 
 #### KV Cache effect
 
 While resources and configuration stay unchanged, the built-in Office summary and Python environment section stay stable; the [Office skills](../../skill/skill-office/README.md#model-experience) describe when the catalog changes.
+
 <a id="fork-wildcard-host"></a>
 ## Fork opt-in: wildcard bind (dsh#02)
 
