@@ -222,6 +222,9 @@ export interface ForkConfig {
  * The wildcard rejection is stock behavior; only the dsh#02 fork opt-in lifts
  * it. It runs at plugin load (the constructor) because it needs `host` and
  * `fork` together, which a per-field schema transform cannot see.
+ *
+ * @param host the host string to validate before binding.
+ * @param fork optional fork switches; `allowWildcardHost` lifts the wildcard rejection.
  */
 export function assertBindHost(host: string, fork?: ForkConfig): void {
   const parsed = parseIpLiteral(host)

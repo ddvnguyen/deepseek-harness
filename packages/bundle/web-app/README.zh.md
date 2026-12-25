@@ -217,6 +217,7 @@ preset 提供一条目录项。没有其他 skill 的会话还会收到目录的
 #### KV Cache 影响
 
 资源和配置不变时，内置 Office 摘要和 Python 环境说明保持稳定；目录何时变化见 [Office 技能](../../skill/skill-office/README.zh.md#model-experience)。
+
 <a id="fork-wildcard-host"></a>
 ## Fork 可选项：通配地址绑定（dsh#02）
 
