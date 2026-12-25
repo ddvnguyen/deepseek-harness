@@ -159,6 +159,14 @@ export class SessionObservationReader {
         throwIfObservationAborted(signal)
         const attached = this.ctx.sessions.get(sessionId)
         if (attached !== undefined) return this.live(attached, projectionMode)
+        const leaseOptions = signal === undefined ? undefined : { signal }
+        let liveWriter = false
+        try {
+          const probe = await persistence.writeLease(sessionId, leaseOptions)
+          liveWriter = probe?.running === true
+        } catch {
+          liveWriter = false
+        }
         entry = {
           persistedEventCount: data.persistedEventCount ?? data.seq,
           persistenceIdentity: persistence.identity,
@@ -167,7 +175,7 @@ export class SessionObservationReader {
           // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
           events: data.snapshotEvents(),
           refs: 0,
-          liveWriter: loaded.liveWriter,
+          liveWriter,
         }
         this.store(sessionId, entry)
       }
@@ -229,6 +237,21 @@ export class SessionObservationReader {
     } catch (error: unknown) {
       throwIfObservationAborted(signal)
       throw hasCode(error, SESSION_DATA_CORRUPT) ? error : mapPersistenceFailure(sessionId, error)
+    }
+  }
+
+  /** Probe whether an external writer still holds the lease for this session. Returns true when plausibly live or unknown. */
+  private async writerStillLive(
+    persistence: SessionPersistence,
+    sessionId: SessionId,
+    signal: AbortSignal | undefined,
+  ): Promise<boolean> {
+    const options = signal === undefined ? undefined : { signal }
+    try {
+      const probe = await persistence.writeLease(sessionId, options)
+      return probe?.running === true
+    } catch {
+      return true
     }
   }
 

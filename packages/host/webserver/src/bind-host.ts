@@ -1,5 +1,15 @@
 /** Bind-address policy for the webserver plugin; kept out of the plugin entry so the entry exports no extra values. */
-import type { ForkConfig } from './index.ts'
+
+/** Fork opt-ins for the webserver plugin. */
+export interface ForkConfig {
+  /**
+   * Accept the unspecified bind address (`0.0.0.0`, `::`) instead of rejecting
+   * it at load. Binding every interface is safe only behind an external
+   * perimeter and the connection plugin's `trustedHosts` Host fence; PROD never
+   * sets it. @default false
+   */
+  allowWildcardHost?: boolean
+}
 
 /**
  * The wildcard rejection is stock behavior; only the dsh#02 fork opt-in lifts
@@ -12,6 +22,6 @@ import type { ForkConfig } from './index.ts'
  */
 export function assertBindHost(host: string, isWildcard: boolean, fork?: ForkConfig): void {
   if (isWildcard && fork?.allowWildcardHost !== true) {
-    throw new Error(`webserver: host ${JSON.stringify(host)} is an unspecified (wildcard) address, which is not supported: binding every interface would expose remote code execution to the network; bind one concrete IPv4 or IPv6 address of a local interface instead`)
+    throw /* plain-error: wildcard bind address rejected by policy */ new Error(`webserver: host ${JSON.stringify(host)} is an unspecified (wildcard) address, which is not supported: binding every interface would expose remote code execution to the network; bind one concrete IPv4 or IPv6 address of a local interface instead`)
   }
 }

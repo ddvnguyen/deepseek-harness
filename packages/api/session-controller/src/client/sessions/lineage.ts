@@ -32,6 +32,8 @@ export interface SessionListEntry {
   parentSessionId?: SessionId
   /** Coarse durable origin for navigation filtering; not a continuation capability. */
   origin?: SessionOrigin
+  /** Opaque owner label of an external writer, when the row reports one. */
+  externalOwner?: string
   /** Format classification supplied by the Host list. */
   formatStatus?: SessionSummary['formatStatus']
   cwd?: string

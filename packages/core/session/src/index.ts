@@ -32,10 +32,6 @@ export { buildSessionHeader, checkSessionLog, needsInheritedSeedMarker } from '.
 export type { CheckSessionLogResult, SessionSeedMode, SurfaceTransitionValidator } from './validation.ts'
 
 declare module '@deepseek-ai/cordis' {
-  interface Context {
-    sessions: SessionStore
-  }
-
   interface Events {
     /**
      * Read-only creation announcement after store entry.

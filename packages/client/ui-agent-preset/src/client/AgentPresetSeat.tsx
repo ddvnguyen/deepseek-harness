@@ -80,7 +80,8 @@ export type AgentPresetSeatProps =
  * @returns The chip and any pending selection refusal, or null outside the main view.
  */
 export function AgentPresetSeat({
-  sessionId, useSessionRetainInfo, load, select, dismissRefusal, introduced, useAgentPresetSeat, useDeveloperTools, useMediaQuery, t,
+  sessionId, useSessionRetainInfo, load, select, selectBiliContext, dismissRefusal, introduced,
+  useAgentPresetSeat, useBiliContext, useDeveloperTools, useMediaQuery, t,
 }: AgentPresetSeatProps) {
   const developerTools = useDeveloperTools(value => value)
   const state = useAgentPresetSeat(snapshot => snapshot)
@@ -142,21 +143,34 @@ export function AgentPresetSeat({
     : label
 
   return (
-    <PresetPicker
-      state={state}
-      developerTools={developerTools}
-      select={select}
-      dismissRefusal={dismissRefusal}
-      hint={t('seatHint')}
-      classes={{
-        anchor: css.menuAnchor,
-        trigger: css.seat,
-        icon: introducing ? `${css.seatIcon} ${css.introIcon}` : css.seatIcon,
-        label: css.seatLabel,
-        chevron: css.chevron,
-      }}
-      label={shownLabel}
-      t={t}
-    />
+    <span className={css.heroRow}>
+      <PresetPicker
+        state={state}
+        developerTools={developerTools}
+        select={select}
+        dismissRefusal={dismissRefusal}
+        hint={t('seatHint')}
+        classes={{
+          anchor: css.menuAnchor,
+          trigger: css.seat,
+          icon: introducing ? `${css.seatIcon} ${css.introIcon}` : css.seatIcon,
+          label: css.seatLabel,
+          chevron: css.chevron,
+        }}
+        label={shownLabel}
+        t={t}
+      />
+      <button
+        type="button"
+        className={css.biliToggle}
+        aria-pressed={bili.enabled}
+        title={bili.error ?? t('biliToggleHint')}
+        disabled={bili.busy}
+        onClick={() => { void selectBiliContext(!bili.enabled) }}
+      >
+        <span className={css.biliDot} data-on={bili.enabled} aria-hidden="true" />
+        {bili.enabled ? t('biliOn') : t('biliOff')}
+      </button>
+    </span>
   )
 }

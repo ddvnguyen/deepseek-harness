@@ -8,6 +8,7 @@ import type { Agent, AgentOptions, AgentSetup } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-agent-default-model'
 import { installModelSelection } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-agent-preset-registry'
+import type {} from '@deepseek-ai/dsh-bili-session'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Session, SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
 import { SessionQueryError, type SessionObservation } from '@deepseek-ai/dsh-session-query'
@@ -525,6 +526,44 @@ export class ApiSessionAgentController {
    */
   private async namesDirectory(recorded: string | undefined, requested: string): Promise<boolean> {
     return recorded === requested || (recorded !== undefined && recorded === await this.canonical(requested))
+  }
+
+  /**
+   * Record the requested bili selection on a blank Session during create setup.
+   * @param agent - unpublished or live blank Agent receiving the selection.
+   * @param requested - selection to record; no-op when omitted or already recorded.
+   * @throws ApiSessionBiliUnavailable when no bili-session service is composed.
+   * @throws ApiSessionBiliLocked when the Session has already started.
+   */
+  private applyBili(agent: Agent, requested: boolean | undefined): void {
+    if (requested === undefined) return
+    const bili = this.ctx.get('biliContext')
+    if (bili === undefined) throw new ApiSessionBiliUnavailable(agent.id)
+    if (bili.selectionOf(agent.session) === requested) return
+    try {
+      bili.select(agent.session, requested)
+    } catch {
+      throw new ApiSessionBiliLocked(agent.id, requested)
+    }
+  }
+
+  /**
+   * Reject changing a recorded bili selection on a Session that has started.
+   * @param sessionId - Session named by the create request.
+   * @param started - whether any turn has started in the Session.
+   * @param recorded - recorded selection, or undefined when none exists.
+   * @param requested - selection the request asked for.
+   * @throws ApiSessionBiliLocked when the request would mutate a locked selection.
+   */
+  private assertBiliChangeAllowed(
+    sessionId: SessionId,
+    started: boolean,
+    recorded: boolean | undefined,
+    requested: boolean | undefined,
+  ): void {
+    if (started && requested !== undefined && recorded !== undefined && recorded !== requested) {
+      throw new ApiSessionBiliLocked(sessionId, requested)
+    }
   }
 
   private agentOptions(): AgentOptions {

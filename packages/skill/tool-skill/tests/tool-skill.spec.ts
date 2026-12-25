@@ -1452,7 +1452,7 @@ describe('compact skill catalogs and query discovery', () => {
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(SessionProjectionRegistry)
-    await ctx.plugin(NativeToolExecutor)
+    await ctx.plugin(NativeToolRegistry)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(SkillRegistry)
     await ctx.plugin(SkillFileSystem, { dshHome: join(home, '.dsh'), agentsHome: join(home, '.agents'), watch: false })
@@ -1526,7 +1526,7 @@ describe('compact skill catalogs and query discovery', () => {
     const home = await tempDir('tool-names-only-update')
     const ctx = await setup(home, { catalogMode: 'names-only' })
     ctx.skills.register({ name: 'first-skill', description: 'First skill', source: 'runtime', content: 'First body.' })
-    const session = Session.create(brandString<SessionId>('names-only-update'))
+    const session = await createUnpublishedSession(ctx, { id: brandString<SessionId>('names-only-update') })
     const agent = sessionAgent(session)
     openMessageTurn(session)
 
@@ -1600,7 +1600,7 @@ describe('compact skill catalogs and query discovery', () => {
   it('exposes name and query parameters and presents query calls distinctly', async () => {
     const home = await tempDir('tool-query-schema')
     const ctx = await setup(home)
-    const schemas = ctx.tools.schemas()
+    const schemas = ctx.tools.getAll()
     expect(schemas.map(tool => tool.name)).toEqual(['skill'])
     const parameters = schemas[0]!.parameters as { properties: Record<string, unknown> }
     expect(Object.keys(parameters.properties ?? {}).sort())

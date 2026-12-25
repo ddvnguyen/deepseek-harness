@@ -95,7 +95,7 @@ describe('web bundle bili wiring', () => {
       ...loadPatches('../presets/cordis.patch.yml'),
       ...patches,
       ...loadPatches('../presets/bili-compaction.patch.yml'),
-    ], warn)
+    ], warn).data
     const byId = rowsById(composed)
 
     // bili-native + bili-session both composed; the gate entry mounted by the

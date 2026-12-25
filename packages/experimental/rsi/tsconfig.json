@@ -11,6 +11,7 @@
     { "path": "../../../vendor/cordis" },
     { "path": "../../util/brand" },
     { "path": "../../core/session" },
+    { "path": "../../core/session-host" },
     { "path": "../../core/agent" },
     { "path": "../../llm/llm" }
   ]

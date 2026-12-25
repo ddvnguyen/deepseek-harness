@@ -1,0 +1,10 @@
+{
+  "name": "@deepseek-ai/dsh-session-host",
+  "version": "0.3.0-rc.5",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "scripts": {}
+}

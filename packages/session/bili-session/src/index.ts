@@ -204,7 +204,7 @@ export class BiliContextService extends Service {
    */
   select(session: Session, enabled: boolean): void {
     if (this.isLocked(session)) {
-      throw new Error('bili-context: selection is locked after the first turn')
+      throw /* plain-error: bili selection locked after first turn */ new Error('bili-context: selection is locked after the first turn')
     }
     session.append('bili-context/selected', { enabled })
     // A blank Session may already carry a live Agent gated under the earlier

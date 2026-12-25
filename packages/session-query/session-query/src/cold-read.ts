@@ -61,7 +61,6 @@ export async function readColdSessionLog(
     if (error instanceof Error && error.name === 'AbortError') throw error
     writer = undefined
   }
-  const liveWriter = writer?.running === true
   return {
     eventState: read.eventState,
     header: handle.header,

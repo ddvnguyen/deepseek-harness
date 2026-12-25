@@ -39,10 +39,10 @@ function physicalV2(value: unknown): readonly [SessionFormatHeader, { readonly o
  * to its release and must tolerate no foreign field. The caller re-adds the
  * field on its own returned object.
  */
-function stripExternalOwner<T extends object>(value: T): { stripped: T; externalOwner: unknown } {
-  if (!('externalOwner' in value)) return { stripped: value, externalOwner: undefined }
+function stripExternalOwner(value: unknown): { stripped: unknown; externalOwner: unknown } {
+  if (!isSessionFormatJsonObject(value) || !('externalOwner' in value)) return { stripped: value, externalOwner: undefined }
   const { externalOwner, ...stripped } = value
-  return { stripped: stripped as T, externalOwner }
+  return { stripped, externalOwner }
 }
 
 /** Re-attach the optional v4-only header field after a released framing call. */
@@ -59,15 +59,17 @@ function withExternalOwner<Header extends object>(header: Header, externalOwner:
 export const releasedV4SessionFormatCodec = Object.freeze({
   version: 4,
   decodeHeader(value: unknown) {
-    const [header, side] = physicalV2(value)
-    return { ...releasedV2SessionFormatCodec.decodeHeader(header), ...side, version: 4 }
+    const { stripped, externalOwner } = stripExternalOwner(value)
+    const [header, side] = physicalV2(stripped)
+    return { ...withExternalOwner(releasedV2SessionFormatCodec.decodeHeader(header), externalOwner), ...side, version: 4 }
   },
   createDecoder(value, recovery) {
-    const [header, side] = physicalV2(value)
+    const { stripped, externalOwner } = stripExternalOwner(value)
+    const [header, side] = physicalV2(stripped)
     const decoder = releasedV2SessionFormatCodec.createDecoder(header, recovery)
     return {
       ...decoder,
-      header: { ...decoder.header, ...side, version: 4 },
+      header: { ...withExternalOwner(decoder.header, externalOwner), ...side, version: 4 },
       decodeRow(row, context) {
         assertV4RowAdmission(row)
         decoder.decodeRow(row, {
@@ -79,9 +81,10 @@ export const releasedV4SessionFormatCodec = Object.freeze({
   },
   encodeHeader(header, inheritedEventCount) {
     assertReleasedV4Header(header)
-    const [v2, side] = splitV4Origin(header)
+    const { stripped, externalOwner } = stripExternalOwner(header)
+    const [v2, side] = splitV4Origin(stripped as Record<string, unknown>)
     const physical = releasedV2SessionFormatCodec.encodeHeader({ ...v2, version: 2 } as SessionFormatHeader, inheritedEventCount)
-    return { ...physical, ...side, version: 4 }
+    return { ...withExternalOwner(physical, externalOwner), ...side, version: 4 }
   },
   encodeEvent(event: SessionFormatEvent) {
     if (event.type === 'developer/message' && event['ignorable'] === true) {

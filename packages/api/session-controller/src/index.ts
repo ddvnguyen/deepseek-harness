@@ -25,6 +25,7 @@ import { ApiSessionList } from './list.ts'
 import { SessionSkillCatalog } from './skill-catalog.ts'
 import { SessionMediaReferences } from './media-references.ts'
 import { ArchivedSessionGate } from './archived-session-gate.ts'
+import { ExternalWriterRegistry } from './external-writers.ts'
 import type {
   SessionAttachmentRequest,
   SessionAttachmentValue,

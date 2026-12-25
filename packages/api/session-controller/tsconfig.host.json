@@ -55,6 +55,9 @@
       "path": "../../core/session"
     },
     {
+      "path": "../../core/session-host"
+    },
+    {
       "path": "../../core/session-store"
     },
     {
@@ -83,6 +86,9 @@
     },
     {
       "path": "../../preset/agent-preset-registry"
+    },
+    {
+      "path": "../../session/bili-session"
     },
     {
       "path": "../../session/session-persistence"

@@ -45,6 +45,8 @@ const NETWORK_FAILURE = new RegExp([
   'Could not resolve host', 'Failed to connect', 'Connection (?:refused|reset)', 'timed out', 'Network is unreachable', 'SSL', 'TLS',
 ].join('|'), 'iu')
 
+const DENIED_REPOSITORY = /does not appear to be a git repository/i
+
 interface GitDirectory {
   readonly dir: string
   readonly policy: 'detail' | 'index'
