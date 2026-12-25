@@ -52,5 +52,9 @@ export const Config: z<Config> = z.object({
  */
 // oxlint-disable-next-line typescript/no-deprecated -- The compatibility plugin still accepts this configuration.
 export function apply(ctx: Context, config: Config): void {
+  if (config.mode === 'codemode') {
+    ctx.plugin(PtcToolRegistry, PtcToolRegistry.Config({ presentation: 'codemode' }))
+    return
+  }
   ctx.plugin(config.mode === 'native' ? NativeToolRegistry : PtcToolRegistry)
 }

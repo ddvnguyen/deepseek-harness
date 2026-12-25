@@ -12,6 +12,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import SessionProjections from '@deepseek-ai/dsh-session-projection'
 import { createScope } from '@deepseek-ai/dsh-scope'
+import { ToolStep } from '@deepseek-ai/dsh-tools/pipeline'
 import type { Scope } from '@deepseek-ai/dsh-scope'
 import { PtcToolRegistry, Config } from '../src/index.ts'
 import {
@@ -139,6 +140,12 @@ async function mintAgentScope(ctx: Context, name = 'scoped'): Promise<{ scope: S
   return { scope, agent }
 }
 
+/** Assemble one model step's prompt, where the program declarations render. */
+async function assembleStep(ctx: Context) {
+  const { agent } = await mintAgentScope(ctx, 'step-agent')
+  return ctx.systemPrompt.assemble({ scope: agent, toolStep: ToolStep.capture(ctx.tools, agent) })
+}
+
 /** A structural fake of the owning agent: captures session appends. */
 function fakeAgent(): { agent: Agent; events: { type: string; data: unknown }[] } {
   const events: { type: string; data: unknown }[] = []
@@ -205,11 +212,11 @@ describe('codemode presentation', () => {
   })
 
   it("mode 'ptc' declares every tool and carries no discovery footer (non-regression)", async () => {
-    const { ctx, systemPrompt } = await setup({ presentation: 'ptc' })
+    const { ctx } = await setup({ presentation: 'ptc' })
     try {
       registerTool(ctx, 'read', 'Read a file from the workspace.')
       registerTool(ctx, 'workflow', 'Run a multi-step deployment workflow.')
-      const assembly = await systemPrompt.assemble()
+      const assembly = await assembleStep(ctx)
       expect(assembly.tools.map(tool => tool.name)).toEqual([RUN_CODE_NAME])
       const sdk = assembly.sections.find(section => section.name === 'tools:sdk')
       expect(sdk?.text).toContain('read: {')
@@ -223,10 +230,10 @@ describe('codemode presentation', () => {
   })
 
   it('codemode contributes exactly [run_code] and states the codemode-only rule', async () => {
-    const { ctx, systemPrompt } = await setup({ presentation: 'codemode' })
+    const { ctx } = await setup({ presentation: 'codemode' })
     try {
       registerTool(ctx, 'read', 'Read a file.')
-      const assembly = await systemPrompt.assemble()
+      const assembly = await assembleStep(ctx)
       expect(assembly.tools.map(tool => tool.name)).toEqual([RUN_CODE_NAME])
       const rule = assembly.sections.find(section => section.name === 'tools:ptc-only')
       expect(rule?.text).toContain(`\`${RUN_CODE_NAME}\` is the only tool you can call directly`)
@@ -238,13 +245,13 @@ describe('codemode presentation', () => {
   })
 
   it('codemode renders core declarations only, plus the discovery footer', async () => {
-    const { ctx, systemPrompt } = await setup({ presentation: 'codemode' })
+    const { ctx } = await setup({ presentation: 'codemode' })
     try {
       registerTool(ctx, 'read', 'Read a file from the workspace.')
       registerTool(ctx, 'edit', 'Edit a file in the workspace.')
       registerTool(ctx, 'workflow', 'Run a multi-step deployment workflow.')
       registerTool(ctx, 'mcp__srv__get', 'Fetch a resource from the srv MCP server.')
-      const assembly = await systemPrompt.assemble()
+      const assembly = await assembleStep(ctx)
       const sdk = assembly.sections.find(section => section.name === 'tools:sdk')
       expect(sdk?.text).toContain('read: {')
       expect(sdk?.text).toContain('edit: {')
@@ -258,10 +265,10 @@ describe('codemode presentation', () => {
   })
 
   it('omits core names that are not registered instead of failing the assembly', async () => {
-    const { ctx, systemPrompt } = await setup({ presentation: 'codemode', coreTools: ['does-not-exist', 'read'] })
+    const { ctx } = await setup({ presentation: 'codemode', coreTools: ['does-not-exist', 'read'] })
     try {
       registerTool(ctx, 'read', 'Read a file.')
-      const assembly = await systemPrompt.assemble()
+      const assembly = await assembleStep(ctx)
       const sdk = assembly.sections.find(section => section.name === 'tools:sdk')
       expect(sdk?.text).toContain('read: {')
       expect(sdk?.text).toContain('On-demand tool discovery')
@@ -386,12 +393,12 @@ describe('codemode presentation', () => {
   })
 
   it('keeps control-plane tools directly callable under ptc with nativeTools', async () => {
-    const { ctx, systemPrompt } = await setup({ presentation: 'ptc', nativeTools: ['skill'] })
+    const { ctx } = await setup({ presentation: 'ptc', nativeTools: ['skill'] })
     try {
       const calls = registerTool(ctx, 'skill', 'Load the full instructions for a skill.')
       registerTool(ctx, 'read', 'Read a file from the workspace.')
       registerTool(ctx, 'workflow', 'Run a multi-step deployment workflow.')
-      const assembly = await systemPrompt.assemble()
+      const assembly = await assembleStep(ctx)
       expect(assembly.tools.map(tool => tool.name)).toEqual([RUN_CODE_NAME, 'skill'])
       const sdk = assembly.sections.find(section => section.name === 'tools:sdk')
       expect(sdk?.text).toContain('read: {')
@@ -416,19 +423,19 @@ describe('codemode presentation', () => {
       })
       expect(refused.isError).toBe(true)
       expect(refused.error?.info?.code).toBe('UNKNOWN_TOOL')
-      expect(refused.error?.message).toContain('only `run_code`, `skill` are callable directly')
+      expect(refused.error?.message).toContain('tools you can call directly: run_code, skill')
     } finally {
       await ctx.fiber.dispose()
     }
   })
 
   it('keeps control-plane tools directly callable under codemode with nativeTools', async () => {
-    const { ctx, systemPrompt } = await setup({ presentation: 'codemode', nativeTools: ['skill'] })
+    const { ctx } = await setup({ presentation: 'codemode', nativeTools: ['skill'] })
     try {
       const calls = registerTool(ctx, 'skill', 'Load the full instructions for a skill.')
       registerTool(ctx, 'read', 'Read a file from the workspace.')
       registerTool(ctx, 'workflow', 'Run a multi-step deployment workflow.')
-      const assembly = await systemPrompt.assemble()
+      const assembly = await assembleStep(ctx)
       expect(assembly.tools.map(tool => tool.name)).toEqual([RUN_CODE_NAME, 'skill'])
       const sdk = assembly.sections.find(section => section.name === 'tools:sdk')
       expect(sdk?.text).toContain('read: {')
@@ -454,17 +461,17 @@ describe('codemode presentation', () => {
       })
       expect(refused.isError).toBe(true)
       expect(refused.error?.info?.code).toBe('UNKNOWN_TOOL')
-      expect(refused.error?.message).toContain('only `run_code`, `skill` are callable directly')
+      expect(refused.error?.message).toContain('tools you can call directly: run_code, skill')
     } finally {
       await ctx.fiber.dispose()
     }
   })
 
   it('omits native names that are not registered instead of declaring them', async () => {
-    const { ctx, systemPrompt } = await setup({ presentation: 'codemode', nativeTools: ['does-not-exist'] })
+    const { ctx } = await setup({ presentation: 'codemode', nativeTools: ['does-not-exist'] })
     try {
       registerTool(ctx, 'read', 'Read a file.')
-      const assembly = await systemPrompt.assemble()
+      const assembly = await assembleStep(ctx)
       expect(assembly.tools.map(tool => tool.name)).toEqual([RUN_CODE_NAME])
       const rule = assembly.sections.find(section => section.name === 'tools:ptc-only')
       expect(rule?.text).toContain(`\`${RUN_CODE_NAME}\` is the only tool you can call directly`)

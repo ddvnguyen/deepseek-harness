@@ -101,7 +101,7 @@ describe('the tool-presentation row', () => {
     const coded = await mount(ctx, { mode: 'codemode' }, 'coded')
     const plain = await mount(ctx, { mode: 'native' }, 'plain')
 
-    const codedAssembly = await ctx.systemPrompt.assemble({ scope: coded.agent })
+    const codedAssembly = await ctx.systemPrompt.assemble({ scope: coded.agent, toolStep: ToolStep.capture(ctx.tools, coded.agent) })
     const plainAssembly = await ctx.systemPrompt.assemble({ scope: plain.agent })
 
     expect(codedAssembly.tools.map(tool => tool.name)).toEqual([RUN_CODE_NAME])
