@@ -20,8 +20,8 @@ Run `dsh --profile web` for browser chat, model and settings management, and ses
 - [Use this package](#use-this-package)
 - [Understand the implementation](#understand-the-implementation)
 - [Further Exploration](#further-exploration)
-- [Model Experience](#model-experience)
 - [Fork opt-in: wildcard bind (dsh#02)](#fork-wildcard-host)
+- [Model Experience](#model-experience)
 - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
 - [Dev Note](#dev-note)
 
@@ -157,6 +157,18 @@ Read these pages when you want to go deeper into the shared core, the browser re
 - [frontend-static](../../host/frontend-static/README.md) — how the built frontend is served.
 - [Generated configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-web-app) — every accepted config field and its source declaration.
 
+<a id="fork-wildcard-host"></a>
+## Fork opt-in: wildcard bind (dsh#02)
+
+`fork.allowWildcardHost` is a switch only the dsh#02 fork patch series adds; upstream behavior is the default and is unchanged when it is absent or `false`: `--host 0.0.0.0` (or `::`) is refused. Set it on the `web-startup` row to let the CLI accept an unspecified `--host`; the bundle passes it on to the `webserver` row, which then binds it. Binding every interface is safe only behind an external perimeter and the `connection` row's `trustedHosts` Host fence, which this option leaves untouched, so list every authority browsers use with `--trusted-host`. PROD does not set it.
+
+```yaml
+- id: web-startup
+  config:
+    fork:
+      allowWildcardHost: true
+```
+
 -----
 
 <a id="model-experience"></a>
@@ -217,18 +229,6 @@ One catalog summary in each initial catalog; the skill body only when the model 
 #### KV Cache effect
 
 While resources and configuration stay unchanged, the built-in Office summary and Python environment section stay stable; the [Office skills](../../skill/skill-office/README.md#model-experience) describe when the catalog changes.
-
-<a id="fork-wildcard-host"></a>
-## Fork opt-in: wildcard bind (dsh#02)
-
-`fork.allowWildcardHost` is a switch only the dsh#02 fork patch series adds; upstream behavior is the default and is unchanged when it is absent or `false`: `--host 0.0.0.0` (or `::`) is refused. Set it on the `web-startup` row to let the CLI accept an unspecified `--host`; the bundle passes it on to the `webserver` row, which then binds it. Binding every interface is safe only behind an external perimeter and the `connection` row's `trustedHosts` Host fence, which this option leaves untouched, so list every authority browsers use with `--trusted-host`. PROD does not set it.
-
-```yaml
-- id: web-startup
-  config:
-    fork:
-      allowWildcardHost: true
-```
 
 ## Known Limitations and Deferred Work
 
