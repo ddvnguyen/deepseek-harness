@@ -68,7 +68,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
  */
 export const inject = [
   'slots', 'sessions', 'fileUpload', 'uiSession', 'uiSession.sessionStatus', 'uiWorkspace', 'locale', 'configForms',
-  'uiResponsive',
+  'uiResponsive', 'remote',
 ]
 
 

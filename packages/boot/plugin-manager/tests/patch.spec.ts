@@ -101,7 +101,7 @@ it('applies an optional patch to a present target without leaking the flag', () 
     { id: 'tool', disabled: true, optional: true },
   ], warn)
   expect(warnings).toEqual([])
-  expect(result).toEqual([{ id: 'tool', name: 'package', disabled: true }])
+  expect(result.data).toEqual([{ id: 'tool', name: 'package', disabled: true }])
 })
 
 it('skips optional patches whose target is absent without warning', () => {
@@ -112,7 +112,7 @@ it('skips optional patches whose target is absent without warning', () => {
     { id: 'missing-group', insert: [{ id: 'child', name: 'package' }], optional: true },
   ], warn)
   expect(warnings).toEqual([])
-  expect(result).toEqual([{ id: 'tool', name: 'package' }])
+  expect(result.data).toEqual([{ id: 'tool', name: 'package' }])
 })
 
 it('still warns for a missing patch target without the optional flag', () => {

@@ -31,7 +31,6 @@
     "presets/ptc.patch.yml",
     "presets/minimal.patch.yml",
     "presets/cordis.patch.yml",
-    "presets/bili-compaction.patch.yml",
     "lib/types/**/*.d.ts",
     "lib/types/**/*.d.ts.map",
     "lib/**/*.js.map",
@@ -46,8 +45,7 @@
         "./presets/chat.patch.yml",
         "./presets/ptc.patch.yml",
         "./presets/minimal.patch.yml",
-        "./presets/cordis.patch.yml",
-        "./presets/bili-compaction.patch.yml"
+        "./presets/cordis.patch.yml"
       ]
     }
   },

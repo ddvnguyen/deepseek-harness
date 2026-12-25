@@ -692,7 +692,7 @@
 
 # M-1019: the billion-context bundle layer's compaction rows (the
 # `bili-compaction-gate` disabled, the preset gate injects cleared) live in
-# `presets/bili-compaction.patch.yml`, the last patch of this bundle, so they
+# `bili-compaction.patch.yml`, the last patch of this bundle, so they
 # apply after the preset inserts above and after the billion-context bundle
 # layer in the profile's bundle order. Per-session ownership is
 # `dsh-bili-session`'s `compaction/veto`; the preset-nested rows above run

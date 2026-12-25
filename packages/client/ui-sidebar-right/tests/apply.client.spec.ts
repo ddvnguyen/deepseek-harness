@@ -208,7 +208,7 @@ describe('ui-sidebar-right apply', () => {
     layout.panelInfo.set({ activePanelId: 'mmx' })
     expect(ctx.sidebarRight.mounted.getSnapshot()).toBe(OTHER)
     // The render targets follow the name, so the column has the Session to draw.
-    expect(sessions.retain).toHaveBeenCalledWith(OTHER, { source: 'sidebarView' })
+    expect(sessions.retain).toHaveBeenCalledWith(OTHER, { source: 'sidebarView', facets: { conversation: true } })
     // Withdrawing the name returns the column to the selection.
     releaseName()
     expect(ctx.sidebarRight.hostedSession.getSnapshot()).toBeUndefined()
