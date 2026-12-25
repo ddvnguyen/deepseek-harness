@@ -104,6 +104,55 @@ describe('validateSurfaceSpec', () => {
     expect(result.valid).toBe(false)
     expect(result.errors).toContain('model.model: must be a non-empty string if present')
   })
+
+  it('accepts a custom provider route on the model pin', () => {
+    const result = validateSurfaceSpec({
+      ...validSpec(),
+      model: {
+        provider: 'basalt',
+        model: 'qwen4-35b-a3b',
+        reasoningEffort: 'low',
+        api: 'openai-completions',
+        apiKeyEnv: 'BASALT_API_KEY',
+        baseURL: 'http://127.0.0.1:8085/v1',
+        envFile: '~/.dsh/.env',
+        models: [{
+          id: 'qwen4-35b-a3b',
+          input: ['text', 'image'],
+          contextWindow: 122880,
+          maxTokens: 16384,
+          reasoningEfforts: { off: 'none', low: 'low', high: 'high' },
+        }],
+      },
+    })
+    expect(result.valid).toBe(true)
+    expect(result.value?.model?.provider).toBe('basalt')
+    expect(result.value?.model?.baseURL).toBe('http://127.0.0.1:8085/v1')
+    expect(result.value?.model?.models?.[0]?.contextWindow).toBe(122880)
+  })
+
+  it('rejects model route fields without a provider', () => {
+    const result = validateSurfaceSpec({
+      ...validSpec(),
+      model: { model: 'qwen4-35b-a3b', baseURL: 'http://127.0.0.1:8085/v1' },
+    })
+    expect(result.valid).toBe(false)
+    expect(result.errors).toContain('model.provider: required when model route fields are present')
+  })
+
+  it('rejects invalid model route entries', () => {
+    const result = validateSurfaceSpec({
+      ...validSpec(),
+      model: {
+        provider: 'basalt',
+        models: [{ id: '', contextWindow: 0, reasoningEfforts: { low: 1 } }],
+      },
+    })
+    expect(result.valid).toBe(false)
+    expect(result.errors).toContain('model.models[0].id: required non-empty string')
+    expect(result.errors).toContain('model.models[0].contextWindow: must be a positive integer if present')
+    expect(result.errors).toContain('model.models[0].reasoningEfforts.low: must be a string or null')
+  })
 })
 
 describe('validateReplayTask', () => {

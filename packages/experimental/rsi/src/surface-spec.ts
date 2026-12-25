@@ -15,6 +15,7 @@ import type {
   KSurfaces,
   SkillSurfaceEntry,
   ModelPin,
+  PiAiModelPin,
 } from './types.js'
 import { K_SURFACE_NAMES } from './types.js'
 
@@ -383,6 +384,123 @@ function validateSkill(input: unknown, errors: string[]): SkillSurfaceEntry[] | 
  * @param input - Unknown input to validate (typically parsed JSON).
  * @returns ValidationResult with typed value if valid, or error messages.
  */
+/**
+ * Validate one model entry of a custom `llm-pi-ai` route profile.
+ *
+ * @param input - Raw model entry.
+ * @param index - Position inside `model.models`.
+ * @param errors - Error collector.
+ * @returns Typed entry, or `undefined` when invalid or absent.
+ */
+function validatePiAiModelEntry(input: unknown, index: number, errors: string[]): PiAiModelPin | undefined {
+  const prefix = `model.models[${index}]`
+  if (!isRecord(input)) {
+    errors.push(`${prefix}: must be an object`)
+    return undefined
+  }
+  let ok = true
+  if (typeof input.id !== 'string' || input.id.trim() === '') {
+    errors.push(`${prefix}.id: required non-empty string`)
+    ok = false
+  }
+  const entry: PiAiModelPin = { id: typeof input.id === 'string' ? input.id : '' }
+  if (input.name !== undefined) {
+    if (typeof input.name !== 'string') {
+      errors.push(`${prefix}.name: must be a string if present`)
+      ok = false
+    } else {
+      entry.name = input.name
+    }
+  }
+  if (input.input !== undefined) {
+    if (!Array.isArray(input.input) || input.input.some(item => typeof item !== 'string' || item === '')) {
+      errors.push(`${prefix}.input: must be an array of non-empty strings`)
+      ok = false
+    } else {
+      entry.input = input.input as string[]
+    }
+  }
+  for (const key of ['contextWindow', 'maxTokens'] as const) {
+    const value: unknown = input[key]
+    if (value !== undefined) {
+      if (typeof value !== 'number' || !Number.isInteger(value) || value <= 0) {
+        errors.push(`${prefix}.${key}: must be a positive integer if present`)
+        ok = false
+      } else {
+        entry[key] = value
+      }
+    }
+  }
+  if (input.reasoningEfforts !== undefined) {
+    const efforts: unknown = input.reasoningEfforts
+    if (efforts === false) {
+      entry.reasoningEfforts = false
+    } else if (!isRecord(efforts)) {
+      errors.push(`${prefix}.reasoningEfforts: must be false or an object if present`)
+      ok = false
+    } else {
+      const mapped: Record<string, string | null> = {}
+      for (const [level, wire] of Object.entries(efforts)) {
+        if (wire !== null && typeof wire !== 'string') {
+          errors.push(`${prefix}.reasoningEfforts.${level}: must be a string or null`)
+          ok = false
+        } else {
+          mapped[level] = wire
+        }
+      }
+      entry.reasoningEfforts = mapped
+    }
+  }
+  return ok ? entry : undefined
+}
+
+/**
+ * Validate the optional `model` pin, including custom provider-route fields.
+ *
+ * @param input - Raw `model` value.
+ * @param errors - Error collector.
+ * @returns Typed pin, or `undefined` when absent or invalid.
+ */
+function validateModelPin(input: unknown, errors: string[]): ModelPin | undefined {
+  if (!isRecord(input)) {
+    errors.push('model: must be an object if present')
+    return undefined
+  }
+  let ok = true
+  const pin: ModelPin = {}
+  for (const key of ['provider', 'model', 'reasoningEffort', 'api', 'baseURL', 'apiKeyEnv', 'displayName', 'envFile'] as const) {
+    const value: unknown = input[key]
+    if (value === undefined) continue
+    if (typeof value !== 'string' || value.trim() === '') {
+      errors.push(`model.${key}: must be a non-empty string if present`)
+      ok = false
+    } else {
+      pin[key] = value
+    }
+  }
+  if (input.models !== undefined) {
+    if (!Array.isArray(input.models)) {
+      errors.push('model.models: must be an array if present')
+      ok = false
+    } else {
+      const models: PiAiModelPin[] = []
+      input.models.forEach((entry, index) => {
+        const validated = validatePiAiModelEntry(entry, index, errors)
+        if (validated === undefined) ok = false
+        else models.push(validated)
+      })
+      pin.models = models
+    }
+  }
+  if (pin.provider === undefined
+    && (pin.api !== undefined || pin.baseURL !== undefined || pin.apiKeyEnv !== undefined
+      || pin.displayName !== undefined || pin.models !== undefined || pin.envFile !== undefined)) {
+    errors.push('model.provider: required when model route fields are present')
+    ok = false
+  }
+  return ok ? pin : undefined
+}
+
 export function validateSurfaceSpec(input: unknown): ValidationResult<SurfaceSpec> {
   const errors: string[] = []
 
@@ -433,22 +551,7 @@ export function validateSurfaceSpec(input: unknown): ValidationResult<SurfaceSpe
   // Optional model pin
   let model: ModelPin | undefined
   if (spec.model !== undefined) {
-    if (!isRecord(spec.model)) {
-      errors.push('model: must be an object if present')
-    } else {
-      const pin: ModelPin = {}
-      for (const key of ['provider', 'model', 'reasoningEffort'] as const) {
-        const value: unknown = spec.model[key]
-        if (value !== undefined) {
-          if (typeof value !== 'string' || value.trim() === '') {
-            errors.push(`model.${key}: must be a non-empty string if present`)
-          } else {
-            pin[key] = value
-          }
-        }
-      }
-      model = pin
-    }
+    model = validateModelPin(spec.model, errors)
   }
 
   // Limits config

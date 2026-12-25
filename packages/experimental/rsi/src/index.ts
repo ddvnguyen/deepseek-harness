@@ -15,6 +15,7 @@ export type {
   DshToolsModeSurface,
   SkillSurfaceEntry,
   ModelPin,
+  PiAiModelPin,
   SurfaceSpec,
   PromptConfig,
   SkillConfig,
@@ -72,6 +73,7 @@ export {
   RSI_DEFAULT_TMP_ROOT,
   RSI_PERMISSION_MODE,
   type GraderVerdict,
+  type IsolatedEnvOptions,
 } from './evaluator.js'
 
 export {

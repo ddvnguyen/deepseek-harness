@@ -89,6 +89,8 @@ The evaluator renders this as a top-level Cordis patch array (`--patch` overlay)
     thresholds: [3, 5, 8]
 ```
 
+`model` also accepts custom provider-route fields: `api`, `baseURL`, `apiKeyEnv`, `displayName`, `models` (each entry taking `id` and optional `name`/`input`/`contextWindow`/`maxTokens`/`reasoningEfforts`), and `envFile`. These emit an `llm-pi-ai` provider profile for that route, or `baseURL`/`apiKeyEnv` on the `llm-deepseek` row for `deepseek-official`. `envFile` (for example `~/.dsh/.env`) supplies credential variables that the isolated `DSH_HOME` would otherwise hide.
+
 -----
 
 <a id="understand-the-implementation"></a>
@@ -101,7 +103,7 @@ The evaluator renders this as a top-level Cordis patch array (`--patch` overlay)
 
 1. Creates a git worktree under `<tmpRoot>/worktrees`.
 2. Applies task setup files/commands and the `AGENTS.local.md` instruction append.
-3. Writes `.rsi-overlay.patch.yml` and spawns `dsh --profile headless --json --patch <overlay>` with `DSH_HOME`/`DSH_AGENTS_HOME` isolated, `DSH_PERMISSION_MODE=danger-full-access`, and `DEEPSEEK_API_KEY`/`DEEPSEEK_BASE_URL` passed through (headless disables the credential store, so one-shot jobs resolve the key from the environment).
+3. Writes `.rsi-overlay.patch.yml` and spawns `dsh --profile headless --patch <overlay> --json <prompt>` with `DSH_HOME`/`DSH_AGENTS_HOME` isolated, `DSH_PERMISSION_MODE=danger-full-access`, and launch-time credentials passed through — `DEEPSEEK_API_KEY`/`DEEPSEEK_BASE_URL`, the pin's `apiKeyEnv`, and entries from its `envFile` (headless disables the credential store, so one-shot jobs resolve the key from the environment).
 4. Writes NDJSON stdout to `<tmpRoot>/telemetry/<task>-<ts>.ndjson`, resolves the persisted session log under `<DSH_HOME>/sessions/<projectKey>/<sessionId>/`, and extracts billed usage.
 5. Runs the task grader. Pass/fail follows the grader's own exit code against `expectExitCode` (default 0) plus the optional `expectOutput` substring — never the `dsh` process exit code, which is reported separately in `error`.
 
