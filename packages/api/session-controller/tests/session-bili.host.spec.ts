@@ -81,7 +81,7 @@ async function harness(options: HarnessOptions = {}) {
         ? Promise.reject(new SessionPersistenceNotFoundError(id))
         : Promise.resolve(handle(record, access))
     },
-  } as never) as never)
+  }) as never)
   const workspace = { id: 'workspace-1', path: cwd, sessionIds: [], attachSession: () => Promise.resolve() }
   ctx.provide('workspaceRegistry', {
     get: (id: WorkspaceId) => id === 'workspace-1' ? workspace : undefined,
@@ -161,7 +161,7 @@ describe('session.create bili selection', () => {
     expect(created).toMatchObject({ ok: true, value: { sessionId: 'bili-on', biliContext: true } })
     expect(selectedValues(SessionId('bili-on'))).toEqual([{ enabled: true }])
     expect(bili?.enabled(SessionId('bili-on'))).toBe(true)
-    expect(ctx.sessionProjections.snapshot(ctx.sessions.get(SessionId('bili-on'))!).values.biliContext).toBe(true)
+    expect(ctx.sessionProjections.getProjections(ctx.sessions.get(SessionId('bili-on'))!).values.biliContext).toBe(true)
   })
 
   it('reports the off default without recording a selection when the request omits it', async () => {

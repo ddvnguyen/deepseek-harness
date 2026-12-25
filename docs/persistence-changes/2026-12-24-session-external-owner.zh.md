@@ -3,9 +3,9 @@ description: "记录持久化类型更改及其兼容性确认。"
 kind: persistence-change
 ---
 
-# 2026-11-07-session-external-owner
+# 2026-12-24-session-external-owner
 
-[English](2026-11-07-session-external-owner.md) | 中文
+[English](2026-12-24-session-external-owner.md) | 中文
 
 ## 概述
 
@@ -23,16 +23,16 @@ kind: persistence-change
 
 ```yaml persistence-change
 schemaVersion: 1
-id: 2026-11-07-session-external-owner
+id: 2026-12-24-session-external-owner
 baseline: false
 changes:
   - root: "JsonlHeaderLine"
-    previous: "2026-09-11-initial"
-    after: "c17a7b53909769701c8310a88721927acc100e6ec6fac06b202c1ad6efd12b5e"
+    previous: "2026-12-03-session-origin-rewind"
+    after: "a1a11bf229e64271a733c15b7d70441426a4451eef5cf041b4fa3e9cfbb3ac4d"
     decision: same-version
   - root: "SessionHeader"
-    previous: "2026-09-16-session-format-v4"
-    after: "6ed57fde2cb35c28b89d4d400b6ca3a86bd94843217935decf2cb8c317c65fab"
+    previous: "2026-12-03-session-origin-rewind"
+    after: "25d7a2fca70877edf45a550a369003a51d8fa37503db1705da4db56664ae80aa"
     decision: same-version
 ```
 

@@ -1,6 +1,6 @@
 {
   "name": "@deepseek-ai/dsh-rsi",
-  "version": "0.2.2-rc.5",
+  "version": "0.3.0-rc.5",
   "type": "module",
   "description": "RSI SurfaceSpec evaluation harness for isolated dsh worktree evaluation",
   "license": "MIT",

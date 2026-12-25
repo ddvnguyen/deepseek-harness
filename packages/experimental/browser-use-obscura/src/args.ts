@@ -32,7 +32,7 @@ export interface ReadyInfo {
  * @returns The operand.
  */
 function operand(flag: string, value: string | undefined): string {
-  if (value === undefined || value.length === 0) throw new Error(`${flag} requires a value`)
+  if (value === undefined || value.length === 0) throw /* plain-error: command-line argument error. */ new Error(`${flag} requires a value`)
   return value
 }
 
@@ -60,7 +60,7 @@ export function parseArgs(argv: string[]): SupervisorOptions {
         break
       case '--bridge': {
         const bridge = operand(flag, value)
-        if (bridge !== 'playwright' && bridge !== 'native') throw new Error(`--bridge must be playwright or native, got ${bridge}`)
+        if (bridge !== 'playwright' && bridge !== 'native') throw /* plain-error: command-line argument error. */ new Error(`--bridge must be playwright or native, got ${bridge}`)
         options.bridge = bridge
         index += 1
         break
@@ -84,11 +84,11 @@ export function parseArgs(argv: string[]): SupervisorOptions {
         index += 1
         break
       default:
-        throw new Error(`unknown supervisor option ${String(flag)}`)
+        throw /* plain-error: command-line argument error. */ new Error(`unknown supervisor option ${String(flag)}`)
     }
   }
   if (options.bridge === 'playwright' && options.playwrightMcp === undefined) {
-    throw new Error('the playwright bridge requires --playwright-mcp')
+    throw /* plain-error: command-line argument error. */ new Error('the playwright bridge requires --playwright-mcp')
   }
   return options
 }

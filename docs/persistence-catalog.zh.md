@@ -21,8 +21,8 @@
 
 | 根类型 | 类别 | SHA-256 | 已解析类型 |
 |---|---|---|---|
-| `SessionHeader` | header | `41f2693ae216fdad8259fc0752d88d462a2d2de6f445fcf3694f6f8596d9b2c3` | [`SessionHeader`](#persistence-type-sha256-41f2693ae216fdad8259fc0752d88d462a2d2de6f445fcf3694f6f8596d9b2c3) |
-| `JsonlHeaderLine` | header | `4fe7052c7eb901c4ea3ac607088bba874a6521c73150e59666aa78ee14246f62` | [`HeaderLine`](#persistence-type-sha256-4fe7052c7eb901c4ea3ac607088bba874a6521c73150e59666aa78ee14246f62) |
+| `SessionHeader` | header | `25d7a2fca70877edf45a550a369003a51d8fa37503db1705da4db56664ae80aa` | [`SessionHeader`](#persistence-type-sha256-25d7a2fca70877edf45a550a369003a51d8fa37503db1705da4db56664ae80aa) |
+| `JsonlHeaderLine` | header | `a1a11bf229e64271a733c15b7d70441426a4451eef5cf041b4fa3e9cfbb3ac4d` | [`HeaderLine`](#persistence-type-sha256-a1a11bf229e64271a733c15b7d70441426a4451eef5cf041b4fa3e9cfbb3ac4d) |
 | `SessionEventEnvelope` | envelope | `5776e5553ff2dfe3f5bc202dbb1e7c9f93e35a531aebb7764c23b2b6153b2ccc` | [`union (3 variants)`](#persistence-type-sha256-5776e5553ff2dfe3f5bc202dbb1e7c9f93e35a531aebb7764c23b2b6153b2ccc) |
 | `event:action-cards/decision` | event | `492fa1aa4c50b0476e236570fe9865de7959d2a4eeffc044ec47dcedf02909ec` | [`{ type: "action-cards/decision" }`](#persistence-type-sha256-492fa1aa4c50b0476e236570fe9865de7959d2a4eeffc044ec47dcedf02909ec) |
 | `event:agent-preset/selected` | event | `a10c17474eaf2ddab7095a099e0fe3d046fc18e56c3e344fc8894c05ff9ef97b` | [`{ type: "agent-preset/selected" }`](#persistence-type-sha256-a10c17474eaf2ddab7095a099e0fe3d046fc18e56c3e344fc8894c05ff9ef97b) |
@@ -340,6 +340,26 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 类型：[TokenUsage](subsystems/llm-streaming.zh.md)
 
 来源：[`packages/core/session/src/types.ts`](../packages/core/session/src/types.ts)
+
+### `bili-context/*`
+
+<a id="bili-contextselected--log-only"></a>
+
+#### `bili-context/selected` — log-only
+
+```ts persistence-catalog
+/**
+ * The bili-context selection chosen for this Session, committed while
+ * the Session is still blank. The last such event before the first turn
+ * wins; the fold defaults to `false` (off) with no event.
+ */
+'bili-context/selected': {
+  /** Whether billion-context owns this Session's model traffic. */
+  enabled: boolean
+}
+```
+
+来源：[`packages/session/bili-session/src/index.ts`](../packages/session/bili-session/src/index.ts)
 
 ### `command/*`
 
@@ -3917,7 +3937,7 @@ SHA-256: `1df34a6c086866ffdc2dd9e8e5c581c3751a010cdf6b8538a7327f7a3237f0b4`
 | `updatedAt` | 必需 | `number` |
 | `version` | 必需 | `1` |
 
-<a id="persistence-type-sha256-4fe7052c7eb901c4ea3ac607088bba874a6521c73150e59666aa78ee14246f62"></a>
+<a id="persistence-type-sha256-a1a11bf229e64271a733c15b7d70441426a4451eef5cf041b4fa3e9cfbb3ac4d"></a>
 
 <a id="persistence-type-headerline"></a>
 
@@ -3927,7 +3947,7 @@ SHA-256: `1df34a6c086866ffdc2dd9e8e5c581c3751a010cdf6b8538a7327f7a3237f0b4`
 
 ### `HeaderLine`
 
-SHA-256: `4fe7052c7eb901c4ea3ac607088bba874a6521c73150e59666aa78ee14246f62`
+SHA-256: `a1a11bf229e64271a733c15b7d70441426a4451eef5cf041b4fa3e9cfbb3ac4d`
 
 来源：[`packages/session/session-persistence-jsonl/src/format.ts`](../packages/session/session-persistence-jsonl/src/format.ts)
 
@@ -4936,7 +4956,7 @@ SHA-256: `18dc21f12bbac8ade8377e6fbb54179e20c3d955d73fba3244c57fb6bf001df0`
 | `operation` | 必需 | `"delete"` |
 | `version` | 必需 | `1` |
 
-<a id="persistence-type-sha256-41f2693ae216fdad8259fc0752d88d462a2d2de6f445fcf3694f6f8596d9b2c3"></a>
+<a id="persistence-type-sha256-25d7a2fca70877edf45a550a369003a51d8fa37503db1705da4db56664ae80aa"></a>
 
 <a id="persistence-type-packagescoresessionsrctypestssessionheader"></a>
 
@@ -4944,7 +4964,7 @@ SHA-256: `18dc21f12bbac8ade8377e6fbb54179e20c3d955d73fba3244c57fb6bf001df0`
 
 ### `SessionHeader`
 
-SHA-256: `41f2693ae216fdad8259fc0752d88d462a2d2de6f445fcf3694f6f8596d9b2c3`
+SHA-256: `25d7a2fca70877edf45a550a369003a51d8fa37503db1705da4db56664ae80aa`
 
 来源：[`packages/core/session/src/types.ts`](../packages/core/session/src/types.ts)
 
@@ -6697,7 +6717,7 @@ SHA-256: `0a92c5bdfa06c2e2615b777728f3aa95f408d43b9012e7b754568311251db623`
 
 SHA-256: `c2a13242efc3bea4b36a843ddf1524ff4d33c765a71b582fa1fdbfa4fa148434`
 
-来源：[`packages/team/agent-team/src/types.ts`](../packages/team/agent-team/src/types.ts)
+来源：[`packages/session/bili-session/src/index.ts`](../packages/session/bili-session/src/index.ts) · [`packages/team/agent-team/src/types.ts`](../packages/team/agent-team/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|

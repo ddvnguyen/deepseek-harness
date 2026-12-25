@@ -1,6 +1,10 @@
 /** Bind-address policy for the webserver plugin; kept out of the plugin entry so the entry exports no extra values. */
 
-/** Fork opt-ins for the webserver plugin. */
+/**
+ * Switches that only the dsh#02 fork patch series adds. Every one defaults to
+ * the stock upstream behavior, so a deployment must name it in its own config
+ * for the fork to differ from upstream.
+ */
 export interface ForkConfig {
   /**
    * Accept the unspecified bind address (`0.0.0.0`, `::`) instead of rejecting

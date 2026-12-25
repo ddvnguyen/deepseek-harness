@@ -55,7 +55,7 @@ export class ApiSessionPresetConflict extends Error {
 class ApiSessionStartedSinceObserved extends Error {}
 
 /** A create request tried to change the bili selection of a Session that has already started. */
-export class ApiSessionBiliLocked extends Error {
+export class ApiSessionBiliLocked extends /* plain-error: mapped to a RemoteError by the caller. */ Error {
   /** @param sessionId - Session whose bili selection is locked. @param requestedBiliContext - rejected selection. */
   constructor(
     readonly sessionId: SessionId,
@@ -66,7 +66,7 @@ export class ApiSessionBiliLocked extends Error {
 }
 
 /** A create request named a bili selection while no bili-session service is composed. */
-export class ApiSessionBiliUnavailable extends Error {
+export class ApiSessionBiliUnavailable extends /* plain-error: mapped to a RemoteError by the caller. */ Error {
   /** @param sessionId - Session that cannot record the requested selection. */
   constructor(readonly sessionId: SessionId) {
     super(`the deployment composes no bili-session service, so session "${sessionId}" cannot record a bili selection`)
@@ -392,9 +392,11 @@ export class ApiSessionAgentController {
         throw new ApiSessionCwdConflict(sessionId, request.cwd, observed.header.cwd)
       }
       // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
-      reusable = request.reusable(sessionId) && !observed.events.some(event => event.type === 'turn/start')
+      const events = observed.events
+      const started = events.some(event => event.type === 'turn/start')
+      reusable = request.reusable(sessionId) && !started
       if (!reusable && request.reusable(sessionId)) {
-        this.assertBiliChangeAllowed(sessionId, observed.events.some(event => event.type === 'turn/start'), observedSelection(observed.events), request.biliContext)
+        this.assertBiliChangeAllowed(sessionId, started, observedSelection(events), request.biliContext)
       }
     }
     const composition = await this.composeAgent(request.agentPreset, request.biliContext)

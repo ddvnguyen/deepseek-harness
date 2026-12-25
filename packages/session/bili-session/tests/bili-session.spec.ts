@@ -103,7 +103,7 @@ describe('biliContext selection', () => {
     expect(bili.enabledFor(session)).toBe(false)
     expect(bili.enabled(SessionId('fresh'))).toBe(false)
     expect(bili.enabled(SessionId('never-created'))).toBe(false)
-    expect(ctx.sessionProjections.snapshot(session).values.biliContext).toBe(false)
+    expect(ctx.sessionProjections.getProjections(session).values.biliContext).toBe(false)
   })
 
   it('records a blank-session selection and lets later blank edits supersede it', async () => {
@@ -111,7 +111,7 @@ describe('biliContext selection', () => {
     const session = await createLiveSession(ctx, { id: SessionId('chosen') })
     bili.select(session, true)
     expect(bili.enabledFor(session)).toBe(true)
-    expect(ctx.sessionProjections.snapshot(session).values.biliContext).toBe(true)
+    expect(ctx.sessionProjections.getProjections(session).values.biliContext).toBe(true)
     bili.select(session, false)
     expect(bili.enabledFor(session)).toBe(false)
     bili.select(session, true)
@@ -139,7 +139,7 @@ describe('biliContext selection', () => {
 
     const resumed = await createLiveSession(ctx, { id: SessionId('resumed'), seed: original.snapshotEvents() })
     expect(bili.enabledFor(resumed)).toBe(true)
-    expect(ctx.sessionProjections.snapshot(resumed).values.biliContext).toBe(true)
+    expect(ctx.sessionProjections.getProjections(resumed).values.biliContext).toBe(true)
     expect(() => { bili.select(resumed, false) }).toThrow(/locked/)
   })
 })

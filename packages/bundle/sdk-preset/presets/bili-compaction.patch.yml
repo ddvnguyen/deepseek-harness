@@ -1,0 +1,23 @@
+# Generated from packages/bundle/web-app/presets/bili-compaction.patch.yml by `pnpm run gen-sdk-preset-patches`; edit that file.
+# Billion-context compaction ownership, applied after every preset insert:
+# the billion-context bundle disables native compaction process-wide through
+# its bili-compaction-gate entry and gates each preset's compaction on it.
+# Per-Session ownership lives in dsh-bili-session instead (its compaction
+# veto), so the gate starts disabled and the presets carry no gate inject.
+# The gate entry belongs to the external billion-context bundle; where that
+# bundle is not composed the gate row is optional and applies to nothing.
+- id: bili-compaction-gate
+  disabled: true
+  optional: true
+
+- id: preset-standard
+  inject: []
+
+- id: preset-ptc
+  inject: []
+
+- id: preset-minimal
+  inject: []
+
+- id: preset-cordis
+  inject: []

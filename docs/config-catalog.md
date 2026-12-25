@@ -549,6 +549,53 @@ export type Config = LocalConfig
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-bash-sandbox -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-browser-use-obscura -->
+<a id="deepseek-aidsh-browser-use-obscura"></a>
+
+## `@deepseek-ai/dsh-browser-use-obscura`
+
+- `inject`: `browserUse` · `agents` · `tools` · `systemPrompt` · `workingDirectory`
+- `source`: [`packages/experimental/browser-use-obscura/src/index.ts`](../packages/experimental/browser-use-obscura/src/index.ts)
+
+```ts config-catalog
+/** Fixed launch or attachment choice for the Obscura provider. */
+export type Config = ObscuraLaunchConfig | ObscuraAttachConfig
+
+/** Launch one Obscura engine per live Session and bridge it to MCP. */
+export interface ObscuraLaunchConfig extends ObscuraCommonConfig {
+  /** Launch a new isolated engine for each live Session. */
+  mode: 'launch'
+}
+
+/** Attach one live Session to an externally owned Obscura browser. */
+export interface ObscuraAttachConfig extends Omit<ObscuraCommonConfig, 'bridge' | 'stealth' | 'allowPrivateNetwork' | 'executablePath'> {
+  /** Exclusively attach one live Session to an existing browser. */
+  mode: 'attach'
+  /** HTTP(S) debugging URL or WS(S) browser debugging endpoint. */
+  endpoint: string
+}
+
+/** Engine and bridge settings shared by both browser modes. */
+interface ObscuraCommonConfig {
+  /** MCP bridge; `playwright` drives a launched engine through `@playwright/mcp`. */
+  bridge?: ObscuraBridge
+  /** Enable the engine's stealth identity. */
+  stealth?: boolean
+  /** Permit browser fetches to loopback and private addresses; off by default. */
+  allowPrivateNetwork?: boolean
+  /** Obscura executable; omission searches `OBSCURA_PATH`, then `PATH`. */
+  executablePath?: string
+  /** Bun executable that runs the per-Session supervisor; omission searches `BUN_PATH`, then `PATH`. */
+  bunPath?: string
+  /** Per-call timeout override in milliseconds; omission uses the MCP client default. */
+  toolCallTimeoutMs?: number
+}
+
+/** MCP server that exposes the engine's browser to the model. */
+export type ObscuraBridge = 'playwright' | 'native'
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-browser-use-obscura -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-cli-account -->
 <a id="deepseek-aidsh-cli-account"></a>
 
@@ -622,22 +669,6 @@ export interface ConnectionRecoveryConfig {
  * Switches that only the dsh#02 fork patch series adds. Every one defaults to
  * the stock upstream behavior, so a deployment must name it in its own config
  * for the fork to differ from upstream.
- */
-export interface ForkConnectionConfig {
-  /**
-   * Serve the index and admit `/api` without a launch token or browser cookie.
-   * A request is still admitted only when its Host passes the Host/Origin fence
-   * (loopback, the listener's bind address, or `trustedHosts`); an untrusted
-   * Host gets 403 and never reaches the owner Peer. For a deployment whose
-   * perimeter (for example Cloudflare Access) already authenticates every
-   * browser; PROD never sets it. @default false
-   */
-  noAuth?: boolean
-}
-
-/**
- * Switches that only the dsh#02 fork patch series adds. Every one defaults to
- * the stock upstream behavior.
  */
 export interface ForkConnectionConfig {
   /**
@@ -5719,9 +5750,6 @@ export interface Config {
   /** Maximum PNG bytes across all images of one render. */
   maxImageBytes: number
 }
-
-/** How the executor presents its tools to the model. */
-export type PtcPresentation = 'ptc' | 'codemode'
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-document -->
 
@@ -6038,7 +6066,32 @@ export interface Config {
   maxSubCallsPerMinute: number
   /** Maximum overlapping concurrency-safe program subcalls. */
   maxParallelSubCalls: number
+  /**
+   * Model presentation. `ptc` sends only `run_code` plus a generated SDK for
+   * every visible tool; `codemode` sends `run_code` plus a core-only SDK and
+   * on-demand `codemode` discovery helpers inside the sandbox.
+   */
+  presentation: PtcPresentation
+  /**
+   * Core tool names that stay declared upfront under `codemode` presentation.
+   * Only names present in the visible set are declared; absent names are
+   * omitted. Ignored under `ptc`.
+   */
+  coreTools: string[]
+  /**
+   * Tool names that stay directly callable alongside `run_code` under `ptc`
+   * and `codemode` presentation. Resolved against the visible set in
+   * configured order; absent names are omitted. Resolved tools are declared
+   * as separate schemas and omitted from the upfront `tools:sdk` section.
+   * Defaults to empty (only `run_code` is directly callable); deployments
+   * adopting the codemode control-plane split set the control-plane names
+   * (`ask_user_question`, `exit_plan_mode`, `todo_write`, `skill`).
+   */
+  nativeTools: string[]
 }
+
+/** How the executor presents its tools to the model. */
+export type PtcPresentation = 'ptc' | 'codemode'
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-registry-ptc -->
 
@@ -6074,12 +6127,15 @@ export interface Config {
 export interface Config {
   /** Maximum normalized description length rendered in the session catalog; minimum 3. */
   catalogDescriptionMaxLength?: number
+  /** Model-facing skill catalog presentation mode. */
+  catalogMode?: 'full' | 'compact' | 'names-only'
+  /** Maximum normalized description length rendered in `compact` catalog mode; minimum 3. */
+  catalogCompactMaxLength?: number
+  /** Maximum number of skills returned by the `skill` tool's query search. */
+  catalogSearchLimit?: number
   /** Exact skill names omitted from this tool's catalog, named loads and user invocations. */
   excludedSkills?: string[]
 }
-
-/** Model-facing skill catalog presentation mode (see {@link Config.catalogMode}). */
-export type SkillCatalogMode = 'full' | 'compact' | 'names-only'
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-skill -->
 
@@ -6721,6 +6777,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@deepseek-ai/dsh-client-resources` | — | [`packages/client/resources/src/index.ts`](../packages/client/resources/src/index.ts) |
 | `@deepseek-ai/dsh-client-script-realm` | — | [`packages/client/script-realm/src/index.ts`](../packages/client/script-realm/src/index.ts) |
 | `@deepseek-ai/dsh-client-script-realm-iframe` | — | [`packages/client/script-realm-iframe/src/index.ts`](../packages/client/script-realm-iframe/src/index.ts) |
+| `@deepseek-ai/dsh-client-ui-a2ui` | — | [`packages/experimental/client-ui-a2ui/src/index.ts`](../packages/experimental/client-ui-a2ui/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-action-cards` | — | [`packages/client/ui-action-cards/src/index.ts`](../packages/client/ui-action-cards/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-agent-preset` | — | [`packages/client/ui-agent-preset/src/index.ts`](../packages/client/ui-agent-preset/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-agent-team` | — | [`packages/client/ui-agent-team/src/index.ts`](../packages/client/ui-agent-team/src/index.ts) |

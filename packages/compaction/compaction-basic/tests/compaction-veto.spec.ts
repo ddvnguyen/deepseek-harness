@@ -119,7 +119,7 @@ function service(ctx: Context): TestCompactionEngine {
 }
 
 function agent(session: Session): Agent {
-  return { session } as unknown as Agent
+  return { session } as Pick<Agent, 'session'> as Agent
 }
 
 describe('compaction/veto', () => {

@@ -228,6 +228,8 @@ interface SessionHeaderMeta {
   readonly origin?: SessionOrigin
   readonly delegationDepth?: number
   readonly agentPreset?: string
+  /** Single-line label of the external writer that owns the new Session, stored on its header. */
+  readonly externalOwner?: string
 }
 ```
 

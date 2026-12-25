@@ -1941,7 +1941,7 @@
     {
       "doc": "docs/subsystems/web-server.md",
       "symbol": "ForkConfig",
-      "source": "packages/host/webserver/src/index.ts"
+      "source": "packages/host/webserver/src/bind-host.ts"
     },
     {
       "doc": "docs/subsystems/web-server.md",

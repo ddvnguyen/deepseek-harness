@@ -56,9 +56,9 @@ function validateSessionHeader(id: SessionId, input: unknown): SessionHeader {
     throw new Error('session header agentPreset must be a string')
   }
   if (record.externalOwner !== undefined) {
-    if (typeof record.externalOwner !== 'string') throw new Error('session header externalOwner must be a string')
+    if (typeof record.externalOwner !== 'string') throw /* plain-error: SessionHeader structural invariant check. */ new Error('session header externalOwner must be a string')
     if (record.externalOwner.includes('\n') || record.externalOwner.includes('\r')) {
-      throw new Error('session header externalOwner must be a single line')
+      throw /* plain-error: SessionHeader structural invariant check. */ new Error('session header externalOwner must be a single line')
     }
   }
   return deepFreeze(record as unknown as SessionHeader)

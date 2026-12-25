@@ -26,20 +26,17 @@ import { installSessionReadTestServices } from './test-remote.ts'
 const sid = (id: string): SessionId => id as SessionId
 
 function event(type: string, seq: SessionSeq, text: string): SessionEvent {
-  return {
-    type,
-    seq,
-    time: Number(seq) + 10,
-    ...(type === 'user/message' ? {
-      data: createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } }),
-      surfaceOp: 'append',
-    } : type === 'assistant/message' ? {
-      // A tool-call-free assistant row satisfies the interrupted-turn
-      // recovery; the durable message shape is validated by the store.
-      data: { message: { role: 'assistant', content: [] } },
-      surfaceOp: 'append',
-    } : { data: Number(seq) === 0 ? { turn: 1 } : {} }),
-  } as SessionEvent
+  return { type, seq, time: Number(seq) + 10, ...eventPayload(type, seq, text) } as SessionEvent
+}
+
+function eventPayload(type: string, seq: SessionSeq, text: string): object {
+  if (type === 'user/message') {
+    return { data: createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } }), surfaceOp: 'append' }
+  }
+  // A tool-call-free assistant row satisfies the interrupted-turn recovery;
+  // the durable message shape is validated by the store.
+  if (type === 'assistant/message') return { data: { message: { role: 'assistant', content: [] } }, surfaceOp: 'append' }
+  return { data: Number(seq) === 0 ? { turn: 1 } : {} }
 }
 
 interface ExternalStore {
