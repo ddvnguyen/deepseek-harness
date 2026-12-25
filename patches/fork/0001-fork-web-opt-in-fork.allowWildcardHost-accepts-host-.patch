@@ -486,7 +486,7 @@ index 3ed162f3b4..5766f122ec 100644
 +export function assertBindHost(host: string, fork?: ForkConfig): void {
 +  const parsed = parseIpLiteral(host)
 +  if (parsed !== undefined && isWildcardAddress(parsed) && fork?.allowWildcardHost !== true) {
-+    throw new Error(`webserver: host ${JSON.stringify(host)} is an unspecified (wildcard) address, which is not supported: binding every interface would expose remote code execution to the network; bind one concrete IPv4 or IPv6 address of a local interface instead`)
++    throw /* plain-error: invalid bind configuration at load. */ new Error(`webserver: host ${JSON.stringify(host)} is an unspecified (wildcard) address, which is not supported: binding every interface would expose remote code execution to the network; bind one concrete IPv4 or IPv6 address of a local interface instead`)
 +  }
  }
  
@@ -538,7 +538,7 @@ index 0ebf4abec8..d430a61343 100644
        '0:0:0:0:0:ffff:0.0.0.0', '::ffff:0.0.0.0%eth0',
      ]) {
 -      expect(() => HttpServer.Config({ host, port: 0 })).toThrow(
-+      expect(() => assertBindHost(host)).toThrow(
++      expect(() => { assertBindHost(host) }).toThrow(
          /is an unspecified \(wildcard\) address, which is not supported/,
        )
      }
@@ -551,10 +551,10 @@ index 0ebf4abec8..d430a61343 100644
 +  it('accepts a wildcard bind only under the fork.allowWildcardHost opt-in', () => {
 +    for (const host of ['0.0.0.0', '::', '::ffff:0.0.0.0']) {
 +      expect(HttpServer.Config({ host, port: 0, fork: { allowWildcardHost: true } }).host).toBe(host)
-+      expect(() => assertBindHost(host, { allowWildcardHost: true })).not.toThrow()
-+      expect(() => assertBindHost(host, { allowWildcardHost: false }))
++      expect(() => { assertBindHost(host, { allowWildcardHost: true }) }).not.toThrow()
++      expect(() => { assertBindHost(host, { allowWildcardHost: false }) })
 +        .toThrow(/is an unspecified \(wildcard\) address, which is not supported/)
-+      expect(() => assertBindHost(host, undefined))
++      expect(() => { assertBindHost(host, undefined) })
 +        .toThrow(/is an unspecified \(wildcard\) address, which is not supported/)
 +    }
 +    // The opt-in lifts only the wildcard rule, never the literal rule.
