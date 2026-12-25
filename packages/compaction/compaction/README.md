@@ -114,6 +114,8 @@ One log-recorded lock is shared by all entry points. Tail inspection finds the l
 
 The `compaction/*` events extend `SessionEventMap` (merge-extensible) via declaration merging — session events, not Cordis `Events`, and all log-only. The generated [persistence log event catalog](../../../docs/persistence-catalog.md) owns the per-event payloads; `compaction/prune` documents the shadow-price protocol shared with the tool-result pruner.
 
+`compaction/veto` is a Cordis waterfall, not a session event. A listener returns `true` for a session to ask backends to skip native compaction, or calls `next()` to defer. The fallback is `false`: backends that honor the hook compact normally when no listener vetoes.
+
 </details>
 
 -----

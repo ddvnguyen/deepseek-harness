@@ -133,6 +133,7 @@ export const SERVICE_PAGE: Record<string, string> = {
   sidechat: 'session.md',
   sessionReferenceResolver: 'session-reference.md',
   sessionProjectionCache: 'session-projection.md',
+  biliContext: 'session.md',
   sessionProjections: 'session-projection.md',
   workingDirectory: 'working-directory.md',
   worktrees: 'worktrees.md',

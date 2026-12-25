@@ -51,6 +51,7 @@ session 组让对话持久保存，恢复已发布的日志格式，并使已提
 | [`session-projection-cache/`](session-projection-cache/README.zh.md) | 持久化投影检查点，使冷读跳过全量日志加载 | `ctx.sessionProjectionCache` |
 | [`session-stats/`](session-stats/README.zh.md) | 通过 `sessionStats` 单元提供全日志会话计数与墙钟时间 | 注册到 `ctx.sessionProjections` |
 | [`session-turn-outline/`](session-turn-outline/README.zh.md) | 通过 `turnOutline` 单元提供全日志轮次大纲（轮次、`turn/start` seq、提示词预览） | 注册到 `ctx.sessionProjections` |
+| [`bili-session/`](bili-session/README.zh.md) | 拥有每会话的 billion-context 开关选择：粘性默认关闭投影、ON 会话的 `compaction/veto`、OFF 会话的 bili 工具拒绝 | `ctx.biliContext` |
 
 ### 消息
 
