@@ -542,9 +542,8 @@ describe('CI workflow', () => {
           // The fork gives these self-hosted jobs a private 0700 temporary directory.
           ...(['node-24', 'node-24-coverage', 'node-24-web-snapshot'].includes(jobName)
             ? [
-              'private_tmp="${{ runner.temp }}/dsh-tmp-${{ github.run_id }}-${{ github.run_attempt }}"',
-              'mkdir -p "$private_tmp"',
-              'chmod 700 "$private_tmp"',
+              '# mktemp makes it 0700. The name stays short: long paths change what some size-limit tests report.',
+              'private_tmp="$(mktemp -d "${{ runner.temp }}/t.XXXXXX")"',
               'echo "TMPDIR=$private_tmp" >> "$GITHUB_ENV"',
             ]
             : ['echo "TMPDIR=${{ runner.temp }}" >> "$GITHUB_ENV"']),
