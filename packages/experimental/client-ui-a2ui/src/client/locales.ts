@@ -105,7 +105,7 @@ export const ru: Record<A2uiLocaleKey, string> = {
   'steer.failed': 'Не удалось отправить действие',
 }
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The A2UI envelope, tool-row and steering copy. */
     a2ui: A2uiLocaleKey
