@@ -175,6 +175,8 @@ export interface SessionHeaderMeta {
   readonly origin?: SessionOrigin
   readonly delegationDepth?: number
   readonly agentPreset?: string
+  /** Single-line label of the external writer that owns the new Session, stored on its header. */
+  readonly externalOwner?: string
 }
 
 /**
@@ -571,4 +573,20 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     /** The named Session does not exist; produced by every layer that resolves a SessionId. */
     'session/not-found': { readonly sessionId: SessionId }
   }
+}
+
+/**
+ * Best-effort liveness answer for one stored session's cross-process write
+ * lease. `running` means a write owner plausibly still holds the lease right
+ * now (the probe never proves exit: see `SessionPersistence.writeLease`);
+ * `owner` carries the holder's opaque label when the holder recorded one;
+ * `processId` identifies the holder when its durable record has a valid PID.
+ */
+export interface SessionExternalWriterProbe {
+  /** Whether a write owner plausibly still holds the session's lease. */
+  readonly running: boolean
+  /** Opaque owner label the holder recorded (for example an external bridge), when present. */
+  readonly owner?: string
+  /** PID from the holder record, when present and valid. */
+  readonly processId?: number
 }

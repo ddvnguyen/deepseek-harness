@@ -7,7 +7,7 @@
 import { SESSION_FORMAT_VERSION, SessionLogOffset, SessionSeq } from '@deepseek-ai/dsh-session'
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import SessionStore from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
 import type { SessionEvent, SessionHeader, SessionId } from '@deepseek-ai/dsh-session'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { HistoryController } from '@deepseek-ai/dsh-api-session-controller/src/history/controller.ts'
@@ -20,6 +20,7 @@ import type {
   SessionPersistenceSnapshot,
   SessionPersistenceStatOptions,
 } from '@deepseek-ai/dsh-session-persistence'
+import { createLiveSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { installSessionReadTestServices } from './test-remote.ts'
 
 const sid = (id: string): SessionId => id as SessionId
@@ -96,7 +97,7 @@ function provideExternalPersistence(
 
 async function setup(
   store: ExternalStore,
-  hooks: { probes?: (probes: { n: number }) => void; ignoreAbort?: boolean } = {},
+  hooks: { probes?: (probes: { n: number }) => void; ignoreAbort?: boolean; liveData?: boolean } = {},
 ): Promise<{
   ctx: Context
   transport: WebController
@@ -105,8 +106,9 @@ async function setup(
   stopPersistence: () => void
 }> {
   const ctx = new Context()
+  if (hooks.liveData === true) await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(SessionStore)
-  installSessionReadTestServices(ctx)
+  await installSessionReadTestServices(ctx)
   const { probes, stopPersistence } = provideExternalPersistence(ctx, store, hooks)
   const history = new HistoryController(ctx)
   const transport = new WebController(ctx, history, (observation) => { observation[Symbol.dispose]() })
@@ -240,8 +242,8 @@ describe('external-writer follow tail', () => {
       liveWriter: true,
       owner: 'bridge-a',
     }
-    const { ctx, transport, statuses, probes } = await setup(store)
-    const session = ctx.sessions.create(header.id, { meta: { cwd: '/proj' } })
+    const { ctx, transport, statuses, probes } = await setup(store, { liveData: true })
+    const session = await createLiveSession(ctx, { id: header.id, meta: { cwd: '/proj' } })
     const abort = new AbortController()
     const iterator = transport.follow({ address: { kind: 'session', sessionId: header.id } }, abort.signal)
       [Symbol.asyncIterator]()

@@ -8,6 +8,7 @@
 import type {
   SessionEvent,
   SessionEventType,
+  SessionExternalWriterProbe,
   SessionHeader,
   SessionId,
   SessionLogOffset,
@@ -17,7 +18,6 @@ import type {
 } from '@deepseek-ai/dsh-session/types'
 import type { SessionTitleSnapshot } from '@deepseek-ai/dsh-session-title/types'
 import type { SessionSearchCursor } from './cursor.ts'
-import type { SessionExternalWriterProbe } from '@deepseek-ai/dsh-session-persistence'
 
 export type { SessionSearchCursor } from './cursor.ts'
 

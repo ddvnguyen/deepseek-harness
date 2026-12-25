@@ -16,7 +16,6 @@
     { "path": "../../api/session-controller/tsconfig.host.json" },
     { "path": "../../core/agent" },
     { "path": "../../core/session" },
-    { "path": "../../core/session-host" },
     { "path": "../../llm/llm" },
     { "path": "../../session/session-projection" },
     { "path": "../../session/session-title" },

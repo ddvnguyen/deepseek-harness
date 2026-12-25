@@ -7,7 +7,12 @@ import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import type { Agent, AgentFactory } from '@deepseek-ai/dsh-agent'
 import BiliContextService from '@deepseek-ai/dsh-bili-session'
-import SessionStore, { SESSION_FORMAT_VERSION, SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
+import { SESSION_FORMAT_VERSION, SessionId, SessionLogOffset, SessionSeq } from '@deepseek-ai/dsh-session'
+import { prepareStoredSession } from '@deepseek-ai/dsh-agent-loop-testkit'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+import { SessionPersistenceNotFoundError } from '@deepseek-ai/dsh-session-persistence'
+import type { SessionAccess, SessionHandle } from '@deepseek-ai/dsh-session-persistence'
+import SessionStore from '@deepseek-ai/dsh-session-store'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { Session, SessionEvent, SessionHeader } from '@deepseek-ai/dsh-session'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace'
@@ -43,16 +48,40 @@ async function harness(options: HarnessOptions = {}) {
   contexts.push(ctx)
   await ctx.plugin(SessionStore)
   await ctx.plugin(SessionProjectionRegistry)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(AgentRegistry)
-  const stored = typeof options.stored === 'function' ? options.stored(cwd) : options.stored ?? new Map<SessionId, StoredSession>()
+  // A private mutable copy, so sessions created or appended here are visible to later reads.
+  const seeded = typeof options.stored === 'function' ? options.stored(cwd) : options.stored ?? new Map<SessionId, StoredSession>()
+  const stored = new Map([...seeded].map(([id, record]) => [id, { header: record.header, events: [...record.events] }]))
   const resumed: SessionId[] = []
+  const handle = (record: { header: SessionHeader; events: SessionEvent[] }, access: SessionAccess): SessionHandle => ({
+    id: record.header.id,
+    header: record.header,
+    inheritedEventCount: SessionLogOffset(0),
+    access,
+    read: () => Promise.resolve({ eventState: 'detached', events: structuredClone(record.events) }),
+    append: (events) => {
+      record.events.push(...events)
+      return Promise.resolve()
+    },
+    flush: () => Promise.resolve(),
+    close: () => Promise.resolve(),
+    [Symbol.asyncDispose]: () => Promise.resolve(),
+  })
   ctx.provide('sessionPersistence', testSessionPersistence(ctx, {
     list: () => Promise.resolve([...stored.values()].map(record => record.header)),
-    inspect: (id: SessionId) => {
-      const record = stored.get(id)
-      return Promise.resolve(record === undefined ? undefined : { meta: record.header, events: [...record.events] })
+    create: (header: SessionHeader) => {
+      const record = { header, events: new Array<SessionEvent>() }
+      stored.set(header.id, record)
+      return Promise.resolve(handle(record, 'write'))
     },
-  }) as never)
+    open: (id: SessionId, access: SessionAccess) => {
+      const record = stored.get(id)
+      return record === undefined
+        ? Promise.reject(new SessionPersistenceNotFoundError(id))
+        : Promise.resolve(handle(record, access))
+    },
+  } as never) as never)
   const workspace = { id: 'workspace-1', path: cwd, sessionIds: [], attachSession: () => Promise.resolve() }
   ctx.provide('workspaceRegistry', {
     get: (id: WorkspaceId) => id === 'workspace-1' ? workspace : undefined,
@@ -80,17 +109,16 @@ async function harness(options: HarnessOptions = {}) {
   }
   const factory: AgentFactory = {
     async createAgent(_ownerCtx, create) {
-      const session = ctx.sessions.prepare(create.sessionId, create.meta === undefined ? {} : { meta: create.meta })
-      return publish(session, create.setup)
+      const data = await ctx.sessionData.create(create.sessionId, create.meta)
+      return publish(prepareStoredSession(ctx, data, { mode: 'create' }), create.setup)
     },
     async resume(_ownerCtx, resume) {
       const id = resume.resumeSessionId
-      const record = stored.get(id)
-      if (record === undefined) throw new Error(`test persistence cannot open Session "${id}" for writing`)
       resumed.push(id)
-      const session = ctx.sessions.prepare(id, { meta: record.header, seed: [...record.events] })
-      return publish(session, resume.setup)
+      const data = await ctx.sessionData.open(id, { mode: 'write' })
+      return publish(prepareStoredSession(ctx, data, { mode: 'restore' }), resume.setup)
     },
+    createFromData: () => Promise.reject(new Error('createFromData is not used by these tests')),
   }
   ctx.agents.setFactory(factory)
   const remote = await createSessionTestRemote(ctx, {

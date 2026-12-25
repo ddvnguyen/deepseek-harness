@@ -108,8 +108,10 @@ export class PersistedSessionDataService extends SessionDataService {
     }
     await handle.close()
     const stored = read.events
-    // Closers stay in memory: a reader must not write to the stored log.
-    const events = [...stored, ...interruptedTurnClosers(stored)]
+    const liveWriter = await this.externalWriterLive(id, signal)
+    // Closers stay in memory: a reader must not write to the stored log. An
+    // open turn a live external writer still holds gets none.
+    const events = liveWriter ? [...stored] : [...stored, ...interruptedTurnClosers(stored)]
     let log: CheckSessionLogResult
     try {
       log = checkSessionLog(id, structuredClone(handle.header), events, handle.inheritedEventCount, read.eventState)
@@ -117,11 +119,23 @@ export class PersistedSessionDataService extends SessionDataService {
     } catch (error: unknown) {
       throw new HarnessError(error instanceof Error ? error.message : 'unknown error', SESSION_DATA_CORRUPT, { cause: error })
     }
-    const data = new ReadonlyPersistedSessionData(log, this, { persistedEventCount: SessionLogOffset(stored.length) })
+    const data = new ReadonlyPersistedSessionData(log, this, { persistedEventCount: SessionLogOffset(stored.length), liveWriter })
     // Seed the cells from the cache rows that match this data, validating each row through the log;
     // every key folds on its first read.
     this.states.restoreFromCheckpoint(data, this.ctx.get('sessionProjectionCache')?.checkpointRowsFor(data) ?? {})
     return data
+  }
+
+  /** Whether the write-lease probe proves a live external writer; a failed probe proves nothing. */
+  private async externalWriterLive(id: SessionId, signal: AbortSignal | undefined): Promise<boolean> {
+    const persistence = this.ctx.get('sessionPersistence')
+    try {
+      const probe = await persistence?.writeLease(id, signal === undefined ? undefined : { signal })
+      return probe?.running === true
+    } catch (error: unknown) {
+      if (error instanceof Error && error.name === 'AbortError') throw error
+      return false
+    }
   }
 
   /**

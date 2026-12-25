@@ -159,14 +159,6 @@ export class SessionObservationReader {
         throwIfObservationAborted(signal)
         const attached = this.ctx.sessions.get(sessionId)
         if (attached !== undefined) return this.live(attached, projectionMode)
-        const leaseOptions = signal === undefined ? undefined : { signal }
-        let liveWriter = false
-        try {
-          const probe = await persistence.writeLease(sessionId, leaseOptions)
-          liveWriter = probe?.running === true
-        } catch {
-          liveWriter = false
-        }
         entry = {
           persistedEventCount: data.persistedEventCount ?? data.seq,
           persistenceIdentity: persistence.identity,
@@ -175,7 +167,7 @@ export class SessionObservationReader {
           // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
           events: data.snapshotEvents(),
           refs: 0,
-          liveWriter,
+          liveWriter: data.liveWriter === true,
         }
         this.store(sessionId, entry)
       }
@@ -240,17 +232,21 @@ export class SessionObservationReader {
     }
   }
 
-  /** Probe whether an external writer still holds the lease for this session. Returns true when plausibly live or unknown. */
+  /**
+   * Whether the lease probe still reports a live external writer. A probe
+   * failure says nothing about the holder's state, so it reports `true` and
+   * the cached read keeps its prior assumption; cancellation propagates.
+   */
   private async writerStillLive(
     persistence: SessionPersistence,
     sessionId: SessionId,
     signal: AbortSignal | undefined,
   ): Promise<boolean> {
-    const options = signal === undefined ? undefined : { signal }
     try {
-      const probe = await persistence.writeLease(sessionId, options)
-      return probe?.running === true
-    } catch {
+      return (await persistence.writeLease(sessionId, signal === undefined ? undefined : { signal }))?.running === true
+    } catch (error: unknown) {
+      if (error instanceof Error && error.name === 'AbortError') throw error
+      throwIfObservationAborted(signal)
       return true
     }
   }

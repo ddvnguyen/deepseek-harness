@@ -13,6 +13,7 @@ import type { Scoped } from '@deepseek-ai/dsh-scope'
 import type { TypertLookup } from '@deepseek-ai/dsh-typert-protocol'
 import type { SessionEvent, SessionId } from './types.ts'
 import type { Session } from './session.ts'
+import type { SessionStore } from './store.ts'
 import { validateSessionEventData, validateSurfaceMetadata } from './surface.ts'
 import { assertMessageEventShape } from './validation.ts'
 
@@ -31,6 +32,10 @@ export { buildSessionHeader, checkSessionLog, needsInheritedSeedMarker } from '.
 export type { CheckSessionLogResult, SessionSeedMode, SurfaceTransitionValidator } from './validation.ts'
 
 declare module '@deepseek-ai/cordis' {
+  interface Context {
+    sessions: SessionStore
+  }
+
   interface Events {
     /**
      * Read-only creation announcement after store entry.

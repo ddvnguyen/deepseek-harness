@@ -19,7 +19,6 @@
     { "path": "../../../vendor/cordis" },
     { "path": "../../../vendor/schemastery" },
     { "path": "../../core/session" },
-    { "path": "../../core/session-host" },
     { "path": "../../core/session-store" },
     { "path": "../../host/directory-picker" },
     { "path": "../../storage/storage-domain" },

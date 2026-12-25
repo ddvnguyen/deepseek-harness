@@ -26,7 +26,6 @@
     {
       "path": "../../core/session"
     },
-    { "path": "../session-host" },
     {
       "path": "../../core/session-store"
     },

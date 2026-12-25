@@ -23,6 +23,7 @@ import {
 import { runLiveWritePathContract } from '../../session-persistence/tests/live-write-contract.ts'
 import { LIVE_WRITE_BATCH_MAX_DELAY_MS, type JsonlSessionHandle, type JsonlHandleStorage } from '../src/storage.ts'
 import { JsonlGenerationSourceChangedError } from '../src/generation.ts'
+import { SessionWriteLease } from '../src/lease.ts'
 import SessionStore from '@deepseek-ai/dsh-session-store'
 import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 

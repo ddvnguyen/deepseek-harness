@@ -1,5 +1,5 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { provideWorkingDirectoryFixture } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createUnpublishedSession, MemorySessionDataService, provideWorkingDirectoryFixture } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ToolCallId } from '@deepseek-ai/dsh-llm'
@@ -9,10 +9,11 @@ import { PtcRuntime } from '@deepseek-ai/dsh-ptc-runtime'
 import type { PtcRunRequest, PtcRunResult } from '@deepseek-ai/dsh-ptc-runtime'
 import ToolRuntime, { RUN_CODE_NAME, defineTool } from '@deepseek-ai/dsh-tools'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { Session, type SessionId } from '@deepseek-ai/dsh-session'
+import type { SessionId } from '@deepseek-ai/dsh-session'
+import SessionProjections from '@deepseek-ai/dsh-session-projection'
 import { createScope } from '@deepseek-ai/dsh-scope'
 import type { Scope } from '@deepseek-ai/dsh-scope'
-import { PtcExecutor, Config } from '@deepseek-ai/dsh-tool-executor-ptc'
+import { PtcToolRegistry, Config } from '../src/index.ts'
 import {
   CODEMODE_SEARCH_MAX_LIMIT,
   DEFAULT_CORE_TOOLS,
@@ -25,12 +26,12 @@ import {
   searchCodemodeCatalog,
   toolNamespace,
   type CodemodeToolEntry,
-} from '@deepseek-ai/dsh-tool-executor-ptc/src/codemode.ts'
+} from '../src/codemode.ts'
 
 const testToolSignal = new AbortController().signal
 
 /**
- * Codemode presentation tier: the `codemode` executor option over PTC, the
+ * Codemode presentation tier: the `codemode` presentation option over PTC, the
  * on-demand discovery namespace, and the compact skill/tool catalog contracts.
  * Assembly assertions reuse the tip harness shape (an in-repo fake runtime).
  */
@@ -65,14 +66,16 @@ interface SetupOptions {
 async function setup(options: SetupOptions = {}) {
   const ctx = new Context()
   provideWorkingDirectoryFixture(ctx)
+  await ctx.plugin(MemorySessionDataService)
+  await ctx.plugin(SessionProjections)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
-  const executor = new PtcExecutor(ctx, {
+  const executor = new PtcToolRegistry(ctx, { name: RUN_CODE_NAME, config: {
     ...options.presentation !== undefined ? { presentation: options.presentation } : {},
     ...options.coreTools !== undefined ? { coreTools: options.coreTools } : {},
     ...options.nativeTools !== undefined ? { nativeTools: options.nativeTools } : {},
-  })
-  ctx.tools.setExecutor(executor)
+  } })
+  executor.mountRoot()
   let runtime: FakeRuntime | undefined
   if (options.runtime !== false) {
     await ctx.plugin(FakeRuntime)
@@ -127,7 +130,8 @@ async function runCode(
 
 /** Mint an agent scope configured like production that can register scoped tool policy. */
 async function mintAgentScope(ctx: Context, name = 'scoped'): Promise<{ scope: Scope; agent: Agent }> {
-  const agent = { ctx, id: brandString<SessionId>(name), session: Session.create(brandString<SessionId>(name)) } as Agent
+  const session = await createUnpublishedSession(ctx, { id: brandString<SessionId>(name) })
+  const agent = { ctx, id: session.id, session } as unknown as Agent
   let scope!: Scope
   await ctx.plugin(Object.assign((inner: Context) => { scope = createScope(inner, agent) }, {
     inject: ['tools', 'systemPrompt'],

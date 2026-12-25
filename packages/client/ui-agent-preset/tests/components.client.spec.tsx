@@ -67,6 +67,7 @@ function renderSeat(
   session?: { id: string; retainInfo: SessionRetainInfo | undefined },
   enabled = true,
   responsive: ResponsiveHookOptions = {},
+  biliState: Partial<BiliContextSeatState> = {},
 ) {
   const store = createSnapshotStore<AgentPresetSeatState>({ ...SEAT_READY, ...state })
   const developerTools = createSnapshotStore(enabled)
@@ -104,6 +105,7 @@ interface SummaryView {
   projectionValues?: {
     agentPreset?: string | null
     agentPresetSelectable?: boolean
+    biliContext?: boolean | null
     sessionListMetadata?: { blank: boolean; lastPromptAt: number | null }
   }
 }
@@ -193,7 +195,7 @@ describe('the new-session chip', () => {
       { id: 'standard' }, { id: 'chat' }, { id: 'ptc' }, { id: 'minimal' }, { id: 'cordis' }, { id: 'mine' },
     ] }, undefined, undefined, enabled)
 
-    fireEvent.click(screen.getByRole('button'))
+    fireEvent.click(seatButton())
     expect(screen.getAllByRole('menuitem')).toHaveLength(enabled ? 6 : 4)
     expect(screen.getByRole('menuitem', { name: /^Standard mode/ })).toBeTruthy()
     expect(screen.getByRole('menuitem', { name: /^Chat mode/ })).toBeTruthy()
@@ -654,7 +656,49 @@ describe('the composer chip notice', () => {
   })
 })
 
+describe('the new-session bili toggle', () => {
+  it('starts off and stages on beside the preset chip', () => {
+    const actions = renderSeat()
+    const toggle = screen.getByRole('button', { name: en.biliOff })
+    expect(toggle.getAttribute('aria-pressed')).toBe('false')
+
+    fireEvent.click(toggle)
+    expect(actions.selectBiliContext).toHaveBeenCalledWith(true)
+    expect(screen.getByRole('button', { name: en.biliOn }).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('stages off from a recorded on state and shows a refusal in place', () => {
+    const actions = renderSeat(undefined, undefined, undefined, true, undefined, {
+      enabled: true, error: 'bili-context/locked',
+    })
+    const toggle = screen.getByRole('button', { name: en.biliOn })
+    expect(toggle.getAttribute('aria-pressed')).toBe('true')
+    expect(toggle.getAttribute('title')).toBe('bili-context/locked')
+
+    fireEvent.click(toggle)
+    expect(actions.selectBiliContext).toHaveBeenCalledWith(false)
+    expect(screen.queryByRole('menuitem')).toBeNull()
+  })
+})
+
 describe('the session-header label', () => {
+  it('shows a read-only bili badge from the session projection', async () => {
+    const { load } = renderLabel({
+      blank: false,
+      projectionValues: { agentPreset: 'standard', biliContext: true },
+    })
+
+    await waitFor(() => { expect(load).toHaveBeenCalledTimes(1) })
+    expect(screen.getByTitle(en.biliHeaderHint).textContent).toContain(en.biliOn)
+    expect(document.querySelector('button[aria-haspopup="menu"]')).toBeNull()
+  })
+
+  it('shows bili off when the session recorded the default selection', () => {
+    renderLabel({ blank: true, projectionValues: { biliContext: false } })
+    expect(screen.getByTitle(en.biliHeaderHint).textContent).toContain(en.biliOff)
+    expect(screen.queryByTitle(en.headerHint)).toBeNull()
+  })
+
   it('stays out while the composer chip names a started Session\'s preset', async () => {
     const pending = renderLabel({ blank: false, projectionValues: { agentPreset: 'standard', agentPresetSelectable: true, sessionListMetadata: STARTED } })
 
