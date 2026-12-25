@@ -226,7 +226,7 @@ export interface ForkConfig {
 export function assertBindHost(host: string, fork?: ForkConfig): void {
   const parsed = parseIpLiteral(host)
   if (parsed !== undefined && isWildcardAddress(parsed) && fork?.allowWildcardHost !== true) {
-    throw new Error(`webserver: host ${JSON.stringify(host)} is an unspecified (wildcard) address, which is not supported: binding every interface would expose remote code execution to the network; bind one concrete IPv4 or IPv6 address of a local interface instead`)
+    throw /* plain-error: invalid bind configuration at load. */ new Error(`webserver: host ${JSON.stringify(host)} is an unspecified (wildcard) address, which is not supported: binding every interface would expose remote code execution to the network; bind one concrete IPv4 or IPv6 address of a local interface instead`)
   }
 }
 
