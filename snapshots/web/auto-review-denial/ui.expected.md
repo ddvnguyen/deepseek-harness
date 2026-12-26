@@ -2,6 +2,7 @@
 
 - banner:
   - navigation "Session hierarchy": {{workspace}}
+  - text: bili off
   - button "Session panel"
   - button "More actions"
   - button "Open right sidebar"
@@ -32,6 +33,7 @@
 
 - banner:
   - navigation "Session hierarchy": {{workspace}}
+  - text: bili off
   - button "Session panel"
   - button "More actions"
   - button "Open right sidebar"
@@ -66,6 +68,7 @@
 
 - banner:
   - navigation "Session hierarchy": {{workspace}}
+  - text: bili off
   - button "Session panel" [disabled]
   - button "More actions"
   - button "Open right sidebar"

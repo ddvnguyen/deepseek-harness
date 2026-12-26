@@ -1,6 +1,6 @@
 - banner:
   - navigation "Session hierarchy": Use the ask_user_question tool to
-  - text: Standard mode
+  - text: Standard mode bili off
   - button "Session panel"
   - button "More actions"
   - button "Open right sidebar"
