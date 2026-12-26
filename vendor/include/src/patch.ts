@@ -6,6 +6,12 @@ export interface PatchOptions {
   id?: string
   insert?: EntryOptions[]
   name?: string
+  /**
+   * When `true`, a patch whose targeted entry is absent is skipped silently
+   * instead of warning. Consumed by `applyPatches`; never written onto the
+   * targeted entry. Unset keeps the loud warning for a missing entry.
+   */
+  optional?: boolean
   config?: any
   group?: boolean | null
   disabled?: boolean | null
@@ -134,11 +140,11 @@ export function applyPatches(data: EntryOptions[], patches: PatchOptions[] | und
   mount(data, FILE)
 
   patches?.forEach((patch, index) => {
-    const { id, insert, name, ...overrides } = patch
+    const { id, insert, name, optional, ...overrides } = patch
     const target = id ? entries.get(id) : undefined
 
     if (insert) {
-      if (id && !target) return warn('patch insert: entry %C not found', id)
+      if (id && !target) return optional ? undefined : warn('patch insert: entry %C not found', id)
       if (target && !target.group) return warn('patch insert: entry %C is not a group', id)
       const clone = structuredClone(insert)
       if (target) {
@@ -152,7 +158,7 @@ export function applyPatches(data: EntryOptions[], patches: PatchOptions[] | und
     }
 
     if (!id) return warn('patch: id is required for non-insert patches')
-    if (!target) return warn('patch: entry %C not found', id)
+    if (!target) return optional ? undefined : warn('patch: entry %C not found', id)
     if (name && name !== target.name) {
       return warn('patch: name mismatch for %C (expected %C, got %C), skipping', id, target.name, name)
     }

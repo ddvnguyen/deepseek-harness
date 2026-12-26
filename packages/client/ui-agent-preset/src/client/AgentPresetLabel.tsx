@@ -52,22 +52,37 @@ export function AgentPresetLabel({
     // The composer chip names a started Session's preset while it can still change.
     return values.sessionListMetadata?.blank === false && values.agentPresetSelectable === true ? undefined : values.agentPreset
   })
+  const bili = useSessions((state) => {
+    const value = state.byId[sessionId]?.projectionValues?.biliContext
+    return typeof value === 'boolean' ? value : undefined
+  })
   const options = useAgentPresets(state => state.options)
 
   useEffect(() => {
-    // Deployments that compose no presets never label anything, so the roster
-    // is only worth a request once a session reports one.
+  // Deployments that compose no presets never label anything, so the roster
+  // is only worth a request once a session reports one.
     if (preset !== undefined) void load()
   }, [preset, load])
 
-  if (preset === undefined) return null
+  if (preset === undefined && bili === undefined) return null
 
   const option = options.find(entry => entry.id === preset)
   const text = option === undefined ? undefined : presetDisplayText(option, t)
+  const biliLabel = bili === true ? t('biliOn') : t('biliOff')
   return (
-    <span className={css.label} title={text?.description ?? t('headerHint')}>
-      <IconAgentPresetOutlineRegular size={14} className={css.icon} />
-      {text?.name ?? preset}
-    </span>
+    <>
+      {preset === undefined ? null : (
+        <span className={css.label} title={text?.description ?? t('headerHint')}>
+          <IconAgentPresetOutlineRegular size={14} className={css.icon} />
+          {text?.name ?? preset}
+        </span>
+      )}
+      {bili === undefined ? null : (
+        <span className={css.biliBadge} title={t('biliHeaderHint')}>
+          <span className={css.biliDot} data-on={bili} aria-hidden="true" />
+          {biliLabel}
+        </span>
+      )}
+    </>
   )
 }

@@ -129,6 +129,12 @@
     - id: session-controller
       name: '@deepseek-ai/dsh-api-session-controller'
 
+    # Per-conversation billion-context (bili) selection (M-1019 S2): the
+    # sticky default-off `biliContext` projection, ON-session compaction veto,
+    # and OFF-session bili tool denial.
+    - id: bili-session
+      name: '@deepseek-ai/dsh-bili-session'
+
     # Optional session_send_message tool; it activates targets through the
     # Session controller above and lets an Agent message any ordinary Session.
     - id: tool-session-control
@@ -675,9 +681,22 @@
 
 - id: compaction-basic
   disabled: true
+  config:
+    # Stock auto, restated so the billion-context bundle layer's
+    # `auto: false` row cannot turn native compaction off process-wide
+    # (M-1019): per-session gating is the `compaction/veto` waterfall's job.
+    auto: true
 
 - id: command-compact
   disabled: true
+
+# M-1019: the billion-context bundle layer's compaction rows (the
+# `bili-compaction-gate` disabled, the preset gate injects cleared) live in
+# `bili-compaction.patch.yml`, the last patch of this bundle, so they
+# apply after the preset inserts above and after the billion-context bundle
+# layer in the profile's bundle order. Per-session ownership is
+# `dsh-bili-session`'s `compaction/veto`; the preset-nested rows above run
+# stock for OFF sessions.
 
 - id: tool-result-pruner
   disabled: true

@@ -3,6 +3,7 @@
 - text: Into the Unknown Preview
 - button "Choose workspace": workspace
 - button "Standard mode"
+- button "bili off"
 - textbox "Describe what you want to build, / commands, @ files or sessions"
 - button "Add files or run commands"
 - 'button "Access mode, current: Workspace Write"': Workspace Write

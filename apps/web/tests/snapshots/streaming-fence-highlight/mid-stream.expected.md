@@ -1,6 +1,6 @@
 - banner:
   - navigation "Session hierarchy": Stream one TypeScript fence for
-  - text: Standard mode
+  - text: Standard mode bili off
   - button "Session panel"
   - button "More actions"
   - button "Open right sidebar"

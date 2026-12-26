@@ -1,6 +1,6 @@
 - banner:
   - navigation "Session hierarchy": "@ceshi @随便写点文字 @LICENSE @doc"
-  - text: Standard mode
+  - text: Standard mode bili off
   - button "Session panel"
   - button "More actions"
   - tablist:

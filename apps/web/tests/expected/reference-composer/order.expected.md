@@ -1,5 +1,6 @@
 - banner:
   - navigation "Session hierarchy": Reference order target
+  - text: bili off
   - button "Session panel"
   - button "More actions"
   - button "Open right sidebar"

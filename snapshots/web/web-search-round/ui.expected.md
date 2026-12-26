@@ -1,6 +1,6 @@
 - banner:
   - navigation "Session hierarchy": Use web_search once with queries
-  - text: Standard mode
+  - text: Standard mode bili off
   - button "Session panel"
   - button "More actions"
   - button "Open right sidebar"

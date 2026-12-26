@@ -575,6 +575,48 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'biliContext',
+    summary: 'Owner of the per-Session bili selection, its compaction veto, and its tool gating.',
+    description: 'Owner of the per-Session bili selection, its compaction veto, and its tool gating.',
+    methods: [
+      {
+        signature: 'enabled(sessionId: SessionId): boolean',
+        description: 'Whether bili owns the named Session, by Session id — the read face for `bili-native`. Unknown or unloaded Sessions read as off (the default).',
+        parameters: [{ name: 'sessionId', description: 'Session whose selection is requested.' }],
+        returns: '`true` only when the Session\'s log selects bili on.',
+      },
+      {
+        signature: 'enabledFor(session: Session): boolean',
+        description: 'Whether bili owns the given Session, from its folded projection.',
+        parameters: [{ name: 'session', description: 'Session whose selection is requested.' }],
+        returns: 'the Session\'s recorded selection, defaulting to off.',
+      },
+      {
+        signature: 'selectionOf(session: Session): boolean | undefined',
+        description: 'The recorded selection for a Session, when its log carries one.',
+        parameters: [{ name: 'session', description: 'Session whose recorded selection is requested.' }],
+        returns: 'the last-selected value, or `undefined` before any selection event.',
+      },
+      {
+        signature: 'isLocked(session: Session): boolean',
+        description: 'Whether the Session\'s selection is locked: its first turn has started.',
+        parameters: [{ name: 'session', description: 'Session to inspect.' }],
+        returns: '`true` once any `turn/start` exists in the Session log.',
+      },
+      {
+        signature: 'select(session: Session, enabled: boolean): void',
+        description: 'Record the bili selection for a blank Session. The choice is appended to the Session log and folded immediately; a later call while the Session is still blank supersedes it (last wins).',
+        parameters: [{ name: 'session', description: 'blank Session receiving the selection.' }, { name: 'enabled', description: 'whether bili owns this Session.' }],
+        throws: ['when the Session\'s first turn has already started.'],
+      },
+      {
+        signature: 'applyToAgent(agent: Agent): void',
+        description: 'Apply the Session\'s selection to a newly created Agent: a subagent child inherits its parent Session\'s explicit selection, and an OFF Session\'s Agent loses every registered bili tool. Called from `agent/created`; exported for compositions that create Agents without that announcement.',
+        parameters: [{ name: 'agent', description: 'Agent whose Session selection governs its tools.' }],
+      },
+    ],
+  },
+  {
     key: 'browserUse',
     summary: 'Owns one optional provider registration in the shared browser-use service.',
     description: 'Owns one optional provider registration in the shared browser-use service.',
@@ -6747,6 +6789,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'payload', description: '.signal - optional compaction cancellation signal.' }, { name: 'next', description: 'delegate to the next recovery listener.' }],
   },
   {
+    name: 'compaction/veto',
+    mode: 'waterfall',
+    signature: '\'compaction/veto\'(payload: { session: Session }, next: () => boolean): boolean',
+    summary: 'Ask whether native compaction is externally owned for a session and must be skipped.',
+    description: 'Ask whether native compaction is externally owned for a session and must be skipped. A listener returns `true` to veto native compaction for that session, or calls `next()` to defer; when nobody vetoes, the fallback is `false` and native compaction proceeds. This is the generic seam used by session-scoped compression owners (e.g. a bili ON session).',
+    parameters: [{ name: 'payload', description: '.session - session whose native compaction is in question.' }, { name: 'next', description: 'delegate to the next veto listener.' }],
+  },
+  {
     name: 'connection/request',
     mode: 'waterfall',
     signature: '\'connection/request\'(request: IncomingMessage, response: ServerResponse, next: () => Promise<void>): Promise<void>',
@@ -12016,11 +12066,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SessionCreateRequest',
-    declaration: 'export interface SessionCreateRequest {\n    readonly workspaceId?: WorkspaceId;\n    readonly cwd?: string;\n    readonly sessionId?: SessionId;\n    readonly agentPreset?: string;\n}',
+    declaration: 'export interface SessionCreateRequest {\n    readonly workspaceId?: WorkspaceId;\n    readonly cwd?: string;\n    readonly sessionId?: SessionId;\n    readonly agentPreset?: string;\n    readonly biliContext?: boolean;\n}',
   },
   {
     name: 'SessionCreateValue',
-    declaration: 'export interface SessionCreateValue {\n    readonly sessionId: SessionId;\n    readonly agentPreset?: string;\n}',
+    declaration: 'export interface SessionCreateValue {\n    readonly sessionId: SessionId;\n    readonly agentPreset?: string;\n    readonly biliContext?: boolean;\n}',
   },
   {
     name: 'SessionData',

@@ -20,6 +20,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 // Type-only: the `useMediaQuery` standard prop merge.
 import type {} from '@deepseek-ai/dsh-client-ui-responsive/client'
 import type { AgentPresetSeatState } from './seat-store.ts'
+import type { BiliContextSeatState } from './bili-context-store.ts'
 import { presetDisplayText } from './locales.ts'
 import { PresetPicker } from './PresetPicker.tsx'
 import css from './AgentPresetSeat.module.css'
@@ -31,11 +32,15 @@ export interface AgentPresetSeatInjected {
     developerTools: ObservableSnapshot<boolean>
     /** Seat snapshot bound by the renderer as useAgentPresetSeat. */
     agentPresetSeat: SnapshotStore<AgentPresetSeatState>
+    /** Bili selection snapshot bound by the renderer as useBiliContext. */
+    biliContext: SnapshotStore<BiliContextSeatState>
   }
   /** Read the roster when the chip first renders. */
   load: () => Promise<void>
   /** Stage one preset for the next session, or select it for a started one; resolves to a refusal, or undefined. */
   select: (id: string) => Promise<string | undefined>
+  /** Stage the next session's bili selection; resolves to a refusal, or undefined. */
+  selectBiliContext: (enabled: boolean) => Promise<string | undefined>
   /** Acknowledge the refusal whose Toast finished. */
   dismissRefusal: (error: AgentPresetSeatState['error']) => void
   /** Clear the one-shot introduce cue once the chip has played it. */
@@ -75,10 +80,12 @@ export type AgentPresetSeatProps =
  * @returns The chip and any pending selection refusal, or null outside the main view.
  */
 export function AgentPresetSeat({
-  sessionId, useSessionRetainInfo, load, select, dismissRefusal, introduced, useAgentPresetSeat, useDeveloperTools, useMediaQuery, t,
+  sessionId, useSessionRetainInfo, load, select, selectBiliContext, dismissRefusal, introduced,
+  useAgentPresetSeat, useBiliContext, useDeveloperTools, useMediaQuery, t,
 }: AgentPresetSeatProps) {
   const developerTools = useDeveloperTools(value => value)
   const state = useAgentPresetSeat(snapshot => snapshot)
+  const bili = useBiliContext(snapshot => snapshot)
   const main = useSessionRetainInfo(info => sessionId === undefined
     || (info?.retainedBy.mainView ?? 0) > 0)
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
@@ -136,21 +143,34 @@ export function AgentPresetSeat({
     : label
 
   return (
-    <PresetPicker
-      state={state}
-      developerTools={developerTools}
-      select={select}
-      dismissRefusal={dismissRefusal}
-      hint={t('seatHint')}
-      classes={{
-        anchor: css.menuAnchor,
-        trigger: css.seat,
-        icon: introducing ? `${css.seatIcon} ${css.introIcon}` : css.seatIcon,
-        label: css.seatLabel,
-        chevron: css.chevron,
-      }}
-      label={shownLabel}
-      t={t}
-    />
+    <span className={css.heroRow}>
+      <PresetPicker
+        state={state}
+        developerTools={developerTools}
+        select={select}
+        dismissRefusal={dismissRefusal}
+        hint={t('seatHint')}
+        classes={{
+          anchor: css.menuAnchor,
+          trigger: css.seat,
+          icon: introducing ? `${css.seatIcon} ${css.introIcon}` : css.seatIcon,
+          label: css.seatLabel,
+          chevron: css.chevron,
+        }}
+        label={shownLabel}
+        t={t}
+      />
+      <button
+        type="button"
+        className={css.biliToggle}
+        aria-pressed={bili.enabled}
+        title={bili.error ?? t('biliToggleHint')}
+        disabled={bili.busy}
+        onClick={() => { void selectBiliContext(!bili.enabled) }}
+      >
+        <span className={css.biliDot} data-on={bili.enabled} aria-hidden="true" />
+        {bili.enabled ? t('biliOn') : t('biliOff')}
+      </button>
+    </span>
   )
 }

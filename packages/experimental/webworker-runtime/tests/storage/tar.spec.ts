@@ -7,6 +7,7 @@ import { packTar, parseTar } from '../../src/storage/tar.ts'
 import { loadVfsImage, loadVfsOverlay } from '../../src/storage/memory.ts'
 
 const encoder = new TextEncoder()
+const BLOCK = 512
 
 describe('tar codec', () => {
   it('roundtrips files and empty directories byte-faithfully', () => {
@@ -54,5 +55,21 @@ describe('tar codec', () => {
       'config/cordis.yml': encoder.encode('replaced'),
     }), '/dsh', vfs)).toThrow(/overlay entry must stay under home\/ or workspace/)
     expect(vfs.readFileSync('/dsh/config/cordis.yml', 'utf8')).toBe('- id: subject\n')
+  })
+
+  it('roundtrips names no ustar split can hold through a pax path record', () => {
+    const name = `node_modules/pkg/paper/${'x'.repeat(120)}.md`
+    const payload = encoder.encode('paper')
+    const entries = parseTar(packTar({ [name]: payload, 'plain.txt': encoder.encode('plain') }))
+    const byName = new Map(entries.map(entry => [entry.name, entry]))
+    expect([...byName.get(name)!.bytes]).toEqual([...payload])
+    expect(byName.get('plain.txt')!.bytes.byteLength).toBe(5)
+  })
+
+  it('fails loud on a malformed pax record', () => {
+    const name = `dir/${'y'.repeat(120)}.md`
+    const archive = packTar({ [name]: encoder.encode('data') })
+    archive[BLOCK] = 0x39
+    expect(() => parseTar(archive)).toThrow(/malformed pax/)
   })
 })

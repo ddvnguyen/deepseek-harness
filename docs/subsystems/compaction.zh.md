@@ -282,4 +282,28 @@ Recover a failed summary request by synchronously recording a durable change to 
 Types: [Session](session.zh.md) · [SessionSeq](session.zh.md)
 
 Source: [`packages/compaction/compaction/src/index.ts`](../../packages/compaction/compaction/src/index.ts)
+
+<a id="compactionveto--waterfall"></a>
+
+#### `compaction/veto` — waterfall
+
+Ask whether native compaction is externally owned for a session and must be skipped. A listener returns `true` to veto native compaction for that session, or calls `next()` to defer; when nobody vetoes, the fallback is `false` and native compaction proceeds. This is the generic seam used by session-scoped compression owners (e.g. a bili ON session).
+
+```ts cordis-catalog
+/**
+ * Ask whether native compaction is externally owned for a session and must
+ * be skipped. A listener returns `true` to veto native compaction for that
+ * session, or calls `next()` to defer; when nobody vetoes, the fallback is
+ * `false` and native compaction proceeds. This is the generic seam used by
+ * session-scoped compression owners (e.g. a bili ON session).
+ * @param payload.session - session whose native compaction is in question.
+ * @param next - delegate to the next veto listener.
+ * @mode waterfall
+ */
+'compaction/veto'(payload: { session: Session }, next: () => boolean): boolean
+```
+
+Types: [Session](session.zh.md)
+
+Source: [`packages/compaction/compaction/src/index.ts`](../../packages/compaction/compaction/src/index.ts)
 <!-- END GENERATED cordis-surface -->

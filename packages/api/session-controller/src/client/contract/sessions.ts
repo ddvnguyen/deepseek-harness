@@ -108,6 +108,7 @@ export interface ISessions {
     cwd?: string
     sessionId?: SessionId
     agentPreset?: string
+    biliContext?: boolean
   }): Promise<SessionId>
   /**
    * Resolve an already discovered direct-parent address without opening it.

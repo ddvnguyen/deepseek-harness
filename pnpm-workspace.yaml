@@ -131,6 +131,10 @@ minimumReleaseAgeExclude:
   # Stagehand 4.4.0 carries the reviewed zod 4.6.6 pin; install it without the release-age wait.
   - '@browserbasehq/stagehand@4.4.0'
 patchedDependencies:
+  # M-1019: fork per-session bypass (ddvnguyen/billion-context fix/per-session-bypass)
+  # applied to the pinned npm tarball until a fork build is published: OFF sessions
+  # bypass the intercept untouched (no proxy traffic, no x-bili stamps, no 422).
+  billion-context@0.1.219: patches/billion-context@0.1.219.patch
   '@botiverse/oar@0.67.0': patches/@botiverse__oar@0.67.0.patch
   '@earendil-works/pi-ai@1.9.0': patches/@earendil-works__pi-ai@1.9.0.patch
   '@electron/osx-sign@1.3.3': patches/@electron__osx-sign@1.3.3.patch
