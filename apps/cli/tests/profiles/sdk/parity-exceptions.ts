@@ -92,6 +92,8 @@ export const presetConfigParityExceptions: readonly ParityException[] = [
     reason: 'Device Hub tracks browser logins and presence for the Web client. The SDK has no browser login.' },
   ...desktopOnlyRows(desktopOnly, ['desktop-product-telemetry', 'product-analytics']),
   { kind: 'config', key: 'web-runtime', side: 'desktop', reason: webSurface },
+  { kind: 'config', key: 'bili-session', side: 'desktop',
+    reason: 'The per-conversation bili switch is set in the Web composer; the SDK has no such control.' },
   { kind: 'config', key: 'harness-dev-context', side: 'desktop', reason: harnessSource },
   { kind: 'config', key: 'session-reference', side: 'desktop',
     reason: 'A Session reference enters a prompt through the Web composer; the SDK protocol carries text and image blocks only.' },
