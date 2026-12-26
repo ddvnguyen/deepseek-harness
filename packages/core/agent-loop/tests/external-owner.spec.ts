@@ -2,13 +2,9 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import LlmRuntime from '@deepseek-ai/dsh-llm'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import ToolRuntime from '@deepseek-ai/dsh-tools'
-import AgentRegistry from '@deepseek-ai/dsh-agent'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
-import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
 
 const contexts: Context[] = []
 
@@ -19,12 +15,7 @@ afterEach(async () => {
 
 async function makeCoreContext(): Promise<Context> {
   const ctx = new Context()
-  await ctx.plugin(LlmRuntime)
-  await ctx.plugin(SessionStore)
-  await ctx.plugin(SessionProjectionRegistry)
-  await ctx.plugin(SystemPrompt)
-  await ctx.plugin(ToolRuntime)
-  await ctx.plugin(AgentRegistry)
+  await mountAgentLoopTestDependencies(ctx)
   return ctx
 }
 
@@ -47,10 +38,9 @@ describe('DSH_SESSION_OWNER stamping', () => {
     vi.stubEnv('DSH_SESSION_OWNER', 'Multica run M-142')
     const ctx = await makeCoreContext()
     contexts.push(ctx)
-    await ctx.plugin(AgentLoop, {
-      agents: [{ id: 'owned', sessionId: SessionId('owned-session'), model: 'mock' }],
-    })
-    expect(ctx.agents.get(SessionId('owned-session'))?.session.header.externalOwner).toBe('Multica run M-142')
+    await ctx.plugin(AgentLoop, { agents: [] })
+    const agent = await ctx.agentLoop.create(SessionId('owned-session'), { provider: 'mock', model: 'mock' })
+    expect(agent.session.header.externalOwner).toBe('Multica run M-142')
   })
 
   it('an explicit caller label wins over the environment, and an absent environment stamps nothing', async () => {

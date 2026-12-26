@@ -12,7 +12,9 @@ import LlmRuntime, {
   LlmAdapter,
 } from '@deepseek-ai/dsh-llm'
 import type { ContextFormed, LlmResolvedModelInfo, StreamChunk } from '@deepseek-ai/dsh-llm'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore, { type Session } from '@deepseek-ai/dsh-session-store'
+import { createDetachedSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import TokenMeter from '@deepseek-ai/dsh-token-meter'
 import type { Agent } from '@deepseek-ai/dsh-agent'
@@ -45,6 +47,8 @@ class ContextAdapter extends LlmAdapter {
 function createContext(): Context {
   const ctx = new Context()
   void new LlmRuntime(ctx)
+  new MemorySessionDataService(ctx)
+  new SessionStore(ctx)
   new SessionProjectionRegistry(ctx)
   void new TokenMeter(ctx)
   ctx.llm.registerAdapter([MODEL], new ContextAdapter())
@@ -52,8 +56,8 @@ function createContext(): Context {
 }
 
 /** Enough closed turns over a small window to exceed the compaction threshold. */
-function conversation(id: string): Session {
-  const session = Session.create(SessionId(id))
+async function conversation(ctx: Context, id: string): Promise<Session> {
+  const session = await createDetachedSession(ctx, { id: SessionId(id) })
   const text = 'older conversation history '.repeat(60)
   for (let turn = 1; turn <= 4; turn += 1) {
     session.append('turn/start', { turn })
@@ -115,29 +119,29 @@ function service(ctx: Context): TestCompactionEngine {
 }
 
 function agent(session: Session): Agent {
-  return { session } as Agent
+  return { session } as Pick<Agent, 'session'> as Agent
 }
 
 describe('compaction/veto', () => {
-  it('defaults to false when no listener is registered', () => {
+  it('defaults to false when no listener is registered', async () => {
     const ctx = createContext()
-    expect(ctx.waterfall('compaction/veto', { session: conversation('no-listener') }, () => false))
+    expect(ctx.waterfall('compaction/veto', { session: await conversation(ctx, 'no-listener') }, () => false))
       .toBe(false)
   })
 
-  it('vetoes only the named session and defers for all others', () => {
+  it('vetoes only the named session and defers for all others', async () => {
     const ctx = createContext()
-    const vetoed = conversation('veto-on')
+    const vetoed = await conversation(ctx, 'veto-on')
     ctx.on('compaction/veto', ({ session }, next) => session === vetoed ? true : next())
     expect(ctx.waterfall('compaction/veto', { session: vetoed }, () => false)).toBe(true)
-    expect(ctx.waterfall('compaction/veto', { session: conversation('veto-off') }, () => false))
+    expect(ctx.waterfall('compaction/veto', { session: await conversation(ctx, 'veto-off') }, () => false))
       .toBe(false)
   })
 
   it('skips automatic pressure compaction for a vetoed session without summarizing', async () => {
     const ctx = createContext()
     const compact = service(ctx)
-    const session = conversation('auto-veto')
+    const session = await conversation(ctx, 'auto-veto')
     ctx.on('compaction/veto', ({ session: target }, next) => target === session ? true : next())
     const generation = session.surface.replaceGeneration
 
@@ -150,7 +154,7 @@ describe('compaction/veto', () => {
   it('skips context-overflow recovery for a vetoed session', async () => {
     const ctx = createContext()
     const compact = service(ctx)
-    const session = conversation('overflow-veto')
+    const session = await conversation(ctx, 'overflow-veto')
     ctx.on('compaction/veto', ({ session: target }, next) => target === session ? true : next())
     const generation = session.surface.replaceGeneration
 
@@ -162,7 +166,7 @@ describe('compaction/veto', () => {
   it('skips manual /compact for a vetoed session without entering runMaintenance', async () => {
     const ctx = createContext()
     const compact = service(ctx)
-    const session = conversation('manual-veto')
+    const session = await conversation(ctx, 'manual-veto')
     ctx.on('compaction/veto', ({ session: target }, next) => target === session ? true : next())
 
     // The fake agent has no runMaintenance; an early veto return proves the
@@ -175,7 +179,7 @@ describe('compaction/veto', () => {
     const ctx = createContext()
     const compact = service(ctx)
     compact.error = new Error('summarizer reached')
-    const session = conversation('native')
+    const session = await conversation(ctx, 'native')
     await expect(compact.compactIfNeeded(agent(session), 'pressure', SIGNAL))
       .rejects.toThrow('summarizer reached')
     expect(compact.calls).toBe(1)

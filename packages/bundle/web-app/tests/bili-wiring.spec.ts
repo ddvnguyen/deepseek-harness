@@ -50,7 +50,7 @@ describe('web bundle bili wiring', () => {
   })
 
   it('disables the bundle compaction gate and clears preset gate injects', () => {
-    const biliPatches = loadPatches('../presets/bili-compaction.patch.yml')
+    const biliPatches = loadPatches('../bili-compaction.patch.yml')
     expect(biliPatches.find(patch => patch.id === 'bili-compaction-gate')?.disabled).toBe(true)
     // The gate entry belongs to the external billion-context bundle; where that
     // bundle is not composed the row must apply to nothing without warning.
@@ -94,8 +94,8 @@ describe('web bundle bili wiring', () => {
       ...loadPatches('../presets/minimal.patch.yml'),
       ...loadPatches('../presets/cordis.patch.yml'),
       ...patches,
-      ...loadPatches('../presets/bili-compaction.patch.yml'),
-    ], warn)
+      ...loadPatches('../bili-compaction.patch.yml'),
+    ], warn).data
     const byId = rowsById(composed)
 
     // bili-native + bili-session both composed; the gate entry mounted by the

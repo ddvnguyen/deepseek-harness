@@ -25,6 +25,8 @@ import compressionMiddleware from 'compression'
 import ipaddr from 'ipaddr.js'
 import Negotiator from 'negotiator'
 import { assertBindHost } from './bind-host.ts'
+import type { ForkConfig } from './bind-host.ts'
+export type { ForkConfig } from './bind-host.ts'
 import { renderIndexInjections, type IndexInjection } from './injections.ts'
 
 export { renderIndexInjections } from './injections.ts'
@@ -209,15 +211,6 @@ export interface Config {
  * the stock upstream behavior, so a deployment must name it in its own config
  * for the fork to differ from upstream.
  */
-export interface ForkConfig {
-  /**
-   * Accept the unspecified bind address (`0.0.0.0`, `::`) instead of rejecting
-   * it at load. Binding every interface is safe only behind an external
-   * perimeter and the connection plugin's `trustedHosts` Host fence; PROD never
-   * sets it. @default false
-   */
-  allowWildcardHost?: boolean
-}
 
 const DEFAULT_COMPRESSION = 'none' as const
 const DEFAULT_COMPRESSION_LEVEL = 1

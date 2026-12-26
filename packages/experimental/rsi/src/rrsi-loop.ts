@@ -185,9 +185,8 @@ export async function runRRSIRound(config: RRSIRoundConfig): Promise<RRSIRoundRe
   for (const cand of rrsiCandidates) {
     const accepted = selectionResult.accepted.includes(cand)
     const rejectedEntry = selectionResult.rejected.find(r => r.candidate === cand)
-    const outcome: HistoryEntry['outcome'] = accepted
-      ? (cand.heldout_passed ? 'kept' : 'rejected')
-      : (rejectedEntry ? 'rejected' : 'inconclusive')
+    let outcome: HistoryEntry['outcome'] = rejectedEntry ? 'rejected' : 'inconclusive'
+    if (accepted) outcome = cand.heldout_passed ? 'kept' : 'rejected'
     const entry: HistoryEntry = {
       id: `${round}-${cand.component}`,
       ts: new Date().toISOString(),

@@ -9,12 +9,12 @@
     "src/index.ts",
     "src/types.ts",
     "src/remote-events.ts",
+    "src/session-resource.ts",
     "src/agent.ts",
     "src/assistant-stream.ts",
     "src/catalog.ts",
     "src/commands.ts",
     "src/control.ts",
-    "src/file-references.ts",
     "src/history.ts",
     "src/history/controller.ts",
     "src/history/listener.ts",
@@ -55,7 +55,7 @@
       "path": "../../core/session"
     },
     {
-      "path": "../../context/file-reference"
+      "path": "../../core/session-store"
     },
     {
       "path": "../../attachment/attachment"
@@ -82,9 +82,6 @@
       "path": "../../util/deque"
     },
     {
-      "path": "../../util/native-command"
-    },
-    {
       "path": "../../preset/agent-preset-registry"
     },
     {
@@ -95,9 +92,6 @@
     },
     {
       "path": "../../session/session-projection"
-    },
-    {
-      "path": "../../session/session-projection-cache"
     },
     {
       "path": "../../session/session-title"
