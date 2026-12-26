@@ -28,14 +28,13 @@ concurrency:
 jobs:
   publisher-isolated:
     strategy:
-      # Both platform smokes start immediately.
-      max-parallel: 2
+      # Linux only: this fork runs no macOS or Windows checks on pull requests.
+      max-parallel: 1
       fail-fast: false
       matrix:
-        os: [linux, macos]
+        os: [linux]
     runs-on: >-
-      ${{ matrix.os == 'macos' && 'macos-latest'
-          || vars.DSH_CI_FAILOVER_LINUX == 'blacksmith' && 'blacksmith-4vcpu-ubuntu-2404'
+      ${{ vars.DSH_CI_FAILOVER_LINUX == 'blacksmith' && 'blacksmith-4vcpu-ubuntu-2404'
           || vars.DSH_CI_FAILOVER_LINUX == 'selfhosted'
           && github.event.pull_request.user.login != 'dependabot[bot]'
           && fromJSON('["self-hosted", "linux", "x64", "vm-backup"]')
