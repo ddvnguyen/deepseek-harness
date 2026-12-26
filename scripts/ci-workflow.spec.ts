@@ -110,7 +110,7 @@ describe('CI workflow', () => {
     }
     const publisherLanes = publisherStrategy.matrix.os.length
     expect(publisherStrategy['max-parallel']).toBe(publisherLanes)
-    expect(publisherStrategy.matrix.os).toEqual(['linux', 'macos'])
+    expect(publisherStrategy.matrix.os).toEqual(['linux'])
     expect(workflowJob(ciWindows, 'windows-build').needs).toBeUndefined()
     expect(workflowJob(ciWindows, 'windows-publisher').defaults).toEqual({ run: { shell: 'pwsh' } })
     // Python reports its own required verdict, so neither its jobs nor a
