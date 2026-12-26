@@ -539,7 +539,15 @@ describe('CI workflow', () => {
       expect(job.steps[0]).toEqual({
         name: 'Use runner-owned temporary storage',
         run: [
-          'echo "TMPDIR=${{ runner.temp }}" >> "$GITHUB_ENV"',
+          // The fork gives these self-hosted jobs a private 0700 temporary directory.
+          ...(['node-24', 'node-24-coverage', 'node-24-web-snapshot'].includes(jobName)
+            ? [
+              'private_tmp="${{ runner.temp }}/dsh-tmp-${{ github.run_id }}-${{ github.run_attempt }}"',
+              'mkdir -p "$private_tmp"',
+              'chmod 700 "$private_tmp"',
+              'echo "TMPDIR=$private_tmp" >> "$GITHUB_ENV"',
+            ]
+            : ['echo "TMPDIR=${{ runner.temp }}" >> "$GITHUB_ENV"']),
           ...(jobName === 'node-24-web-snapshot'
             ? ['echo "PLAYWRIGHT_BROWSERS_PATH=${RUNNER_TEMP%/*}/ms-playwright" >> "$GITHUB_ENV"']
             : []),
