@@ -10,6 +10,12 @@ import { projectToolSchema } from '@deepseek-ai/dsh-tools'
 import { jsonSchemaToTs } from './ts-types.ts'
 import type { ToolSdkSchema } from './ts-types.ts'
 
+/** Locale-independent name order. */
+function compareCodeUnits(a: string, b: string): number {
+  if (a < b) return -1
+  return a > b ? 1 : 0
+}
+
 /**
  * The model-facing statement of the `codemode` collapse. Same enforcement as
  * `ptc` (only `run_code` is directly callable), plus the on-demand discovery
@@ -220,13 +226,13 @@ export function searchCodemodeCatalog(
 ): CodemodeCatalogEntry[] {
   const limit = options.limit ?? CODEMODE_SEARCH_DEFAULT_LIMIT
   if (!Number.isInteger(limit) || limit < 1 || limit > CODEMODE_SEARCH_MAX_LIMIT) {
-    throw new Error(`searchTools limit must be an integer between 1 and ${CODEMODE_SEARCH_MAX_LIMIT}`)
+    throw /* plain-error: discovery helper argument error returned to the program. */ new Error(`searchTools limit must be an integer between 1 and ${CODEMODE_SEARCH_MAX_LIMIT}`)
   }
   const terms = [...new Set(tokenize(query))]
   if (terms.length === 0) return []
   const namespace = options.namespace
   if (namespace !== undefined && (typeof namespace !== 'string' || namespace.length === 0)) {
-    throw new Error('searchTools namespace must be a non-empty string when given')
+    throw /* plain-error: discovery helper argument error returned to the program. */ new Error('searchTools namespace must be a non-empty string when given')
   }
   return catalog
     .filter(entry => namespace === undefined || entry.namespace === namespace)
@@ -239,7 +245,7 @@ export function searchCodemodeCatalog(
       score: scoreCatalogEntry(entry, terms),
     }))
     .filter(candidate => candidate.score > 0)
-    .sort((a, b) => b.score - a.score || (a.entry.name < b.entry.name ? -1 : a.entry.name > b.entry.name ? 1 : 0))
+    .sort((a, b) => b.score - a.score || compareCodeUnits(a.entry.name, b.entry.name))
     .slice(0, limit)
     .map(candidate => candidate.entry)
 }
@@ -269,7 +275,7 @@ function asNamedArg(args: unknown, field: string, fn: string): string {
     const value = args[field]
     if (typeof value === 'string' && value.length > 0) return value
   }
-  throw new Error(`${fn} expects a non-empty name string or { ${field}: string }`)
+  throw /* plain-error: discovery helper argument error returned to the program. */ new Error(`${fn} expects a non-empty name string or { ${field}: string }`)
 }
 
 /** Normalize a `searchTools`/`api`-query argument: a bare string or `{ query, limit?, namespace? }`. */
@@ -278,13 +284,13 @@ function asQueryArg(args: unknown, fn: string): { query: string; limit?: number;
   if (isRecord(args)) {
     const { query, limit, namespace } = args
     if (typeof query !== 'string') {
-      throw new Error(`${fn} expects { query: string, limit?: number, namespace?: string } or a query string`)
+      throw /* plain-error: discovery helper argument error returned to the program. */ new Error(`${fn} expects { query: string, limit?: number, namespace?: string } or a query string`)
     }
     if (limit !== undefined && typeof limit !== 'number') {
-      throw new Error(`${fn} limit must be a number between 1 and ${CODEMODE_SEARCH_MAX_LIMIT}`)
+      throw /* plain-error: discovery helper argument error returned to the program. */ new Error(`${fn} limit must be a number between 1 and ${CODEMODE_SEARCH_MAX_LIMIT}`)
     }
     if (namespace !== undefined && (typeof namespace !== 'string' || namespace.length === 0)) {
-      throw new Error(`${fn} namespace must be a non-empty string when given`)
+      throw /* plain-error: discovery helper argument error returned to the program. */ new Error(`${fn} namespace must be a non-empty string when given`)
     }
     return {
       query,
@@ -292,7 +298,7 @@ function asQueryArg(args: unknown, fn: string): { query: string; limit?: number;
       ...(typeof namespace === 'string' ? { namespace } : {}),
     }
   }
-  throw new Error(`${fn} expects { query: string, limit?: number, namespace?: string } or a query string`)
+  throw /* plain-error: discovery helper argument error returned to the program. */ new Error(`${fn} expects { query: string, limit?: number, namespace?: string } or a query string`)
 }
 
 /**
@@ -318,7 +324,7 @@ export function createCodemodeBindings(
   const describe = (name: string): PtcJsonValue => {
     const entry = catalog.find(candidate => candidate.name === name)
     if (entry === undefined) {
-      throw new Error(`unknown tool ${JSON.stringify(name)}; search with codemode.searchTools({ query }) or list with codemode.ALL_TOOLS()`)
+      throw /* plain-error: discovery helper argument error returned to the program. */ new Error(`unknown tool ${JSON.stringify(name)}; search with codemode.searchTools({ query }) or list with codemode.ALL_TOOLS()`)
     }
     return {
       name: entry.name,
@@ -330,7 +336,7 @@ export function createCodemodeBindings(
   const describeNs = async (namespace: string): Promise<PtcJsonValue> => {
     const tools = compact().filter(entry => entry.namespace === namespace)
     if (tools.length === 0) {
-      throw new Error(`unknown namespace ${JSON.stringify(namespace)}; known namespaces: ${namespaces().join(', ') || '(none)'}`)
+      throw /* plain-error: discovery helper argument error returned to the program. */ new Error(`unknown namespace ${JSON.stringify(namespace)}; known namespaces: ${namespaces().join(', ') || '(none)'}`)
     }
     return {
       namespace,
@@ -359,7 +365,7 @@ export function createCodemodeBindings(
         const names: string[] = []
         for (const item of args) {
           if (typeof item !== 'string') {
-            throw new Error('api expects a namespace name, a tool name, an array of tool names, or { query, namespace?, limit? }')
+            throw /* plain-error: discovery helper argument error returned to the program. */ new Error('api expects a namespace name, a tool name, an array of tool names, or { query, namespace?, limit? }')
           }
           names.push(item)
         }
@@ -380,14 +386,14 @@ export function createCodemodeBindings(
           const names: string[] = []
           for (const item of list) {
             if (typeof item !== 'string') {
-              throw new Error('api expects a namespace name, a tool name, an array of tool names, or { query, namespace?, limit? }')
+              throw /* plain-error: discovery helper argument error returned to the program. */ new Error('api expects a namespace name, a tool name, an array of tool names, or { query, namespace?, limit? }')
             }
             names.push(item)
           }
           return names.map(name => describe(name))
         }
       }
-      throw new Error('api expects a namespace name, a tool name, an array of tool names, or { query, namespace?, limit? }')
+      throw /* plain-error: discovery helper argument error returned to the program. */ new Error('api expects a namespace name, a tool name, an array of tool names, or { query, namespace?, limit? }')
     },
   }
   return { global: 'codemode', functions }

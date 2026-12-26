@@ -9,7 +9,7 @@
  * failed surface validation falls back to a note instead of throwing.
  */
 
-import { useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
 import { validateA2uiValue, type A2uiUserAction } from '../types.ts'
@@ -41,6 +41,22 @@ export function A2uiToolRow(props: A2uiToolRowProps): ReactNode {
   const [status, setStatus] = useState<{ tone: 'note' | 'error'; text: string } | null>(null)
   const validated = useMemo(() => validateA2uiValue(messages), [messages])
 
+  /* jscpd:ignore-start -- tool-row mirrors fence's action-steering handler */
+  const handleAction = useCallback((action: A2uiUserAction): void => {
+    setStatus(null)
+    void steer(action).then((result) => {
+      if (!result.ok) {
+        setStatus({ tone: 'error', text: `${t('steer.failed')}: ${result.message}` })
+        return
+      }
+      setStatus({ tone: 'note', text: result.mode === 'steer' ? t('steer.steered') : t('steer.queued') })
+    }).catch((failure: unknown) => {
+      setStatus({ tone: 'error', text: `${t('steer.failed')}: ${failure instanceof Error ? failure.message : String(failure)}` })
+    })
+  }, [steer, t])
+  const showError = useCallback((message: string): void => { setStatus({ tone: 'error', text: message }) }, [])
+  /* jscpd:ignore-end */
+
   if (phase === 'preparing') {
     return <div data-tool="a2ui_render" data-state="preparing" className={css.status}>{t('tool.preparing')}</div>
   }
@@ -67,21 +83,9 @@ export function A2uiToolRow(props: A2uiToolRowProps): ReactNode {
     )
   }
 
-  /* jscpd:ignore-start -- tool-row mirrors fence's action-steering handler */
-  const handleAction = (action: A2uiUserAction): void => {
-    setStatus(null)
-    void steer(action).then((result) => {
-      if (!result.ok) {
-        setStatus({ tone: 'error', text: `${t('steer.failed')}: ${result.message}` })
-        return
-      }
-      setStatus({ tone: 'note', text: result.mode === 'steer' ? t('steer.steered') : t('steer.queued') })
-    }).catch((failure: unknown) => {
-      setStatus({ tone: 'error', text: `${t('steer.failed')}: ${failure instanceof Error ? failure.message : String(failure)}` })
-    })
-  }
-  /* jscpd:ignore-end */
-
+  const statusFailed = status?.tone === 'error'
+  const statusClass = statusFailed ? css.statusError : css.status
+  const statusRole = statusFailed ? 'alert' : 'status'
   return (
     <div data-tool="a2ui_render" data-state="rendered" className={css.root}>
       {title !== '' ? <div className={css.caption}>{title}</div> : null}
@@ -89,12 +93,12 @@ export function A2uiToolRow(props: A2uiToolRowProps): ReactNode {
         payload={validated.payload}
         sourceKey={JSON.stringify(messages)}
         onAction={handleAction}
-        onError={(message) => { setStatus({ tone: 'error', text: message }) }}
+        onError={showError}
       />
       {/* jscpd:ignore-start -- tool-row mirrors fence's status line */}
       {status === null
         ? null
-        : <div className={status.tone === 'error' ? css.statusError : css.status} role={status.tone === 'error' ? 'alert' : 'status'}>{status.text}</div>}
+        : <div className={statusClass} role={statusRole}>{status.text}</div>}
       {/* jscpd:ignore-end */}
     </div>
   )

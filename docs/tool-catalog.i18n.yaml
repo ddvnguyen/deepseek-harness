@@ -9,8 +9,8 @@
   en: 066f9812e4654a0e
   zh: 856d14e1884d4efe
 /tool-schema-catalog/tool-package-map:
-  en: d7b7af09ac0e6687
-  zh: 3017dfa744b120f4
+  en: 77ac9e839309de4e
+  zh: b36cb1b5b9495766
 /tool-schema-catalog/deepseek-ai-dsh-im:
   en: 707c35f0d3451baa
   zh: 707c35f0d3451baa
@@ -270,8 +270,8 @@
   en: 927a5ac0974b7642
   zh: 927a5ac0974b7642
 /tool-schema-catalog/deepseek-ai-dsh-tool-skill/skill:
-  en: c1124b6642c57712
-  zh: ede0a9f1479b4ecd
+  en: 0f8ce7a0ab557118
+  zh: 74eb391bb4c9c351
 /tool-schema-catalog/deepseek-ai-dsh-tool-session-list:
   en: 6d68942100dd76e7
   zh: 6d68942100dd76e7
@@ -354,8 +354,14 @@
   en: 8001eda7e9ff6a25
   zh: 2414761029f21404
 /tool-schema-catalog/deepseek-ai-dsh-tool-agent-team/team-task-update:
-  en: 3c25013abbe19446
-  zh: 9552eaab1a25adb2
+  en: 30ead3c09a134cd5
+  zh: 6607880a1a98f3cb
+/tool-schema-catalog/deepseek-ai-dsh-tool-a2ui-render:
+  en: 90d3642a5bae7bce
+  zh: 90d3642a5bae7bce
+/tool-schema-catalog/deepseek-ai-dsh-tool-a2ui-render/a2ui-render:
+  en: 2a8951067a445ea3
+  zh: b8599b350261f2b5
 /tool-schema-catalog/deepseek-ai-dsh-tool-todo:
   en: dea62d26fb18ff68
   zh: dea62d26fb18ff68

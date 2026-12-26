@@ -539,7 +539,14 @@ describe('CI workflow', () => {
       expect(job.steps[0]).toEqual({
         name: 'Use runner-owned temporary storage',
         run: [
-          'echo "TMPDIR=${{ runner.temp }}" >> "$GITHUB_ENV"',
+          // The fork gives these self-hosted jobs a private 0700 temporary directory.
+          ...(['node-24', 'node-24-coverage', 'node-24-web-snapshot'].includes(jobName)
+            ? [
+              '# mktemp makes it 0700. The name stays short: long paths change what some size-limit tests report.',
+              'private_tmp="$(mktemp -d "${{ runner.temp }}/t.XXXXXX")"',
+              'echo "TMPDIR=$private_tmp" >> "$GITHUB_ENV"',
+            ]
+            : ['echo "TMPDIR=${{ runner.temp }}" >> "$GITHUB_ENV"']),
           ...(jobName === 'node-24-web-snapshot'
             ? ['echo "PLAYWRIGHT_BROWSERS_PATH=${RUNNER_TEMP%/*}/ms-playwright" >> "$GITHUB_ENV"']
             : []),

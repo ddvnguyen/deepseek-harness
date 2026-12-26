@@ -852,6 +852,12 @@ interface ReadonlySessionData {
   /** Events read from storage, excluding in-memory interrupted-turn closers; only data opened for reading has it. */
   readonly persistedEventCount?: SessionLogOffset
   /**
+   * Whether a live external writer held the write lease when this read was
+   * taken, so its open final turn has no synthetic closers; only data opened
+   * for reading has it.
+   */
+  readonly liveWriter?: boolean
+  /**
    * Read an immutable snapshot of a half-open event range.
    * @param fromSeq - inclusive start; defaults to 0.
    * @param toSeqExclusive - exclusive end; defaults to {@link seq}.
@@ -1142,6 +1148,92 @@ type SessionLogUploadExclusion = (request: SessionLogUploadRequest) => boolean
 ## Cordis API
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+
+<a id="ctxbilicontext--bilicontextservice"></a>
+
+### `ctx.biliContext` — `BiliContextService`
+
+Owner of the per-Session bili selection, its compaction veto, and its tool gating.
+
+```ts cordis-catalog
+/**
+ * Whether bili owns the named Session, by Session id — the read face for
+ * `bili-native`. Unknown or unloaded Sessions read as off (the default).
+ * @param sessionId - Session whose selection is requested.
+ * @returns `true` only when the Session's log selects bili on.
+ */
+enabled(sessionId: SessionId): boolean
+
+/**
+ * Whether bili owns the given Session, from its folded projection.
+ * @param session - Session whose selection is requested.
+ * @returns the Session's recorded selection, defaulting to off.
+ */
+enabledFor(session: Session): boolean
+
+/**
+ * The recorded selection for a Session, when its log carries one.
+ * @param session - Session whose recorded selection is requested.
+ * @returns the last-selected value, or `undefined` before any selection event.
+ */
+selectionOf(session: Session): boolean | undefined
+
+/**
+ * Whether the Session's selection is locked: its first turn has started.
+ * @param session - Session to inspect.
+ * @returns `true` once any `turn/start` exists in the Session log.
+ */
+isLocked(session: Session): boolean
+
+/**
+ * Record the bili selection for a blank Session. The choice is appended to
+ * the Session log and folded immediately; a later call while the Session is
+ * still blank supersedes it (last wins).
+ * @param session - blank Session receiving the selection.
+ * @param enabled - whether bili owns this Session.
+ * @throws when the Session's first turn has already started.
+ */
+select(session: Session, enabled: boolean): void
+
+/**
+ * Apply the Session's selection to a newly created Agent: a subagent child
+ * inherits its parent Session's explicit selection, and an OFF Session's
+ * Agent loses every registered bili tool. Called from `agent/created`;
+ * exported for compositions that create Agents without that announcement.
+ * @param agent - Agent whose Session selection governs its tools.
+ */
+applyToAgent(agent: Agent): void
+```
+
+Types: [Agent](core.zh.md) · [SessionId](core.zh.md)
+
+Source: [`packages/session/bili-session/src/index.ts`](../../packages/session/bili-session/src/index.ts)
+
+<a id="ctxexternalwriters--externalwriterregistry"></a>
+
+### `ctx.externalWriters` — `ExternalWriterRegistry`
+
+Optional host registry of external writer delegates, provided as `ctx.externalWriters` by the Session Controller, which registers an initially empty registry on init.
+
+A deployment without a registered delegate behaves exactly as before: a prompt for a Session whose writer is held elsewhere fails with `session/writer-held`. A host plugin that owns Sessions outside the local writer (for example a task runner holding the writer in another process) registers a delegate to claim those prompts instead.
+
+```ts cordis-catalog
+/**
+ * Register one delegate, consulted in registration order.
+ * @param delegate - delegate consulted for prompts the local writer cannot admit.
+ * @returns disposer removing the delegate; safe to call more than once.
+ */
+register(delegate: ExternalWriterDelegate): () => void
+
+/**
+ * Offer one claim to delegates in registration order.
+ * @param claim - Session, prompt identity, mode, and text-only content.
+ * @returns the first accepted or rejected outcome, or unclaimed when no delegate claims it.
+ */
+async claim(claim: ExternalWriterClaim): Promise<ExternalWriterClaimResult>
+```
+
+Source: [`packages/api/session-controller/src/external-writers.ts`](../../packages/api/session-controller/src/external-writers.ts)
 
 <a id="ctxsessionautoresume--sessionautoresume"></a>
 

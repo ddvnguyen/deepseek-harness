@@ -14,7 +14,6 @@
     { "path": "../../util/brand" },
     { "path": "../../core/scope" },
     { "path": "../../core/session" },
-    { "path": "../../core/session-host" },
     { "path": "../../core/system-prompt" },
     { "path": "../../core/tools" },
     { "path": "../../llm/llm" },

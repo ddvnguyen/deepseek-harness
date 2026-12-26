@@ -1,5 +1,5 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { provideWorkingDirectoryFixture } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createUnpublishedSession, MemorySessionDataService, provideWorkingDirectoryFixture } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ToolCallId } from '@deepseek-ai/dsh-llm'
@@ -9,10 +9,12 @@ import { PtcRuntime } from '@deepseek-ai/dsh-ptc-runtime'
 import type { PtcRunRequest, PtcRunResult } from '@deepseek-ai/dsh-ptc-runtime'
 import ToolRuntime, { RUN_CODE_NAME, defineTool } from '@deepseek-ai/dsh-tools'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { Session, type SessionId } from '@deepseek-ai/dsh-session'
+import type { Session as SessionInterface, SessionId } from '@deepseek-ai/dsh-session'
+import SessionProjections from '@deepseek-ai/dsh-session-projection'
 import { createScope } from '@deepseek-ai/dsh-scope'
+import { ToolStep } from '@deepseek-ai/dsh-tools/pipeline'
 import type { Scope } from '@deepseek-ai/dsh-scope'
-import { PtcExecutor, Config } from '@deepseek-ai/dsh-tool-executor-ptc'
+import { PtcToolRegistry, Config } from '../src/index.ts'
 import {
   CODEMODE_SEARCH_MAX_LIMIT,
   DEFAULT_CORE_TOOLS,
@@ -25,12 +27,12 @@ import {
   searchCodemodeCatalog,
   toolNamespace,
   type CodemodeToolEntry,
-} from '@deepseek-ai/dsh-tool-executor-ptc/src/codemode.ts'
+} from '../src/codemode.ts'
 
 const testToolSignal = new AbortController().signal
 
 /**
- * Codemode presentation tier: the `codemode` executor option over PTC, the
+ * Codemode presentation tier: the `codemode` presentation option over PTC, the
  * on-demand discovery namespace, and the compact skill/tool catalog contracts.
  * Assembly assertions reuse the tip harness shape (an in-repo fake runtime).
  */
@@ -65,14 +67,16 @@ interface SetupOptions {
 async function setup(options: SetupOptions = {}) {
   const ctx = new Context()
   provideWorkingDirectoryFixture(ctx)
+  await ctx.plugin(MemorySessionDataService)
+  await ctx.plugin(SessionProjections)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
-  const executor = new PtcExecutor(ctx, {
+  const executor = new PtcToolRegistry(ctx, { name: RUN_CODE_NAME, config: {
     ...options.presentation !== undefined ? { presentation: options.presentation } : {},
     ...options.coreTools !== undefined ? { coreTools: options.coreTools } : {},
     ...options.nativeTools !== undefined ? { nativeTools: options.nativeTools } : {},
-  })
-  ctx.tools.setExecutor(executor)
+  } })
+  executor.mountRoot()
   let runtime: FakeRuntime | undefined
   if (options.runtime !== false) {
     await ctx.plugin(FakeRuntime)
@@ -127,12 +131,19 @@ async function runCode(
 
 /** Mint an agent scope configured like production that can register scoped tool policy. */
 async function mintAgentScope(ctx: Context, name = 'scoped'): Promise<{ scope: Scope; agent: Agent }> {
-  const agent = { ctx, id: brandString<SessionId>(name), session: Session.create(brandString<SessionId>(name)) } as Agent
+  const session = await createUnpublishedSession(ctx, { id: brandString<SessionId>(name) })
+  const agent = { ctx, id: session.id, session: session as SessionInterface } as Agent
   let scope!: Scope
   await ctx.plugin(Object.assign((inner: Context) => { scope = createScope(inner, agent) }, {
     inject: ['tools', 'systemPrompt'],
   }))
   return { scope, agent }
+}
+
+/** Assemble one model step's prompt, where the program declarations render. */
+async function assembleStep(ctx: Context) {
+  const { agent } = await mintAgentScope(ctx, 'step-agent')
+  return ctx.systemPrompt.assemble({ scope: agent, toolStep: ToolStep.capture(ctx.tools, agent) })
 }
 
 /** A structural fake of the owning agent: captures session appends. */
@@ -201,11 +212,11 @@ describe('codemode presentation', () => {
   })
 
   it("mode 'ptc' declares every tool and carries no discovery footer (non-regression)", async () => {
-    const { ctx, systemPrompt } = await setup({ presentation: 'ptc' })
+    const { ctx } = await setup({ presentation: 'ptc' })
     try {
       registerTool(ctx, 'read', 'Read a file from the workspace.')
       registerTool(ctx, 'workflow', 'Run a multi-step deployment workflow.')
-      const assembly = await systemPrompt.assemble()
+      const assembly = await assembleStep(ctx)
       expect(assembly.tools.map(tool => tool.name)).toEqual([RUN_CODE_NAME])
       const sdk = assembly.sections.find(section => section.name === 'tools:sdk')
       expect(sdk?.text).toContain('read: {')
@@ -219,10 +230,10 @@ describe('codemode presentation', () => {
   })
 
   it('codemode contributes exactly [run_code] and states the codemode-only rule', async () => {
-    const { ctx, systemPrompt } = await setup({ presentation: 'codemode' })
+    const { ctx } = await setup({ presentation: 'codemode' })
     try {
       registerTool(ctx, 'read', 'Read a file.')
-      const assembly = await systemPrompt.assemble()
+      const assembly = await assembleStep(ctx)
       expect(assembly.tools.map(tool => tool.name)).toEqual([RUN_CODE_NAME])
       const rule = assembly.sections.find(section => section.name === 'tools:ptc-only')
       expect(rule?.text).toContain(`\`${RUN_CODE_NAME}\` is the only tool you can call directly`)
@@ -234,13 +245,13 @@ describe('codemode presentation', () => {
   })
 
   it('codemode renders core declarations only, plus the discovery footer', async () => {
-    const { ctx, systemPrompt } = await setup({ presentation: 'codemode' })
+    const { ctx } = await setup({ presentation: 'codemode' })
     try {
       registerTool(ctx, 'read', 'Read a file from the workspace.')
       registerTool(ctx, 'edit', 'Edit a file in the workspace.')
       registerTool(ctx, 'workflow', 'Run a multi-step deployment workflow.')
       registerTool(ctx, 'mcp__srv__get', 'Fetch a resource from the srv MCP server.')
-      const assembly = await systemPrompt.assemble()
+      const assembly = await assembleStep(ctx)
       const sdk = assembly.sections.find(section => section.name === 'tools:sdk')
       expect(sdk?.text).toContain('read: {')
       expect(sdk?.text).toContain('edit: {')
@@ -254,10 +265,10 @@ describe('codemode presentation', () => {
   })
 
   it('omits core names that are not registered instead of failing the assembly', async () => {
-    const { ctx, systemPrompt } = await setup({ presentation: 'codemode', coreTools: ['does-not-exist', 'read'] })
+    const { ctx } = await setup({ presentation: 'codemode', coreTools: ['does-not-exist', 'read'] })
     try {
       registerTool(ctx, 'read', 'Read a file.')
-      const assembly = await systemPrompt.assemble()
+      const assembly = await assembleStep(ctx)
       const sdk = assembly.sections.find(section => section.name === 'tools:sdk')
       expect(sdk?.text).toContain('read: {')
       expect(sdk?.text).toContain('On-demand tool discovery')
@@ -382,12 +393,12 @@ describe('codemode presentation', () => {
   })
 
   it('keeps control-plane tools directly callable under ptc with nativeTools', async () => {
-    const { ctx, systemPrompt } = await setup({ presentation: 'ptc', nativeTools: ['skill'] })
+    const { ctx } = await setup({ presentation: 'ptc', nativeTools: ['skill'] })
     try {
       const calls = registerTool(ctx, 'skill', 'Load the full instructions for a skill.')
       registerTool(ctx, 'read', 'Read a file from the workspace.')
       registerTool(ctx, 'workflow', 'Run a multi-step deployment workflow.')
-      const assembly = await systemPrompt.assemble()
+      const assembly = await assembleStep(ctx)
       expect(assembly.tools.map(tool => tool.name)).toEqual([RUN_CODE_NAME, 'skill'])
       const sdk = assembly.sections.find(section => section.name === 'tools:sdk')
       expect(sdk?.text).toContain('read: {')
@@ -412,19 +423,19 @@ describe('codemode presentation', () => {
       })
       expect(refused.isError).toBe(true)
       expect(refused.error?.info?.code).toBe('UNKNOWN_TOOL')
-      expect(refused.error?.message).toContain('only `run_code`, `skill` are callable directly')
+      expect(refused.error?.message).toContain('tools you can call directly: run_code, skill')
     } finally {
       await ctx.fiber.dispose()
     }
   })
 
   it('keeps control-plane tools directly callable under codemode with nativeTools', async () => {
-    const { ctx, systemPrompt } = await setup({ presentation: 'codemode', nativeTools: ['skill'] })
+    const { ctx } = await setup({ presentation: 'codemode', nativeTools: ['skill'] })
     try {
       const calls = registerTool(ctx, 'skill', 'Load the full instructions for a skill.')
       registerTool(ctx, 'read', 'Read a file from the workspace.')
       registerTool(ctx, 'workflow', 'Run a multi-step deployment workflow.')
-      const assembly = await systemPrompt.assemble()
+      const assembly = await assembleStep(ctx)
       expect(assembly.tools.map(tool => tool.name)).toEqual([RUN_CODE_NAME, 'skill'])
       const sdk = assembly.sections.find(section => section.name === 'tools:sdk')
       expect(sdk?.text).toContain('read: {')
@@ -450,17 +461,17 @@ describe('codemode presentation', () => {
       })
       expect(refused.isError).toBe(true)
       expect(refused.error?.info?.code).toBe('UNKNOWN_TOOL')
-      expect(refused.error?.message).toContain('only `run_code`, `skill` are callable directly')
+      expect(refused.error?.message).toContain('tools you can call directly: run_code, skill')
     } finally {
       await ctx.fiber.dispose()
     }
   })
 
   it('omits native names that are not registered instead of declaring them', async () => {
-    const { ctx, systemPrompt } = await setup({ presentation: 'codemode', nativeTools: ['does-not-exist'] })
+    const { ctx } = await setup({ presentation: 'codemode', nativeTools: ['does-not-exist'] })
     try {
       registerTool(ctx, 'read', 'Read a file.')
-      const assembly = await systemPrompt.assemble()
+      const assembly = await assembleStep(ctx)
       expect(assembly.tools.map(tool => tool.name)).toEqual([RUN_CODE_NAME])
       const rule = assembly.sections.find(section => section.name === 'tools:ptc-only')
       expect(rule?.text).toContain(`\`${RUN_CODE_NAME}\` is the only tool you can call directly`)

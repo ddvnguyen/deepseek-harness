@@ -24,6 +24,8 @@ import type { SessionHandle } from '@deepseek-ai/dsh-session-persistence'
 export class ReadonlyPersistedSessionData extends ReadonlyArraySessionData {
   /** Events read from storage, excluding in-memory interrupted-turn closers; only data opened for reading has it. */
   readonly persistedEventCount?: SessionLogOffset
+  /** Whether a live external writer held the write lease at a read open. */
+  readonly liveWriter?: boolean
   private readonly handle: SessionHandle | undefined
   private storedCount: number
   private queue: Promise<void> = Promise.resolve()
@@ -43,12 +45,14 @@ export class ReadonlyPersistedSessionData extends ReadonlyArraySessionData {
       readonly handle?: SessionHandle
       readonly storedCount?: number
       readonly persistedEventCount?: SessionLogOffset
+      readonly liveWriter?: boolean
     } = {},
   ) {
     super(log, service)
     this.handle = options.handle
     this.storedCount = options.storedCount ?? 0
     if (options.persistedEventCount !== undefined) this.persistedEventCount = options.persistedEventCount
+    if (options.liveWriter !== undefined) this.liveWriter = options.liveWriter
   }
 
   /**

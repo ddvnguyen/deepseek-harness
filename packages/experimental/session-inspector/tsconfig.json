@@ -13,7 +13,6 @@
     { "path": "../../client/ui-sidebar-right" },
     { "path": "../../client/ui-session" },
     { "path": "../../core/session" },
-    { "path": "../../core/session-host" },
     { "path": "../../llm/llm" },
     { "path": "../../../vendor/cordis" },
     { "path": "../../client/locale/tsconfig.client.json" },

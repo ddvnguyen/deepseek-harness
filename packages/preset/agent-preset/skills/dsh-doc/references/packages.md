@@ -236,6 +236,8 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 
 | Package | Config | Description |
 |---|---|---|
+| `@deepseek-ai/dsh-browser-use-obscura` | yes | Experimental per-Session headless Chromium browser tools through the Obscura stealth engine |
+| `@deepseek-ai/dsh-client-ui-a2ui` | no | Interactive A2UI surfaces: trusted catalog renderer, Markdown fence layer, a2ui_render tool row and userAction steering |
 | `@deepseek-ai/dsh-client-ui-connectors` | no | Plugins page tab that lists, installs, and opens the official connectors and manages custom MCP servers |
 | `@deepseek-ai/dsh-client-ui-exec-host` | no | New Session option that chooses the execution host and directory the Session's tool calls run on |
 | `@deepseek-ai/dsh-client-ui-im-connector` | no | IM bots page in the sidebar: add Feishu/Lark or QQ bots by QR code or credentials in a dialog, edit access and dispatch, check readiness |
@@ -292,6 +294,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-text-to-speech` | yes | Experimental speech synthesis with independently registered providers |
 | `@deepseek-ai/dsh-text-to-speech-deepseek` | yes | DeepSeek speech synthesis through the /v1/tools/tts API, authenticated by the DeepSeek account or API key |
 | `@deepseek-ai/dsh-timeline` | yes | Replace Todo in long-running sessions with task trees, a live progress bar, and timed reports |
+| `@deepseek-ai/dsh-tool-a2ui-render` | no | Model-facing a2ui_render tool: validate and emit structured A2UI surfaces for DSH clients |
 | `@deepseek-ai/dsh-tool-exec-host` | yes | Lets the model switch the host that tool calls run on among registered execution hosts |
 | `@deepseek-ai/dsh-tool-ralph` | yes | Model-facing fresh-agent Ralph loop over the workflow and subagent seams |
 | `@deepseek-ai/dsh-tool-session-query` | yes | Workspace-authorized model-facing session history search, trace, and event read tools |

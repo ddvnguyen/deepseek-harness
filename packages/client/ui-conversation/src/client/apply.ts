@@ -68,7 +68,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
  */
 export const inject = [
   'slots', 'sessions', 'fileUpload', 'uiSession', 'uiSession.sessionStatus', 'uiWorkspace', 'locale', 'configForms',
-  'uiResponsive',
+  'uiResponsive', 'remote',
 ]
 
 
@@ -309,11 +309,10 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
   // and never touch this block.
   ctx.effect(() => ctx.remote.$on('api-session/status', (sessionId, running, owner) => {
     if (owner === undefined) return
-    composerBlocks.set(sessionId, !running ? undefined : {
-      reason: owner === '' || owner === null
-        ? t('placeholder.externalOwned')
-        : t('placeholder.ownedBy', { owner }),
-    })
+    const reason = owner === '' || owner === null
+      ? t('placeholder.externalOwned')
+      : t('placeholder.ownedBy', { owner })
+    composerBlocks.set(sessionId, running ? { reason } : undefined)
   }), 'ui-conversation: external composer blocks')
 
   ctx.inject(['commandUi'], (scope) => {

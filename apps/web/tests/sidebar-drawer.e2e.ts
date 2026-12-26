@@ -189,7 +189,7 @@ async function assertMaskFade(frame: Locator, from: number, to: number): Promise
  * Returns only after this sample's transitions can no longer dispatch an end event, so
  * the caller's next posture change starts from a window that no pending event settles.
  */
-async function assertFoldResize(toggle: Locator, from: number, to: number): Promise<void> {
+async function sampleFoldResize(toggle: Locator, to: number) {
   await expect.poll(() => toggle.evaluate((button, target) => {
     const frame = button.closest<HTMLElement>('[data-animating]')
     return frame !== null && parseFloat(frame.style.gridTemplateColumns) === target && frame.getAnimations().some(animation =>
@@ -223,6 +223,7 @@ async function assertFoldResize(toggle: Locator, from: number, to: number): Prom
     frame.style.removeProperty('--ds-transition-duration-slow')
     return { endpoints: [start.width, end.width], start, middle }
   }, to)
+  return sample
 }
 
 /**

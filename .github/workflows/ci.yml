@@ -108,9 +108,8 @@ jobs:
       # TMPDIR they fail, with this step they pass.
       - name: Use runner-owned temporary storage
         run: |
-          private_tmp="${{ runner.temp }}/dsh-tmp-${{ github.run_id }}-${{ github.run_attempt }}"
-          mkdir -p "$private_tmp"
-          chmod 700 "$private_tmp"
+          # mktemp makes it 0700. The name stays short: long paths change what some size-limit tests report.
+          private_tmp="$(mktemp -d "${{ runner.temp }}/t.XXXXXX")"
           echo "TMPDIR=$private_tmp" >> "$GITHUB_ENV"
 
       # Fetch complete history so the archive gate can read the trusted PR base from a reused shallow checkout.
@@ -209,9 +208,8 @@ jobs:
       # TMPDIR they fail, with this step they pass.
       - name: Use runner-owned temporary storage
         run: |
-          private_tmp="${{ runner.temp }}/dsh-tmp-${{ github.run_id }}-${{ github.run_attempt }}"
-          mkdir -p "$private_tmp"
-          chmod 700 "$private_tmp"
+          # mktemp makes it 0700. The name stays short: long paths change what some size-limit tests report.
+          private_tmp="$(mktemp -d "${{ runner.temp }}/t.XXXXXX")"
           echo "TMPDIR=$private_tmp" >> "$GITHUB_ENV"
 
       - uses: actions/checkout@v7.0.1
@@ -695,7 +693,8 @@ jobs:
           out="$RUNNER_TEMP/build-output"
           mkdir -p "$out"
           git status --porcelain=v1 --ignored --untracked-files=normal > "$RUNNER_TEMP/files-after.txt"
-          comm -13 <(sort "$RUNNER_TEMP/files-before.txt") <(sort "$RUNNER_TEMP/files-after.txt") \
+          # sort and comm must agree on one collation; a runner's locale may give them two.
+          LC_ALL=C comm -13 <(LC_ALL=C sort "$RUNNER_TEMP/files-before.txt") <(LC_ALL=C sort "$RUNNER_TEMP/files-after.txt") \
             | sed -n -E 's/^(!!|\?\?) //p' \
             | grep -v -E '(^|/)(node_modules|\.node-next-types-[^/]*|\.doc-typecheck-[^/]*|\.oxlint-contract-[^/]*|\.typert-[^/]*|\.cache)/?$' \
             | sed 's#/$##' > "$out/paths.txt"
@@ -955,9 +954,8 @@ jobs:
       # TMPDIR they fail, with this step they pass.
       - name: Use runner-owned temporary storage
         run: |
-          private_tmp="${{ runner.temp }}/dsh-tmp-${{ github.run_id }}-${{ github.run_attempt }}"
-          mkdir -p "$private_tmp"
-          chmod 700 "$private_tmp"
+          # mktemp makes it 0700. The name stays short: long paths change what some size-limit tests report.
+          private_tmp="$(mktemp -d "${{ runner.temp }}/t.XXXXXX")"
           echo "TMPDIR=$private_tmp" >> "$GITHUB_ENV"
           echo "PLAYWRIGHT_BROWSERS_PATH=${RUNNER_TEMP%/*}/ms-playwright" >> "$GITHUB_ENV"
 

@@ -144,6 +144,7 @@ export const SERVICE_PAGE: Record<string, string> = {
   forgePanel: 'forge.md',
   forgeSession: 'forge.md',
   sessionController: 'session.md',
+  externalWriters: 'session.md',
   sessionData: 'session.md',
   sessionStatus: 'web-client.md',
   sessionSkillCatalog: 'skills.md',

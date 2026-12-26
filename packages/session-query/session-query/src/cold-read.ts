@@ -4,6 +4,7 @@ import { interruptedTurnClosers, SessionLogOffset } from '@deepseek-ai/dsh-sessi
 import type { SessionEvent, SessionHeader, SessionId, SessionSeedEventState } from '@deepseek-ai/dsh-session'
 import type SessionPersistence from '@deepseek-ai/dsh-session-persistence'
 import type { SessionHandleReadResult } from '@deepseek-ai/dsh-session-persistence'
+import type { SessionExternalWriterProbe } from '@deepseek-ai/dsh-session/types'
 
 /** A stored session log balanced for read-only viewing. */
 export interface ColdSessionLog {
@@ -15,6 +16,12 @@ export interface ColdSessionLog {
   readonly inheritedEventCount: SessionLogOffset
   /** How many of {@link events} are stored; the rest are the synthetic interrupted-turn closers appended in memory. */
   readonly persistedEventCount: SessionLogOffset
+  /**
+   * Whether the read saw a live external writer (`SessionPersistence.writeLease`):
+   * true means the stored events were returned unbalanced, because the open
+   * final turn belongs to that writer, so a reused cache entry must probe again.
+   */
+  readonly liveWriter: boolean
   /** Stored events plus deterministic in-memory closers for an interrupted final turn; nothing is written back. */
   readonly events: SessionEvent[]
 }
@@ -54,16 +61,19 @@ export async function readColdSessionLog(
   // A throwaway probe failure leaves liveness unanswerable, not settled: the
   // call falls back to today's balanced read rather than discarding the log
   // the open handle already served.
+  let writer: SessionExternalWriterProbe | undefined
   try {
-    await persistence.writeLease(sessionId, options)
+    writer = await persistence.writeLease(sessionId, options)
   } catch (error: unknown) {
     if (error instanceof Error && error.name === 'AbortError') throw error
   }
+  const liveWriter = writer?.running === true
   return {
     eventState: read.eventState,
     header: handle.header,
     inheritedEventCount: handle.inheritedEventCount,
     persistedEventCount: SessionLogOffset(events.length),
-    events: [...events, ...interruptedTurnClosers(events)],
+    liveWriter,
+    events: liveWriter ? [...events] : [...events, ...interruptedTurnClosers(events)],
   }
 }

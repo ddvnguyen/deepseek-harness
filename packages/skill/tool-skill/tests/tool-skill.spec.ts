@@ -1449,6 +1449,7 @@ describe('compact skill catalogs and query discovery', () => {
     const home = await tempDir('tool-compact-config')
     const ctx = new Context()
     provideWorkingDirectoryFixture(ctx, home)
+    await ctx.plugin(MemorySessionDataService)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(SessionProjectionRegistry)

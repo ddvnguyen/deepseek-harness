@@ -35,3 +35,6 @@
 /session-persistence/the-backend:
   en: 1badfc85fc555acf
   zh: 1ecd2ab74f48d327
+/session-persistence/external-writer-probe-limits:
+  en: 8326ff8282458684
+  zh: 4b5310dab8a27a98

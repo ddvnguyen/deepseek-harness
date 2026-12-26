@@ -88,8 +88,8 @@ export interface Config {
 export const Config: z<Config> = z.object({
   catalogDescriptionMaxLength: z.number().default(DEFAULT_CATALOG_DESCRIPTION_MAX_LENGTH),
   catalogMode: z.union([z.const('full'), z.const('compact'), z.const('names-only')]).default('full'),
-  catalogCompactMaxLength: z.number().min(3).default(COMPACT_CATALOG_DESCRIPTION_MAX_LENGTH),
-  catalogSearchLimit: z.number().min(1).max(50).default(DEFAULT_CATALOG_SEARCH_LIMIT),
+  catalogCompactMaxLength: z.number().default(COMPACT_CATALOG_DESCRIPTION_MAX_LENGTH),
+  catalogSearchLimit: z.number().default(DEFAULT_CATALOG_SEARCH_LIMIT),
   excludedSkills: z.array(z.string()).default([]),
 })
 
@@ -107,7 +107,7 @@ export function apply(ctx: Context, config: Config = {}): void {
   assertPositiveInteger('catalogCompactMaxLength', catalogCompactMaxLength, 3)
   const catalogSearchLimit = config.catalogSearchLimit ?? DEFAULT_CATALOG_SEARCH_LIMIT
   if (!Number.isInteger(catalogSearchLimit) || catalogSearchLimit < 1 || catalogSearchLimit > CATALOG_SEARCH_MAX_LIMIT) {
-    throw new Error(`tool-skill: catalogSearchLimit must be an integer between 1 and ${CATALOG_SEARCH_MAX_LIMIT}`)
+    throw /* plain-error: configuration and argument bound check. */ new Error(`tool-skill: catalogSearchLimit must be an integer between 1 and ${CATALOG_SEARCH_MAX_LIMIT}`)
   }
   const excludedSkills = new Set(config.excludedSkills)
   for (const name of excludedSkills) {
@@ -143,7 +143,7 @@ export function apply(ctx: Context, config: Config = {}): void {
   const skillTool = defineTool({
     name: 'skill',
     host: 'independent',
-    description: 'Load the full instructions for a skill. Call it before acting on a task that names or clearly matches a skill in the session skill catalog.',
+    description: 'Load the full instructions for a skill. Call it before acting on a task that names or clearly matches a skill in the session skill catalog. Pass { query } to search the catalog when the catalog lists names only.',
     parameters: {
       name: { type: 'string', description: 'The exact skill name from the available skills list. Provide either name or query.' },
       query: { type: 'string', description: 'Free-text search over skill names and descriptions; returns matching names without loading bodies.' },
@@ -165,6 +165,7 @@ export function apply(ctx: Context, config: Config = {}): void {
                     properties: {
                       kind: { type: 'string', required: true, 'const': 'directory' },
                       path: { type: 'string', required: true },
+                      host: { type: 'string' },
                     },
                   },
                   {
@@ -329,7 +330,11 @@ export function apply(ctx: Context, config: Config = {}): void {
     const snapshot = await ctx.skills.snapshot(lookup)
     signal.throwIfAborted()
     const skills = snapshot.skills.filter(skill => isModelInvocable(skill) && !excludedSkills.has(skill.name) && usable(lookup, skill))
-    const entries = catalogSourceEntries(skills, catalogDescriptionMaxLength)
+    // Compact modes keep the durable entry contract and shrink only the rendered lengths.
+    const catalogEntryMaxLength = catalogMode === 'compact' ? catalogCompactMaxLength : catalogDescriptionMaxLength
+    const entries = catalogMode === 'names-only'
+      ? skills.map(skill => ({ name: skill.name, description: '' }))
+      : catalogSourceEntries(skills, catalogEntryMaxLength)
     const incomplete = !snapshot.complete
     const digest = digestCatalogEntries(entries, incomplete)
     const history = catalogHistory(agent)
@@ -358,16 +363,15 @@ export function apply(ctx: Context, config: Config = {}): void {
 }
 
 function renderCatalogMessage(entries: SkillCatalogSource['entries'], incomplete: boolean, mode: SkillCatalogMode): UserMessage {
+  let intro = 'A skill is a reusable set of task-specific instructions. The following skills are available in this session:'
+  if (mode === 'names-only') intro = 'A skill is a reusable set of task-specific instructions. The following skill names are available in this session:'
+  if (entries.length === 0) intro = 'No skills could be confirmed in this discovery attempt.'
   return createUserMessage({
     content: [{
       type: 'text',
       text: [
         '<system-reminder>',
-        entries.length === 0
-          ? 'No skills could be confirmed in this discovery attempt.'
-          : mode === 'names-only'
-            ? 'A skill is a reusable set of task-specific instructions. The following skill names are available in this session:'
-            : 'A skill is a reusable set of task-specific instructions. The following skills are available in this session:',
+        intro,
         '',
         '<available_skills>',
         ...renderCatalogEntries(entries, mode),
@@ -387,23 +391,31 @@ function renderCatalogMessage(entries: SkillCatalogSource['entries'], incomplete
   })
 }
 
-function renderCatalogUpdate(entries: SkillCatalogSource['entries'], incomplete: boolean, mode: SkillCatalogMode): UserMessage {
-  const availability = entries.length === 0
-    ? [
+/** The closing lines of a replacement catalog: how its names may be used. */
+function catalogAvailability(count: number, incomplete: boolean, mode: SkillCatalogMode): string[] {
+  const direct = 'A user may also invoke a skill directly; its <skill_content> block then appears in this conversation. Follow it, and do not call the `skill` tool again for that skill.'
+  if (count === 0) {
+    return [
       incomplete
         ? 'No skills could be confirmed in this discovery attempt. Do not use names from earlier skill catalogs.'
         : 'No skills are currently available through the `skill` tool. Do not use names from earlier skill catalogs.',
       'A user may still invoke a skill directly; its <skill_content> block then appears in this conversation. Follow it, and do not call the `skill` tool for it.',
     ]
-    : mode === 'names-only'
-      ? [
-        'Use only names in this replacement catalog. The catalog lists names only: call the `skill` tool with `{ query }` to match by description, then with the exact name to load it.',
-        'A user may also invoke a skill directly; its <skill_content> block then appears in this conversation. Follow it, and do not call the `skill` tool again for that skill.',
-      ]
-      : [
-        'Use only names in this replacement catalog. If the user names a listed skill, or the task clearly matches its description, call the `skill` tool with the exact name before acting.',
-        'A user may also invoke a skill directly; its <skill_content> block then appears in this conversation. Follow it, and do not call the `skill` tool again for that skill.',
-      ]
+  }
+  if (mode === 'names-only') {
+    return [
+      'Use only names in this replacement catalog. The catalog lists names only: call the `skill` tool with `{ query }` to match by description, then with the exact name to load it.',
+      direct,
+    ]
+  }
+  return [
+    'Use only names in this replacement catalog. If the user names a listed skill, or the task clearly matches its description, call the `skill` tool with the exact name before acting.',
+    direct,
+  ]
+}
+
+function renderCatalogUpdate(entries: SkillCatalogSource['entries'], incomplete: boolean, mode: SkillCatalogMode): UserMessage {
+  const availability = catalogAvailability(entries.length, incomplete, mode)
   return createUserMessage({
     content: [{
       type: 'text',

@@ -68,6 +68,7 @@ export function AgentPresetLabel({
 
   const option = options.find(entry => entry.id === preset)
   const text = option === undefined ? undefined : presetDisplayText(option, t)
+  const biliLabel = bili === true ? t('biliOn') : t('biliOff')
   return (
     <>
       {preset === undefined ? null : (
@@ -79,7 +80,7 @@ export function AgentPresetLabel({
       {bili === undefined ? null : (
         <span className={css.biliBadge} title={t('biliHeaderHint')}>
           <span className={css.biliDot} data-on={bili} aria-hidden="true" />
-          {bili ? t('biliOn') : t('biliOff')}
+          {biliLabel}
         </span>
       )}
     </>

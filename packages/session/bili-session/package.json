@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-bili-session",
   "description": "Per-conversation billion-context (bili) on/off selection: sticky default-off projection, compaction veto, and bili tool gating",
-  "version": "0.2.2-rc.5",
+  "version": "0.3.0-rc.5",
   "publishConfig": {
     "access": "public"
   },

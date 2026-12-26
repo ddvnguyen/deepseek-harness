@@ -33,7 +33,7 @@ export function writeExperience(
   snapshot?: Record<string, string>,
 ): string {
   if (!hasExperience(entry)) {
-    throw new Error('Experience entry requires non-empty cue, lesson, and evidence')
+    throw /* plain-error: offline evaluation input validation. */ new Error('Experience entry requires non-empty cue, lesson, and evidence')
   }
   const entryDir = join(baseDir, entry.domain, 'entries', entry.id)
   mkdirSync(entryDir, { recursive: true })

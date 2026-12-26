@@ -13,7 +13,6 @@
     { "path": "../../llm/llm" },
     { "path": "../../core/agent" },
     { "path": "../../core/session" },
-    { "path": "../../core/session-host" },
     { "path": "../../core/session-store" },
     { "path": "../../skill/skill" },
     { "path": "../../session/session-projection" },

@@ -477,7 +477,7 @@ export class AgentLoop extends Service {
    */
   private async createAgent(ownerCtx: Context, options: CreateAgentOptions): Promise<AgentHandle> {
     const sessionId = options.sessionId
-    const meta = options.meta === undefined ? undefined : { ...options.meta }
+    const meta = stampExternalOwner(options.meta, processExternalOwner())
     const published = (async () => {
       // raceAbortCall closes data that finishes creating after cancellation.
       const data = options.signal === undefined
@@ -620,5 +620,29 @@ export class AgentLoop extends Service {
   }
 }
 
+
+/**
+ * Environment key naming this process's external owner: a label such as
+ * `"Multica run M-142"` that an external bridge sets when it launches this
+ * writer. The harness records it on fresh session headers and never interprets it.
+ */
+const SESSION_OWNER_ENV = 'DSH_SESSION_OWNER'
+
+/** Long enough for a run identifier, short enough to stay one record line. */
+const SESSION_OWNER_MAX = 100
+
+/** This process's single-line external-owner label, or `undefined`. */
+function processExternalOwner(): string | undefined {
+  const raw = process.env[SESSION_OWNER_ENV]
+  if (raw === undefined) return undefined
+  const label = raw.replace(/[\v\f\n\r\u2028\u2029]+/gu, ' ').trim().slice(0, SESSION_OWNER_MAX)
+  return label === '' ? undefined : label
+}
+
+/** Copy a fresh session's creation metadata, adding the process's owner label unless the caller gave one. */
+function stampExternalOwner(meta: CreateAgentOptions['meta'], configured: string | undefined): CreateAgentOptions['meta'] {
+  if (configured === undefined) return meta === undefined ? undefined : { ...meta }
+  return { externalOwner: configured, ...meta }
+}
 
 export default AgentLoop

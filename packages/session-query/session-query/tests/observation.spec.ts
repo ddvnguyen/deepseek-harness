@@ -14,11 +14,11 @@ import SessionPersistence, {
 } from '@deepseek-ai/dsh-session-persistence'
 import type {
   SessionAccess,
-  SessionExternalWriterProbe,
   SessionHandle,
   SessionHandleReadOptions,
   SessionHandleReadResult,
   SessionPersistenceSnapshot,
+  SessionExternalWriterProbe,
   SessionPersistenceStatOptions,
 } from '@deepseek-ai/dsh-session-persistence'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
@@ -158,7 +158,21 @@ function stubPersistence(
     store.set(header.id, { header: structuredClone(header), events: [], revision: `created:${header.id}` })
     return open(header.id, 'write')
   }
-  return { stat, open, create } as never
+  const writeLease = (
+    id: SessionIdType,
+    options?: SessionPersistenceStatOptions,
+  ): Promise<SessionExternalWriterProbe | undefined> => {
+    void id
+    void options
+    if (hooks.leaseFailure !== undefined) {
+      // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+      return Promise.reject(hooks.leaseFailure)
+    }
+    return hooks.liveWriter === true
+      ? Promise.resolve({ running: true })
+      : Promise.resolve(undefined)
+  }
+  return { stat, open, create, writeLease } as never
 }
 
 /**

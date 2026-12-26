@@ -98,7 +98,7 @@ async function seedSession(ctx: Context): Promise<{ id: SessionId }> {
 describe('session.list summary payload', () => {
   it('includes an external owner in the list summary', async () => {
     const { ctx } = await harness()
-    const session = ctx.sessions.create(undefined, { meta: { cwd: '/workspace', externalOwner: 'external-run' } })
+    const session = await createLiveSession(ctx, { id: brandString<SessionId>('external-owned'), meta: { cwd: '/workspace', externalOwner: 'external-run' } })
     const response = await (await remote(ctx)).list({})
     if (!response.ok) throw new Error('unreachable')
     expect(response.value.items.find(item => item.sessionId === session.id)).toMatchObject({ externalOwner: 'external-run' })

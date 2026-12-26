@@ -7,6 +7,12 @@
 
 import type { SkillSummary } from '@deepseek-ai/dsh-skill'
 
+/** Locale-independent name order. */
+function compareCodeUnits(a: string, b: string): number {
+  if (a < b) return -1
+  return a > b ? 1 : 0
+}
+
 /** Default result cap for `skill({ query })` discovery. */
 export const DEFAULT_CATALOG_SEARCH_LIMIT = 8
 /** Hard result cap for `skill({ query })` discovery; bounds one discovery round-trip. */
@@ -33,7 +39,7 @@ export function searchSkillCatalog(
   limit: number = DEFAULT_CATALOG_SEARCH_LIMIT,
 ): { name: string; description: string }[] {
   if (!Number.isInteger(limit) || limit < 1 || limit > CATALOG_SEARCH_MAX_LIMIT) {
-    throw new Error(`skill search limit must be an integer between 1 and ${CATALOG_SEARCH_MAX_LIMIT}`)
+    throw /* plain-error: configuration and argument bound check. */ new Error(`skill search limit must be an integer between 1 and ${CATALOG_SEARCH_MAX_LIMIT}`)
   }
   const terms = [...new Set(tokenize(query))]
   if (terms.length === 0) return []
@@ -53,7 +59,7 @@ export function searchSkillCatalog(
       return { skill, score }
     })
     .filter(candidate => candidate.score > 0)
-    .sort((a, b) => b.score - a.score || (a.skill.name < b.skill.name ? -1 : a.skill.name > b.skill.name ? 1 : 0))
+    .sort((a, b) => b.score - a.score || compareCodeUnits(a.skill.name, b.skill.name))
     .slice(0, limit)
     .map(candidate => ({ name: candidate.skill.name, description: candidate.skill.description }))
 }

@@ -781,7 +781,7 @@ export function createRunCodeTransport(
         }]
         if (config.presentation === 'codemode') {
           namespaces.push(createCodemodeBindings(
-            codemodeCatalog(tools.getAll(exec.agent)),
+            codemodeCatalog(entry.bindings(exec)),
             server => resolveCodemodeInstructions(ctx, server, exec.agent),
           ))
         }
@@ -817,11 +817,7 @@ export function createRunCodeTransport(
               program: args.code,
               discardCompletion: true,
               ...stateOwner === undefined ? {} : { stateOwner },
-              bindings: [{
-                global: 'tools',
-                functions,
-                errorClass: { name: 'ToolCallError', memberNameProperty: 'toolName' },
-              }],
+              bindings: namespaces,
               signal: runController.signal,
               ...cwd !== undefined ? { cwd } : {},
               ...policy !== undefined ? { sandboxPolicy: policy } : {},
