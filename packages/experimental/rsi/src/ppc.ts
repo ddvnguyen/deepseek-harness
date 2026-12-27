@@ -7,8 +7,9 @@
  * condition is triggered.
  */
 
-import { writeFileSync, mkdirSync } from 'node:fs'
+import { writeFileSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { tmpdir } from 'node:os'
 import type { EvaluateResult } from './types.js'
 
 /**
@@ -64,13 +65,62 @@ export interface PPCResult {
 }
 
 /**
+ * Apply a probe patch to the base SurfaceSpec, writing a per-probe spec file.
+ *
+ * @param baseSpecPath - Path to the base SurfaceSpec JSON.
+ * @param patch - Patch content (JSON partial spec or raw overlay).
+ * @param index - Probe index for unique temp file naming.
+ * @returns Path to the spec file to evaluate.
+ */
+function applyProbePatch(baseSpecPath: string, patch: string, index: number): string {
+  const scratch = join(tmpdir(), 'rsi-ppc')
+  try { mkdirSync(scratch, { recursive: true }) } catch { /* ignore */ }
+
+  let base: Record<string, unknown> = {}
+  try {
+    const raw = readFileSync(baseSpecPath, 'utf-8')
+    const parsed = JSON.parse(raw)
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      base = parsed as Record<string, unknown>
+    }
+  } catch {
+    // Base spec unavailable; start from empty.
+  }
+
+  let merged: Record<string, unknown> = { ...base }
+  let parsedPatch: unknown = null
+  try { parsedPatch = JSON.parse(patch) } catch { parsedPatch = null }
+  if (parsedPatch && typeof parsedPatch === 'object' && !Array.isArray(parsedPatch)) {
+    const p = parsedPatch as Record<string, unknown>
+    for (const [key, value] of Object.entries(p)) {
+      if (value !== null && typeof value === 'object' && !Array.isArray(value)
+          && merged[key] !== null && typeof merged[key] === 'object' && !Array.isArray(merged[key])) {
+        merged[key] = { ...(merged[key] as Record<string, unknown>), ...(value as Record<string, unknown>) }
+      } else {
+        merged[key] = value
+      }
+    }
+  } else if (typeof patch === 'string' && patch.trim() !== '') {
+    merged = { ...base, metadata: { ...(base.metadata as Record<string, unknown> | undefined), patch } }
+  }
+
+  const outPath = join(scratch, `ppc-probe-${index}-${Date.now()}.json`)
+  try {
+    writeFileSync(outPath, JSON.stringify(merged, null, 2), 'utf-8')
+    return outPath
+  } catch {
+    return baseSpecPath
+  }
+}
+
+/**
  * Run PPC on one task with k parallel probes.
  *
  * @param config - PPC configuration.
  * @returns PPC result.
  */
 export async function runPPC(config: PPCConfig): Promise<PPCResult> {
-  const { k = 3, taskPath, baseSpecPath: _baseSpecPath, probes, worktreeRoot: _worktreeRoot } = config
+  const { k = 3, taskPath, baseSpecPath, probes, worktreeRoot: _worktreeRoot } = config
 
   if (probes.length === 0) {
     return {
@@ -86,14 +136,16 @@ export async function runPPC(config: PPCConfig): Promise<PPCResult> {
   // Evaluate each probe in parallel (isolated worktrees)
   const probeResults: PPCProbe[] = []
 
-  for (const probe of activeProbes) {
+  for (let i = 0; i < activeProbes.length; i++) {
+    const probe = activeProbes[i]!
     const probeId = `probe-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
 
+    // Apply this probe's patch to the base spec so evaluation reflects it.
+    const specPath = applyProbePatch(baseSpecPath, probe.patch, i)
+
     try {
-      // Attempt a real evaluation using the base spec (patch application is a
-      // follow-up; here we record an honest pass/fail instead of simulating).
       const { evaluate } = await import('./evaluator.js')
-      const result = await evaluate(config.baseSpecPath, config.taskPath, {})
+      const result = await evaluate(specPath, taskPath, { patch: probe.patch } as unknown as Partial<import('./types.js').EvaluateOptions>)
       probeResults.push({
         probe_id: probeId,
         component: probe.component,
@@ -128,8 +180,12 @@ export async function runPPC(config: PPCConfig): Promise<PPCResult> {
     ? generateExperienceEntry(winner, taskPath)
     : undefined
 
+  const taskId = winner?.result?.taskId
+    ?? probeResults.find(p => p.result?.taskId)?.result?.taskId
+    ?? 'unknown'
+
   return {
-    taskId: 'simulated',
+    taskId,
     probes: probeResults,
     winner,
     composed_patch,

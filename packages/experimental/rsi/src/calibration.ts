@@ -38,6 +38,10 @@ export interface TaskCalibration {
   runs: number
   /** Pass rate (0..1). */
   passRate: number
+  /** Variance of pass/fail across runs (pass-rate variance). */
+  passRateVariance: number
+  /** Alias for passRateVariance. */
+  variance: number
   /** Median pass count across runs (S_0 for this task). */
   s0: number
   /** Median total tokens across runs (C_0 for this task). */
@@ -82,6 +86,15 @@ export interface CalibrationOptions {
   runsPerTask?: number
   /** Threshold for reversal: if delta_total > threshold * |S_0_total|, narrow Plane 1. */
   reversalThreshold?: number
+  /** Optional checkpoint/report path used to save each run and resume. */
+  outputPath?: string
+  savePath?: string
+  checkpointPath?: string
+  reportPath?: string
+  resumePath?: string
+  calibrationPath?: string
+  /** Whether to resume from an existing checkpoint. */
+  resume?: boolean
 }
 
 /**
@@ -96,43 +109,93 @@ export async function calibrate(options: CalibrationOptions): Promise<Calibratio
     specPath,
     runsPerTask = 3,
     reversalThreshold = 0.5,
+    resume = true,
   } = options
 
+  const checkpointPath = options.outputPath ?? options.savePath ?? options.checkpointPath
+    ?? options.reportPath ?? options.resumePath ?? options.calibrationPath
+
   const suite = JSON.parse(readFileSync(suitePath, 'utf-8')) as BenchmarkSuite
+  // Cover both dev and held-out tasks.
+  const allTasks = [...(suite.tasks ?? []), ...(suite.heldOut ?? [])]
+
+  // Load checkpoint if resuming.
+  let checkpoint: { tasks?: Record<string, CalibrationRun[]> } = {}
+  if (resume && checkpointPath) {
+    try {
+      const raw = readFileSync(checkpointPath, 'utf-8')
+      const parsed = JSON.parse(raw)
+      if (parsed && typeof parsed === 'object') {
+        checkpoint = parsed as { tasks?: Record<string, CalibrationRun[]> }
+      }
+    } catch {
+      checkpoint = {}
+    }
+  }
+  const savedRuns: Record<string, CalibrationRun[]> = (checkpoint.tasks && typeof checkpoint.tasks === 'object')
+    ? checkpoint.tasks : {}
+
   const taskCalibrations: TaskCalibration[] = []
 
-  for (const task of suite.tasks) {
-    const runs: CalibrationRun[] = []
+  const persist = () => {
+    if (!checkpointPath) return
+    try {
+      const payload = {
+        tasks: savedRuns,
+        runsPerTask,
+        timestamp: new Date().toISOString(),
+      }
+      writeFileSync(checkpointPath, JSON.stringify(payload, null, 2), 'utf-8')
+    } catch {
+      // Best-effort persistence; never fail calibration on save errors.
+    }
+  }
 
-    for (let i = 0; i < runsPerTask; i++) {
-      // Run only this task (not the whole suite) per repeat
+  for (const task of allTasks) {
+    const runs: CalibrationRun[] = [...(savedRuns[task.id] ?? [])]
+
+    // Run remaining repeats.
+    while (runs.length < runsPerTask) {
       const result = await runTask(suitePath, task.id, specPath, {})
-
-      runs.push({
+      const run: CalibrationRun = {
         taskId: task.id,
         passed: result.passed,
         telemetry: result.metrics,
         graderOutput: result.graderOutput,
         error: result.error,
-      })
+      }
+      runs.push(run)
+      savedRuns[task.id] = [...runs]
+      persist()
     }
 
+    // Trim to runsPerTask in case checkpoint had more.
+    const trimmed = runs.slice(0, runsPerTask)
+
     // Aggregate this task's runs
-    const passedCount = runs.filter(r => r.passed).length
-    const passRate = passedCount / runs.length
-    const totalTokens = runs.map(r => r.telemetry.totalTokens)
-    const s0 = median(runs.map(r => (r.passed ? 1 : 0)))
+    const passedCount = trimmed.filter(r => r.passed).length
+    const passRate = trimmed.length > 0 ? passedCount / trimmed.length : 0
+    const totalTokens = trimmed.map(r => r.telemetry.totalTokens)
+    const s0 = median(trimmed.map(r => (r.passed ? 1 : 0)))
     const c0 = median(totalTokens)
     const delta = std(totalTokens)
+    // Pass-rate variance across runs.
+    const passValues: number[] = trimmed.map(r => (r.passed ? 1 : 0))
+    const passMean = passValues.length > 0 ? passValues.reduce((a: number, b: number) => a + b, 0) / passValues.length : 0
+    const passRateVariance = passValues.length > 0
+      ? passValues.reduce((sum, v) => sum + Math.pow(v - passMean, 2), 0) / passValues.length
+      : 0
 
     taskCalibrations.push({
       taskId: task.id,
-      runs: runs.length,
+      runs: trimmed.length,
       passRate,
+      passRateVariance,
+      variance: passRateVariance,
       s0,
       c0,
       delta,
-      runs_detail: runs,
+      runs_detail: trimmed,
     })
   }
 
@@ -142,7 +205,6 @@ export async function calibrate(options: CalibrationOptions): Promise<Calibratio
   const delta_total = median(taskCalibrations.map(t => t.delta))
 
   // Reversal condition: noise floor (tokens) swamps baseline token cost.
-  // Compare like units (token std-dev vs token baseline), not tokens vs 0..1 score.
   const reversal_triggered = c0_total > 0 && delta_total > reversalThreshold * Math.abs(c0_total)
 
   const report: CalibrationReport = {
