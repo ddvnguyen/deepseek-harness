@@ -16,12 +16,17 @@ describe('ppc apply patch', () => {
   it('applies per-probe patch and derives taskId from task file', async () => {
     const { evaluate } = await import('../src/evaluator.js')
     const mocked = vi.mocked(evaluate)
-    mocked.mockResolvedValue({
-      taskId: 'real-task',
-      passed: true,
-      metrics: { promptTokens: 0, completionTokens: 0, totalTokens: 0, steps: 0, compactions: 0, tokensFreedByCompaction: 0, repeatReminders: 0, durationMs: 0, stepDetails: [], compactionDetails: [] },
-      telemetryPath: '',
-      sessionPath: '',
+    const captured: Array<Record<string, unknown>> = []
+    mocked.mockImplementation(async (specPath: string) => {
+      const { readFileSync } = await import('node:fs')
+      captured.push(JSON.parse(readFileSync(specPath, 'utf-8')))
+      return {
+        taskId: 'real-task',
+        passed: true,
+        metrics: { promptTokens: 0, completionTokens: 0, totalTokens: 0, steps: 0, compactions: 0, tokensFreedByCompaction: 0, repeatReminders: 0, durationMs: 0, stepDetails: [], compactionDetails: [] },
+        telemetryPath: '',
+        sessionPath: '',
+      }
     })
 
     const dir = mkdtempSync(join(tmpdir(), 'ppc-'))
@@ -42,8 +47,11 @@ describe('ppc apply patch', () => {
     })
 
     expect(mocked).toHaveBeenCalledTimes(2)
-    const specPaths = mocked.mock.calls.map(c => c[0] as string)
-    expect(new Set(specPaths).size).toBe(2)
+    // base keys preserved and patch applied
+    expect((captured[0] as { surfaces: { dsh_guard: { defaultToolTimeoutMs: number } } }).surfaces.dsh_guard.defaultToolTimeoutMs).toBe(2000)
+    expect((captured[1] as { surfaces: { dsh_guard: { defaultToolTimeoutMs: number } } }).surfaces.dsh_guard.defaultToolTimeoutMs).toBe(3000)
+    // base name preserved (deep merge, not replace)
+    expect((captured[0] as { name: string }).name).toBe('base')
     expect(result.taskId).toBe('real-task')
 
     rmSync(dir, { recursive: true, force: true })

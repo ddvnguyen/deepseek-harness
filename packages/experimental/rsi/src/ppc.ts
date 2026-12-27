@@ -5,8 +5,9 @@
 import { writeFileSync, mkdirSync, readFileSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import type { EvaluateResult } from './types.js'
-import { resolveTmpRoot } from './evaluator.js'
+import { evaluate, resolveTmpRoot } from './evaluator.js'
 
+/** One PPC probe (one candidate overlay evaluated in isolation). */
 export interface PPCProbe {
   probe_id: string
   component: string
@@ -16,6 +17,7 @@ export interface PPCProbe {
   winner?: boolean
 }
 
+/** PPC configuration. */
 export interface PPCConfig {
   k?: number
   taskPath: string
@@ -24,6 +26,7 @@ export interface PPCConfig {
   worktreeRoot?: string
 }
 
+/** PPC result after comparison. */
 export interface PPCResult {
   taskId: string
   probes: PPCProbe[]
@@ -90,6 +93,7 @@ function readTaskId(taskPath: string): string {
   return base.replace(/\.json$/, '') || 'unknown'
 }
 
+/** Run PPC on one task with k parallel probes. */
 export async function runPPC(config: PPCConfig): Promise<PPCResult> {
   const { k = 3, taskPath, baseSpecPath, probes, worktreeRoot: _worktreeRoot } = config
 
@@ -103,7 +107,6 @@ export async function runPPC(config: PPCConfig): Promise<PPCResult> {
 
   const activeProbes = probes.slice(0, k)
   const probeResults: PPCProbe[] = []
-  const specPaths: string[] = []
 
   for (let i = 0; i < activeProbes.length; i++) {
     const probe = activeProbes[i]!
@@ -121,10 +124,8 @@ export async function runPPC(config: PPCConfig): Promise<PPCResult> {
       })
       continue
     }
-    specPaths.push(specPath)
 
     try {
-      const { evaluate } = await import('./evaluator.js')
       const result = await evaluate(specPath, taskPath, {})
       probeResults.push({
         probe_id: probeId,
@@ -147,12 +148,13 @@ export async function runPPC(config: PPCConfig): Promise<PPCResult> {
 
   probeResults.sort((a, b) => (b.anonymized_score ?? 0) - (a.anonymized_score ?? 0))
 
-  const winner = probeResults.length > 0 ? probeResults[0] : undefined
+  // Only a probe that actually ran and passed may win.
+  const winner = probeResults.find(p => p.result !== undefined && p.result.passed)
   if (winner) {
     winner.winner = true
   }
 
-  const composed_patch = winner?.patch
+  const composed_patch = winner ? winner.patch : undefined
   const experience_entry = winner
     ? generateExperienceEntry(winner, taskPath)
     : undefined
@@ -190,6 +192,7 @@ This patch was selected as the winner in PPC comparison. It improved the harness
 `
 }
 
+/** Write PPC result to disk (patch + EXPERIENCE.md). */
 export function writePPCResult(result: PPCResult, outputDir: string): void {
   mkdirSync(outputDir, { recursive: true })
 

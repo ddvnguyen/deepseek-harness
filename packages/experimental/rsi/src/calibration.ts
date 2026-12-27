@@ -9,8 +9,10 @@
  */
 
 import { readFileSync, writeFileSync } from 'node:fs'
-import type { BenchmarkSuite, TelemetrySummary } from './types.js'
+import type { TelemetrySummary } from './types.js'
 import { runTask } from './replay.js'
+import { parseBenchmarkSuite } from './surface-spec.js'
+import { createHash } from 'node:crypto'
 
 /**
  * Result of one calibration run (one harness invocation against one task).
@@ -107,16 +109,19 @@ export async function calibrate(options: CalibrationOptions): Promise<Calibratio
 
   const checkpointPath = options.checkpointPath
 
-  // Use validateBenchmarkSuite to map held_out -> heldOut (as replay.ts does).
-  const { parseBenchmarkSuite } = await import('./surface-spec.js')
-  const rawSuite = JSON.parse(readFileSync(suitePath, 'utf-8'))
-  const validated = parseBenchmarkSuite(JSON.stringify(rawSuite))
-  const suite = validated.valid && validated.value ? validated.value : (rawSuite as BenchmarkSuite)
+  const rawSuiteText = readFileSync(suitePath, 'utf-8')
+  const validated = parseBenchmarkSuite(rawSuiteText)
+  if (!validated.valid || !validated.value) {
+    throw new Error('Invalid BenchmarkSuite')
+  }
+  const suite = validated.value
   // Cover both dev and held-out tasks.
-  const heldOut = suite.heldOut ?? (rawSuite as { held_out?: BenchmarkSuite['heldOut'] }).held_out ?? []
-  const allTasks = [...(suite.tasks ?? []), ...heldOut]
+  const allTasks = [...(suite.tasks ?? []), ...(suite.heldOut ?? [])]
 
-  const fingerprint = JSON.stringify({ suitePath, specPath, runsPerTask })
+  const specText = readFileSync(specPath, 'utf-8')
+  const suiteHash = createHash('sha256').update(rawSuiteText).digest('hex')
+  const specHash = createHash('sha256').update(specText).digest('hex')
+  const fingerprint = JSON.stringify({ suiteHash, specHash, runsPerTask })
 
   // Load checkpoint if resuming.
   let savedRuns: Record<string, CalibrationRun[]> = {}
