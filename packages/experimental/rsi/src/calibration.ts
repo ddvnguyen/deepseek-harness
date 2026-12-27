@@ -40,8 +40,6 @@ export interface TaskCalibration {
   passRate: number
   /** Variance of pass/fail across runs (pass-rate variance). */
   passRateVariance: number
-  /** Alias for passRateVariance. */
-  variance: number
   /** Median pass count across runs (S_0 for this task). */
   s0: number
   /** Median total tokens across runs (C_0 for this task). */
@@ -86,14 +84,9 @@ export interface CalibrationOptions {
   runsPerTask?: number
   /** Threshold for reversal: if delta_total > threshold * |S_0_total|, narrow Plane 1. */
   reversalThreshold?: number
-  /** Optional checkpoint/report path used to save each run and resume. */
-  outputPath?: string
-  savePath?: string
+  /** Checkpoint path used to save each run and resume. */
   checkpointPath?: string
-  reportPath?: string
-  resumePath?: string
-  calibrationPath?: string
-  /** Whether to resume from an existing checkpoint. */
+  /** Whether to resume from an existing checkpoint (default true). */
   resume?: boolean
 }
 
@@ -112,43 +105,46 @@ export async function calibrate(options: CalibrationOptions): Promise<Calibratio
     resume = true,
   } = options
 
-  const checkpointPath = options.outputPath ?? options.savePath ?? options.checkpointPath
-    ?? options.reportPath ?? options.resumePath ?? options.calibrationPath
+  const checkpointPath = options.checkpointPath
 
-  const suite = JSON.parse(readFileSync(suitePath, 'utf-8')) as BenchmarkSuite
+  // Use validateBenchmarkSuite to map held_out -> heldOut (as replay.ts does).
+  const { parseBenchmarkSuite } = await import('./surface-spec.js')
+  const rawSuite = JSON.parse(readFileSync(suitePath, 'utf-8'))
+  const validated = parseBenchmarkSuite(JSON.stringify(rawSuite))
+  const suite = validated.valid && validated.value ? validated.value : (rawSuite as BenchmarkSuite)
   // Cover both dev and held-out tasks.
-  const allTasks = [...(suite.tasks ?? []), ...(suite.heldOut ?? [])]
+  const heldOut = suite.heldOut ?? (rawSuite as { held_out?: BenchmarkSuite['heldOut'] }).held_out ?? []
+  const allTasks = [...(suite.tasks ?? []), ...heldOut]
+
+  const fingerprint = JSON.stringify({ suitePath, specPath, runsPerTask })
 
   // Load checkpoint if resuming.
-  let checkpoint: { tasks?: Record<string, CalibrationRun[]> } = {}
+  let savedRuns: Record<string, CalibrationRun[]> = {}
   if (resume && checkpointPath) {
     try {
       const raw = readFileSync(checkpointPath, 'utf-8')
-      const parsed = JSON.parse(raw)
-      if (parsed && typeof parsed === 'object') {
-        checkpoint = parsed as { tasks?: Record<string, CalibrationRun[]> }
+      const parsed = JSON.parse(raw) as { fingerprint?: string; tasks?: Record<string, CalibrationRun[]> }
+      if (parsed && typeof parsed === 'object' && parsed.fingerprint === fingerprint) {
+        if (parsed.tasks && typeof parsed.tasks === 'object') {
+          savedRuns = parsed.tasks
+        }
       }
     } catch {
-      checkpoint = {}
+      savedRuns = {}
     }
   }
-  const savedRuns: Record<string, CalibrationRun[]> = (checkpoint.tasks && typeof checkpoint.tasks === 'object')
-    ? checkpoint.tasks : {}
 
   const taskCalibrations: TaskCalibration[] = []
 
   const persist = () => {
     if (!checkpointPath) return
-    try {
-      const payload = {
-        tasks: savedRuns,
-        runsPerTask,
-        timestamp: new Date().toISOString(),
-      }
-      writeFileSync(checkpointPath, JSON.stringify(payload, null, 2), 'utf-8')
-    } catch {
-      // Best-effort persistence; never fail calibration on save errors.
+    const payload = {
+      fingerprint,
+      tasks: savedRuns,
+      runsPerTask,
+      timestamp: new Date().toISOString(),
     }
+    writeFileSync(checkpointPath, JSON.stringify(payload, null, 2), 'utf-8')
   }
 
   for (const task of allTasks) {
@@ -191,7 +187,6 @@ export async function calibrate(options: CalibrationOptions): Promise<Calibratio
       runs: trimmed.length,
       passRate,
       passRateVariance,
-      variance: passRateVariance,
       s0,
       c0,
       delta,
