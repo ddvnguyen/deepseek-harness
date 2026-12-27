@@ -94,6 +94,37 @@ it('updates the last matching named override and leaves mismatched names untouch
   expect(loadOptionalPatches('test', profile.patchPath)).toHaveLength(3)
 })
 
+it('applies an optional patch to a present target without leaking the flag', () => {
+  const warnings: string[] = []
+  const warn = (...args: unknown[]) => { warnings.push(args.map(String).join(' ')) }
+  const result = applyEntryPatches([{ id: 'tool', name: 'package' }], [
+    { id: 'tool', disabled: true, optional: true },
+  ], warn)
+  expect(warnings).toEqual([])
+  expect(result.data).toEqual([{ id: 'tool', name: 'package', disabled: true }])
+})
+
+it('skips optional patches whose target is absent without warning', () => {
+  const warnings: string[] = []
+  const warn = (...args: unknown[]) => { warnings.push(args.map(String).join(' ')) }
+  const result = applyEntryPatches([{ id: 'tool', name: 'package' }], [
+    { id: 'missing', disabled: true, optional: true },
+    { id: 'missing-group', insert: [{ id: 'child', name: 'package' }], optional: true },
+  ], warn)
+  expect(warnings).toEqual([])
+  expect(result.data).toEqual([{ id: 'tool', name: 'package' }])
+})
+
+it('still warns for a missing patch target without the optional flag', () => {
+  const warnings: string[] = []
+  const warn = (...args: unknown[]) => { warnings.push(args.map(String).join(' ')) }
+  applyEntryPatches([{ id: 'tool', name: 'package' }], [
+    { id: 'missing', disabled: true },
+  ], warn)
+  expect(warnings).toHaveLength(1)
+  expect(warnings[0]).toContain('not found')
+})
+
 it('removes or omits a plain switch that restates the bundle layers', async () => {
   const profile = await fixture('# personal configuration\n- id: other\n  disabled: true\n- id: tool\n  disabled: true\n', [TOOL])
   expect(await writePluginEnabled(profile, 'tool', 'package', true)).toBe(true)

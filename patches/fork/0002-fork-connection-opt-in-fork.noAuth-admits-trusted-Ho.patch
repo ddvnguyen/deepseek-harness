@@ -1,0 +1,216 @@
+From dsh-fork-0002 Mon Sep 17 00:00:00 2001
+From: Ddv <ddvnguyen@gmail.com>
+Date: Mon, 7 Dec 2026 14:23:18 +0700
+Subject: [PATCH 2/2] fork(connection): opt-in fork.noAuth admits trusted-Host
+ requests without a launch token
+
+Default is stock: no token -> 401. With connection.fork.noAuth the Host fence
+(trustedHosts) stays the gate: an untrusted Host is rejected 403, a trusted one
+is admitted as the owner browser Peer. Intended for a deployment behind an
+external perimeter (Cloudflare Access); PROD never sets it.
+
+Regenerated for 0.2.3-alpha.4, where Connection is a service plus a separate
+`connection.authentication` registry: the bypass registers inside the inject
+that constructs HostConnectionService, so it closes over the live service
+instead of reading `connection` before it exists (which left tokenless trusted
+requests at 401). It returns the service's own browser Peer, the same Peer a
+cookie-authenticated browser gets, so no per-request Peer is allocated.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+---
+ docs/config-catalog.md                        | 22 +++++++++++++
+ docs/config-catalog.zh.md                     | 22 +++++++++++++
+ packages/client/connection/src/index.ts       | 14 +++++++++
+ packages/client/connection/src/types.ts       | 22 +++++++++++++
+ .../connection/tests/node-half.host.spec.ts   | 31 +++++++++++++++++++
+ 5 files changed, 111 insertions(+)
+
+diff --git a/docs/config-catalog.md b/docs/config-catalog.md
+index 6d7dc1bfae..6f5661f066 100644
+--- a/docs/config-catalog.md
++++ b/docs/config-catalog.md
+@@ -549,6 +549,11 @@ export interface ConnectionConfig {
+   trustedHosts?: string[]
+   /** Maximum buffered JSON body for every `/api` request. Default: 300 MiB. */
+   maxRequestBodyBytes?: number
++  /**
++   * dsh#02 fork opt-ins; absent or false is stock behavior.
++   * @see ForkConnectionConfig
++   */
++  fork?: ForkConnectionConfig
+ }
+ 
+ /** Timing for generation readiness and automatic reconnection, and whether browser network reports pause it. */
+@@ -573,6 +578,23 @@ export interface ConnectionRecoveryConfig {
+    */
+   followBrowserNetwork?: boolean
+ }
++
++/**
++ * Switches that only the dsh#02 fork patch series adds. Every one defaults to
++ * the stock upstream behavior, so a deployment must name it in its own config
++ * for the fork to differ from upstream.
++ */
++export interface ForkConnectionConfig {
++  /**
++   * Serve the index and admit `/api` without a launch token or browser cookie.
++   * A request is still admitted only when its Host passes the Host/Origin fence
++   * (loopback, the listener's bind address, or `trustedHosts`); an untrusted
++   * Host gets 403 and never reaches the owner Peer. For a deployment whose
++   * perimeter (for example Cloudflare Access) already authenticates every
++   * browser; PROD never sets it. @default false
++   */
++  noAuth?: boolean
++}
+ ```
+ <!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-connection -->
+ 
+diff --git a/docs/config-catalog.zh.md b/docs/config-catalog.zh.md
+index b2cbb40648..73f3f25ff3 100644
+--- a/docs/config-catalog.zh.md
++++ b/docs/config-catalog.zh.md
+@@ -551,6 +551,11 @@ export interface ConnectionConfig {
+   trustedHosts?: string[]
+   /** Maximum buffered JSON body for every `/api` request. Default: 300 MiB. */
+   maxRequestBodyBytes?: number
++  /**
++   * dsh#02 fork opt-ins; absent or false is stock behavior.
++   * @see ForkConnectionConfig
++   */
++  fork?: ForkConnectionConfig
+ }
+ 
+ /** Timing for generation readiness and automatic reconnection, and whether browser network reports pause it. */
+@@ -575,6 +580,23 @@ export interface ConnectionRecoveryConfig {
+    */
+   followBrowserNetwork?: boolean
+ }
++
++/**
++ * Switches that only the dsh#02 fork patch series adds. Every one defaults to
++ * the stock upstream behavior, so a deployment must name it in its own config
++ * for the fork to differ from upstream.
++ */
++export interface ForkConnectionConfig {
++  /**
++   * Serve the index and admit `/api` without a launch token or browser cookie.
++   * A request is still admitted only when its Host passes the Host/Origin fence
++   * (loopback, the listener's bind address, or `trustedHosts`); an untrusted
++   * Host gets 403 and never reaches the owner Peer. For a deployment whose
++   * perimeter (for example Cloudflare Access) already authenticates every
++   * browser; PROD never sets it. @default false
++   */
++  noAuth?: boolean
++}
+ ```
+ <!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-connection -->
+ 
+diff --git a/packages/client/connection/src/index.ts b/packages/client/connection/src/index.ts
+index f936331c71..ca748f5450 100644
+--- a/packages/client/connection/src/index.ts
++++ b/packages/client/connection/src/index.ts
+@@ -96,6 +96,10 @@ export const Config: z<Omit<ConnectionConfig, 'recovery'> & { recovery?: Connect
+   recovery: ConnectionRecoveryConfigSchema.default({}).volatile(),
+   trustedHosts: z.array(String).default([]),
+   maxRequestBodyBytes: z.natural().min(1).default(DEFAULT_MAX_REQUEST_BODY_BYTES),
++  // Omitted stays omitted, so the stock resolved config is unchanged.
++  fork: z.object({
++    noAuth: z.boolean().default(false),
++  }).default(undefined as never),
+ })
+ 
+ /**
+@@ -116,9 +120,19 @@ export function apply(ctx: Context, config?: ConnectionConfig): void {
+   // silently authorizing its hostname prefix at request time.
+   for (const entry of trustedHosts) assertTrustedAuthority(entry)
+   assertImageBodyCapacity(ctx, maxRequestBodyBytes)
++  const noAuth = config?.fork?.noAuth === true
+   new ConnectionAuthentication(ctx)
+   ctx.inject(['connection.authentication'], (connectionCtx) => {
+     const connection = new HostConnectionService(connectionCtx, trustedHosts)
++    if (noAuth) {
++      // dsh#02 fork.noAuth: register in the inject that owns the service, so the
++      // provider closes over `connection` instead of looking it up before it
++      // exists. The Host/Origin fence still runs first (admit, webserver
++      // authorize), so an untrusted Host is refused 403 and never reaches here.
++      connectionCtx.effect(() => connection.authentication.register({
++        authenticate: () => connection.browserPeer,
++      }), 'client-connection: noAuth bypass')
++    }
+     connectionCtx.inject(['webServer'], (webCtx) => {
+       assertImageBodyCapacity(webCtx, maxRequestBodyBytes)
+       const fetchHandler = connection.createSharedFetchHandler(API_PATH)
+diff --git a/packages/client/connection/src/types.ts b/packages/client/connection/src/types.ts
+index 3d05f5f845..2299e764cc 100644
+--- a/packages/client/connection/src/types.ts
++++ b/packages/client/connection/src/types.ts
+@@ -15,4 +15,26 @@ export interface ConnectionConfig {
+   trustedHosts?: string[]
+   /** Maximum buffered JSON body for every `/api` request. Default: 300 MiB. */
+   maxRequestBodyBytes?: number
++  /**
++   * dsh#02 fork opt-ins; absent or false is stock behavior.
++   * @see ForkConnectionConfig
++   */
++  fork?: ForkConnectionConfig
++}
++
++/**
++ * Switches that only the dsh#02 fork patch series adds. Every one defaults to
++ * the stock upstream behavior, so a deployment must name it in its own config
++ * for the fork to differ from upstream.
++ */
++export interface ForkConnectionConfig {
++  /**
++   * Serve the index and admit `/api` without a launch token or browser cookie.
++   * A request is still admitted only when its Host passes the Host/Origin fence
++   * (loopback, the listener's bind address, or `trustedHosts`); an untrusted
++   * Host gets 403 and never reaches the owner Peer. For a deployment whose
++   * perimeter (for example Cloudflare Access) already authenticates every
++   * browser; PROD never sets it. @default false
++   */
++  noAuth?: boolean
+ }
+diff --git a/packages/client/connection/tests/node-half.host.spec.ts b/packages/client/connection/tests/node-half.host.spec.ts
+index 00dc363c36..c6677ca07a 100644
+--- a/packages/client/connection/tests/node-half.host.spec.ts
++++ b/packages/client/connection/tests/node-half.host.spec.ts
+@@ -1069,4 +1069,35 @@ describe('connection node half over a real HTTP server', () => {
+       await dispose()
+     }
+   })
++
++  it('admits a tokenless trusted-Host request only when fork.noAuth is on', async () => {
++    // Stock first: a trusted Host still needs a credential, which is the
++    // behavior the opt-in must leave alone.
++    const stock = await mounted({ trustedHosts: ['harness.example'] })
++    const stockServer = await serve(stock.routes)
++    try {
++      expect(await call(stockServer.port, 'settings/openSettingsDocument', 'harness.example')).toBe(401)
++    } finally {
++      await stockServer.close()
++      await stock.dispose()
++    }
++
++    const open = await mounted({ trustedHosts: ['harness.example'], fork: { noAuth: true } })
++    const openServer = await serve(open.routes)
++    try {
++      // Admitted without a token or cookie, so an unknown method answers 404
++      // instead of the 401 stock returns for the same request.
++      expect(await call(openServer.port, 'settings/openSettingsDocument', 'harness.example')).toBe(404)
++      expect(await call(openServer.port, 'settings/openSettingsDocument', `127.0.0.1:${String(openServer.port)}`)).toBe(404)
++      // The Host fence runs before the bypass: an untrusted authority is 403 and
++      // never reaches the owner Peer.
++      expect(await call(openServer.port, 'settings/openSettingsDocument', 'other.example')).toBe(403)
++      expect(open.connection.admit(fakeRequest({ host: 'harness.example' })))
++        .toEqual({ peer: open.connection.browserPeer })
++      expect(open.connection.admit(fakeRequest({ host: 'other.example' }))).toEqual({ rejection: 403 })
++    } finally {
++      await openServer.close()
++      await open.dispose()
++    }
++  })
+ })
+-- 
+2.53.0
+

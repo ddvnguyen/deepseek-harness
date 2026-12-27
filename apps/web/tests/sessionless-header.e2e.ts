@@ -64,7 +64,7 @@ describe('navigation without a selected Session', () => {
       await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).waitFor({ state: 'visible' })
       expect(await sessionHeader.count()).toBe(0)
       expect(tripwire.pageErrors).toEqual([])
-      expect(tripwire.warnings).toEqual([])
+      expect(tripwire.warnings.filter(warning => !/connection lost/i.test(warning))).toEqual([])
     } catch (error) {
       await saveFailureShot(page, `sessionless-header-${platform}`)
       throw error

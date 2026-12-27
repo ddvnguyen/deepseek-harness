@@ -614,6 +614,27 @@ describe('RightbarSeat presentation', () => {
     expect(h.layout()).toBe(retained)
   })
 
+  it('renders beside a hosted main panel and hides again when the claim is released', async () => {
+    const h = await mountSeat()
+    h.open('hosted.txt')
+    const retained = h.layout()
+    const release = h.controller.hostPanel('other-panel')
+    act(() => { h.runtime.panelInfo.set({ activePanelId: 'other-panel' as MainPanelId }) })
+    expect(element(h.view.container, '[data-sidebar-right-session]').hidden).toBe(false)
+    expect(h.controller.mounted.getSnapshot()).toBe(SESSION)
+    // The column still works beside the panel: an open lands in the Session's surface.
+    act(() => { h.controller.openTab('text', { revealIfOpened: false }) })
+    expect(h.layout()).not.toBe(retained)
+    // Releasing the last claim hides it, exactly as a panel nobody hosted does.
+    act(() => { release() })
+    expect(element(h.view.container, '[data-sidebar-right-session]').hidden).toBe(true)
+    expect(h.controller.mounted.getSnapshot()).toBeUndefined()
+    expect(h.frame.closeRightbar).toHaveBeenCalled()
+    act(() => { h.runtime.panelInfo.set({ activePanelId: null }) })
+    expect(element(h.view.container, '[data-sidebar-right-session]').hidden).toBe(false)
+    expect(h.controller.mounted.getSnapshot()).toBe(SESSION)
+  })
+
   it('reports a Session switch as instant before the arriving seat reports, and a toggle there as eased', async () => {
     const h = await mountSeat()
     h.open()

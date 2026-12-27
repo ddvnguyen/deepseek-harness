@@ -262,7 +262,7 @@ export async function scanSkillRoots(
         if (maxUnits !== undefined && info.size !== undefined) {
           const remainingUnits = Math.max(0, maxUnits - usedUnits)
           if (info.size > remainingUnits) {
-            rootError = `cannot read "${locatorPath}": ${info.size} bytes exceeds the ${remainingUnits}-byte limit`
+            rootError = `cannot read "${locatorPath}": ${info.size} bytes exceeds the ${remainingUnits}-byte limit (skill discovery response exceeds the ${maxUnits}-unit limit)`
             break
           }
         }

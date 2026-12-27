@@ -1,6 +1,6 @@
 - banner:
   - navigation "Session hierarchy": Use read_image to inspect red.png.
-  - text: Minimal mode
+  - text: Minimal mode bili off
   - button "Session panel"
   - button "More actions"
   - button "Open right sidebar"

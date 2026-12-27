@@ -1071,4 +1071,35 @@ describe('connection node half over a real HTTP server', () => {
       await dispose()
     }
   })
+
+  it('admits a tokenless trusted-Host request only when fork.noAuth is on', async () => {
+    // Stock first: a trusted Host still needs a credential, which is the
+    // behavior the opt-in must leave alone.
+    const stock = await mounted({ trustedHosts: ['harness.example'] })
+    const stockServer = await serve(stock.routes)
+    try {
+      expect(await call(stockServer.port, 'settings/openSettingsDocument', 'harness.example')).toBe(401)
+    } finally {
+      await stockServer.close()
+      await stock.dispose()
+    }
+
+    const open = await mounted({ trustedHosts: ['harness.example'], fork: { noAuth: true } })
+    const openServer = await serve(open.routes)
+    try {
+      // Admitted without a token or cookie, so an unknown method answers 404
+      // instead of the 401 stock returns for the same request.
+      expect(await call(openServer.port, 'settings/openSettingsDocument', 'harness.example')).toBe(404)
+      expect(await call(openServer.port, 'settings/openSettingsDocument', `127.0.0.1:${String(openServer.port)}`)).toBe(404)
+      // The Host fence runs before the bypass: an untrusted authority is 403 and
+      // never reaches the owner Peer.
+      expect(await call(openServer.port, 'settings/openSettingsDocument', 'other.example')).toBe(403)
+      expect(open.connection.admit(fakeRequest({ host: 'harness.example' })))
+        .toEqual({ peer: open.connection.browserPeer })
+      expect(open.connection.admit(fakeRequest({ host: 'other.example' }))).toEqual({ rejection: 403 })
+    } finally {
+      await openServer.close()
+      await open.dispose()
+    }
+  })
 })

@@ -589,6 +589,11 @@ export interface ConnectionConfig {
   trustedHosts?: string[]
   /** Maximum buffered JSON body for every `/api` request. Default: 300 MiB. */
   maxRequestBodyBytes?: number
+  /**
+   * dsh#02 fork opt-ins; absent or false is stock behavior.
+   * @see ForkConnectionConfig
+   */
+  fork?: ForkConnectionConfig
 }
 
 /** Timing for generation readiness and automatic reconnection, and whether browser network reports pause it. */
@@ -612,6 +617,23 @@ export interface ConnectionRecoveryConfig {
    * network, such as a page whose Host answers come from the page itself.
    */
   followBrowserNetwork?: boolean
+}
+
+/**
+ * Switches that only the dsh#02 fork patch series adds. Every one defaults to
+ * the stock upstream behavior, so a deployment must name it in its own config
+ * for the fork to differ from upstream.
+ */
+export interface ForkConnectionConfig {
+  /**
+   * Serve the index and admit `/api` without a launch token or browser cookie.
+   * A request is still admitted only when its Host passes the Host/Origin fence
+   * (loopback, the listener's bind address, or `trustedHosts`); an untrusted
+   * Host gets 403 and never reaches the owner Peer. For a deployment whose
+   * perimeter (for example Cloudflare Access) already authenticates every
+   * browser; PROD never sets it. @default false
+   */
+  noAuth?: boolean
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-connection -->
@@ -2793,6 +2815,11 @@ export interface Config {
   compressionLevel?: number
   /** Minimum known response length eligible for gzip; unknown-length streams are eligible. @default 1024 */
   compressionThresholdBytes?: number
+  /**
+   * dsh#02 fork opt-ins; absent or false is stock behavior.
+   * @see ForkConfig
+   */
+  fork?: ForkConfig
 }
 
 /**
@@ -2805,6 +2832,21 @@ export interface TlsConfig {
   certFile: string
   /** Private key file for the chain's leaf certificate; unencrypted PEM. */
   keyFile: string
+}
+
+/**
+ * Switches that only the dsh#02 fork patch series adds. Every one defaults to
+ * the stock upstream behavior, so a deployment must name it in its own config
+ * for the fork to differ from upstream.
+ */
+export interface ForkConfig {
+  /**
+   * Accept the unspecified bind address (`0.0.0.0`, `::`) instead of rejecting
+   * it at load. Binding every interface is safe only behind an external
+   * perimeter and the connection plugin's `trustedHosts` Host fence; PROD never
+   * sets it. @default false
+   */
+  allowWildcardHost?: boolean
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-host-webserver -->
@@ -6794,6 +6836,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@deepseek-ai/dsh-api-remote-access` | — | [`packages/api/remote-access/src/index.ts`](../packages/api/remote-access/src/index.ts) |
 | `@deepseek-ai/dsh-api-remotes` | `typertGateway` | [`packages/api/remotes/src/index.ts`](../packages/api/remotes/src/index.ts) |
 | `@deepseek-ai/dsh-authorization` | `credentials` | [`packages/credentials/authorization/src/index.ts`](../packages/credentials/authorization/src/index.ts) |
+| `@deepseek-ai/dsh-bili-session` | `sessionProjections` | [`packages/session/bili-session/src/index.ts`](../packages/session/bili-session/src/index.ts) |
 | `@deepseek-ai/dsh-browser-use` | — | [`packages/browser-use/browser-use/src/index.ts`](../packages/browser-use/browser-use/src/index.ts) |
 | `@deepseek-ai/dsh-client-commands` | — | [`packages/client/commands/src/index.ts`](../packages/client/commands/src/index.ts) |
 | `@deepseek-ai/dsh-client-config` | — | [`packages/client/config/src/index.ts`](../packages/client/config/src/index.ts) |
