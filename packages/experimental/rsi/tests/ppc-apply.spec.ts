@@ -84,6 +84,8 @@ describe('ppc apply patch', () => {
 
     expect(mocked).not.toHaveBeenCalled()
     expect(result.probes[0]!.anonymized_score).toBe(0)
+    expect(result.winner).toBeUndefined()
+    expect(result.composed_patch).toBeUndefined()
 
     rmSync(dir, { recursive: true, force: true })
   })

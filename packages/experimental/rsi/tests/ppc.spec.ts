@@ -32,10 +32,19 @@ describe('runPPC', () => {
   })
 
   it('evaluates probes and selects winner', async () => {
+    const { mkdtempSync, writeFileSync } = await import('node:fs')
+    const { join } = await import('node:path')
+    const { tmpdir } = await import('node:os')
+    const dir = mkdtempSync(join(tmpdir(), 'ppc-'))
+    const baseSpecPath = join(dir, 'base.json')
+    const taskPath = join(dir, 'task.json')
+    writeFileSync(baseSpecPath, JSON.stringify({ name: 'base', version: '1', surfaces: {}, limits: {} }))
+    writeFileSync(taskPath, JSON.stringify({ id: 'task-1', name: 'T', prompt: 'p', setup: { files: {}, commands: [] }, grader: { type: 'command', command: 'true' }, metrics: [] }))
+
     const config: PPCConfig = {
       k: 3,
-      taskPath: '/nonexistent/task.json',
-      baseSpecPath: '/nonexistent/spec.json',
+      taskPath,
+      baseSpecPath,
       probes: [
         { component: 'dsh_guard', patch: '{"surfaces":{"dsh_guard":{"defaultToolTimeoutMs":2000}}}' },
         { component: 'dsh_compaction', patch: '{"surfaces":{"dsh_compaction":{"toolResultPruner":{"thresholdChars":1000}}}}' },

@@ -50,16 +50,12 @@ function deepMerge(base: Record<string, unknown>, patch: Record<string, unknown>
 }
 
 function applyProbePatch(baseSpecPath: string, patch: string, index: number): string {
-  let base: Record<string, unknown> = {}
-  try {
-    const raw = readFileSync(baseSpecPath, 'utf-8')
-    const parsed = JSON.parse(raw)
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      base = parsed as Record<string, unknown>
-    }
-  } catch {
-    // Base spec unavailable; start from empty.
+  const raw = readFileSync(baseSpecPath, 'utf-8')
+  const parsed = JSON.parse(raw)
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('base spec must be a JSON object')
   }
+  const base: Record<string, unknown> = parsed as Record<string, unknown>
 
   let parsedPatch: unknown
   try { parsedPatch = JSON.parse(patch) } catch {

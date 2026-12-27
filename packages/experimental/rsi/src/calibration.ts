@@ -112,7 +112,7 @@ export async function calibrate(options: CalibrationOptions): Promise<Calibratio
   const rawSuiteText = readFileSync(suitePath, 'utf-8')
   const validated = parseBenchmarkSuite(rawSuiteText)
   if (!validated.valid || !validated.value) {
-    throw new Error('Invalid BenchmarkSuite')
+    throw new Error(`Invalid BenchmarkSuite: ${(validated.errors ?? []).join(', ')}`)
   }
   const suite = validated.value
   // Cover both dev and held-out tasks.
