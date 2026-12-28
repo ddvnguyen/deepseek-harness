@@ -1,8 +1,14 @@
 # DSH deploy - dispatch-only workflow for the fork's own lanes.
 #
-# One workflow, two lanes, both real: x (dsh-x.ddvnguyen.com:3181) and z
-# (dsh-z.ddvnguyen.com:3180). Both are rotating TEST lanes; z is no longer
-# "unarmed" and is deployed exactly like x, with TARGET=z.
+# LIVE DISPATCH IS REFUSED for both lanes (M-1220/M-1231). Lanes moved: z is
+# the dsh-z Incus container on server-01 and x is on server-02 (manual /
+# Owner-approved only). This workflow only reaches server-00 (vm-backup-01),
+# where a deploy would restart retired units. Each job fails on its first
+# step, before any checkout or build; deploy lane z by hand per moct
+# docs/deploy-runbook.md.
+#
+# One workflow, two lanes: x (dsh-x.ddvnguyen.com:3181) and z
+# (dsh-z.ddvnguyen.com:3180), with TARGET=x or TARGET=z.
 #
 # The PROD lane is out of scope for this file: it is the stock upstream harness
 # on :3080, it is reached through the `prod` runner label and the `prod-z`
@@ -51,6 +57,10 @@ jobs:
       LANE: ${{ inputs.lane }}
       DRY_RUN: "0"
     steps:
+      - name: Refuse to deploy a moved lane (M-1220/M-1231)
+        run: |
+          echo "dsh-z runs in the dsh-z Incus container on server-01 and dsh-x on server-02 (manual/Owner-approved only). This workflow only reaches server-00, where a deploy would restart retired units; deploy lane z by hand inside dsh-z (moct docs/deploy-runbook.md)." >&2
+          exit 1
       - name: validate FORK_SHA (strict 40-hex; no untrusted interpolation into shell)
         run: echo "$FORK_SHA" | grep -Eq "^[0-9a-f]{40}$" || { echo "fork_sha must be a full 40-char sha"; exit 4; }
       - name: validate the lane (only the two rotating test lanes; never prod)
@@ -110,6 +120,10 @@ jobs:
       LANE: ${{ inputs.lane }}
       DRY_RUN: "0"
     steps:
+      - name: Refuse to deploy a moved lane (M-1220/M-1231)
+        run: |
+          echo "dsh-z runs in the dsh-z Incus container on server-01 and dsh-x on server-02 (manual/Owner-approved only). This workflow only reaches server-00, where a deploy would restart retired units; deploy lane z by hand inside dsh-z (moct docs/deploy-runbook.md)." >&2
+          exit 1
       - name: validate FORK_SHA (strict 40-hex; no untrusted interpolation into shell)
         run: echo "$FORK_SHA" | grep -Eq "^[0-9a-f]{40}$" || { echo "fork_sha must be a full 40-char sha"; exit 4; }
       - name: validate the lane (only the two rotating test lanes; never prod)
