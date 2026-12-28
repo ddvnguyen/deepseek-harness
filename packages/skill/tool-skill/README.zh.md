@@ -35,12 +35,14 @@ skill 发现、目录更新与显式 skill 调用均使用 Session 的当前工�
 
 ### 挂载与配置
 
-与 skill 注册表和至少一个提供方一起加载该插件。唯一配置项限制目录中渲染的规范化描述长度。
+与 skill 注册表和至少一个提供方一起加载该插件。配置项选择目录呈现方式，并限制渲染的描述长度与查询结果数。
 
 ```yaml
 - name: '@deepseek-ai/dsh-skill'
 - name: '@deepseek-ai/dsh-skill-filesystem'
 - name: '@deepseek-ai/dsh-tool-skill'
+  config:
+    catalogMode: full
 ```
 
 | 字段 | 默认值 | 含义 |
@@ -154,13 +156,13 @@ A user may also invoke a skill directly; its <skill_content> block then appears 
 
 #### KV Cache 影响
 
-初始持久目录追加在现有可重用前缀之后。动态变更作为该目录之后的仅追加历史，因此较早的可重用 token 保持不变，每条新追加的目录和后续轮次都会形成新的后缀。新建或恢复的实例如果 digest 发生变化，可能会从新追加的目录位置起影响缓存重用。
+初始持久目录追加在现有可重用前缀之后。动态变更作为该目录之后的仅追加历史，因此较早的可重用 token 保持不变，每条新追加的目录和后续轮次都会形成新的后缀。新建或恢复的实例如果 digest 发生变化，可能会从新追加的目录位置起影响缓存重用。紧凑模式保持同样的仅追加形态但基线更小；查询结果以工具结果到达，绝不移动前缀。
 
 ### 工具 schema
 
 #### 模型看到什么
 
-模型会看到生成的 [`skill` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-skill)。
+模型会看到生成的 [`skill` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-skill)：`name`（按精确名称加载单个 skill）与 `query`（按名称与描述搜索而不加载）各为可选，每次调用须且仅须提供其一。
 
 #### Token 影响
 
@@ -269,6 +271,7 @@ Load referenced resources only as needed.
 - **目录跟随注册项，而不是模型能调用的工具**——作用域限制了 `skill` 或注册了另一个 `skill` 的 Agent 仍会收到本插件的目录，因此目录中的摘要可能指向该 Agent 无法调用的工具，或指向由另一个插件响应的工具。
 - **本机的 skill 可能隐藏所选宿主上的 skill**——按宿主过滤发生在注册表裁决重名之后，因此当选中的执行宿主是 agent 唯一的机器时，本机上胜出的同名 skill（例如在 preset 作用域中注册的 skill）会把两者都隐藏。在单层内，项目 skill 的优先级高于其他 skill 来源。
 - **正文不做版本化**——仅修改正文不会改变目录 digest，也不会通知模型；后续工具调用会读取提供方的当前内容，而先前工具结果仍是历史事实。
+- **查询搜索是词面匹配，而非语义匹配**——`skill({ query })` 按名称/描述的 token 重叠加子串回退排序；无共享 token 的意译无法命中。
 
 <a id="dev-note"></a>
 ### 开发备注

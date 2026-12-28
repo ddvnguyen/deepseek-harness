@@ -12,6 +12,7 @@ import { renderToolsSdk } from './ts-types.ts'
 import { Config } from './config.ts'
 import { PtcCalls } from './ptc-calls.ts'
 import { CodeResetFailedError } from './errors.ts'
+import { CODEMODE_DISCOVERY_FOOTER, CODEMODE_ONLY_INSTRUCTION, codemodeSdkEntries, resolveNativeTools } from './codemode.ts'
 
 const PTC_ONLY_INSTRUCTION = `\`${RUN_CODE_NAME}\` is the only tool you can call directly — a tool call naming any other tool fails. Reach every tool the SDK declares below from inside the program.`
 
@@ -38,7 +39,8 @@ export interface PtcToolRegistryOptions {
  * Registry with one directly callable program entry. Its registrations and
  * included entries are bindings that programs call through the shared
  * invocation pipeline; they are not entries, so a model-direct call to a
- * binding fails as `UNKNOWN_TOOL`.
+ * binding fails as `UNKNOWN_TOOL`. The exception is a binding named in the
+ * `nativeTools` config, which is also an entry the model calls directly.
  */
 export class PtcToolRegistry implements ToolRegistry {
   /** Program call allowance and concurrency, shared by root and included registries. */
@@ -49,6 +51,7 @@ export class PtcToolRegistry implements ToolRegistry {
   private readonly pipeline: ToolExecutionPipeline
   private readonly calls: PtcCalls
   private readonly entry: ProgramTool
+  private readonly config: Config
 
   /**
    * @param ctx - owning context: policy events, runtime and working-directory lookup, and program cleanup on disposal.
@@ -62,6 +65,7 @@ export class PtcToolRegistry implements ToolRegistry {
   ) {
     const runtime = options.runtime === undefined ? undefined : requireRuntimeLanguage(options.runtime)
     const config = Config(options.config ?? {})
+    this.config = config
     const name = options.name
     this.bindingEntries = new ToolEntries(`PTC registry "${name}"`)
     this.calls = new PtcCalls(ctx)
@@ -100,12 +104,12 @@ export class PtcToolRegistry implements ToolRegistry {
     return this.bindingEntries.include(registry)
   }
 
-  get(name: string): ToolDefinition | undefined {
-    return name === this.entry.name ? this.entry : undefined
+  get(name: string, scope?: ScopeKey): ToolDefinition | undefined {
+    return name === this.entry.name ? this.entry : this.nativeEntries(scope).find(definition => definition.name === name)
   }
 
-  getAll(): readonly ToolDefinition[] {
-    return [this.entry]
+  getAll(scope?: ScopeKey): readonly ToolDefinition[] {
+    return [this.entry, ...this.nativeEntries(scope)]
   }
 
   /**
@@ -138,7 +142,15 @@ export class PtcToolRegistry implements ToolRegistry {
    */
   renderSdk(toolStep: ToolStep): string {
     const runtime = this.options.runtime ?? requirePtcRuntime(this.ctx)
-    return renderToolsSdk(this.bindings(toolStep.agent, toolStep).map(definition => ({
+    const bindings = this.bindings(toolStep.agent, toolStep)
+    // Native tools are declared as their own schemas, so the SDK leaves them out.
+    const native = new Set(resolveNativeTools(bindings, this.config.nativeTools).map(definition => definition.name))
+    const programOnly = bindings.filter(definition => !native.has(definition.name))
+    if (this.config.presentation === 'codemode') {
+      return renderToolsSdk(codemodeSdkEntries(programOnly, this.config.coreTools), runtime.programFormat)
+        + CODEMODE_DISCOVERY_FOOTER
+    }
+    return renderToolsSdk(programOnly.map(definition => ({
       ...projectToolSchema(definition, false),
       output: definition.output.schema,
     })), runtime.programFormat)
@@ -182,7 +194,7 @@ export class PtcToolRegistry implements ToolRegistry {
         name: 'tools:ptc-only',
         order: ctx.systemPrompt.getSectionOrder('PTC_ONLY'),
         interpolate: false,
-        text: ({ toolStep }) => registry.declaredBy(toolStep) ? PTC_ONLY_INSTRUCTION : '',
+        text: ({ toolStep }) => toolStep !== undefined && registry.declaredBy(toolStep) ? registry.onlyInstruction(toolStep) : '',
       })
       yield ctx.systemPrompt.section({
         name: 'tools:sdk',
@@ -191,6 +203,27 @@ export class PtcToolRegistry implements ToolRegistry {
         text: ({ toolStep }) => toolStep !== undefined && registry.declaredBy(toolStep) ? registry.renderSdk(toolStep) : '',
       })
     }, 'ptc-tool-registry.root')
+  }
+
+  private nativeEntries(scope?: ScopeKey): ToolDefinition[] {
+    if (this.config.nativeTools.length === 0) return []
+    return resolveNativeTools(this.bindingEntries.resolveAll(scope), this.config.nativeTools)
+  }
+
+  /**
+   * Directly-callable rule for the `tools:ptc-only` section. With resolved
+   * native tools it names them and points every other tool at its route.
+   */
+  private onlyInstruction(toolStep: ToolStep): string {
+    const codemode = this.config.presentation === 'codemode'
+    const native = resolveNativeTools(this.bindings(toolStep.agent, toolStep), this.config.nativeTools)
+    if (native.length === 0) return codemode ? CODEMODE_ONLY_INSTRUCTION : PTC_ONLY_INSTRUCTION
+    const direct = [RUN_CODE_NAME, ...native.map(definition => definition.name)].map(tool => `\`${tool}\``).join(', ')
+    const declared = native.map(definition => `\`${definition.name}\``).join(', ')
+    const route = codemode
+      ? `The SDK below declares core tools only, excluding ${declared}; reach every other tool from inside the program through the \`codemode\` helpers (\`ALL_TOOLS\`, \`searchTools\`, \`describeTool\`, \`describeNamespace\`, \`api\`).`
+      : 'Reach every other tool the SDK declares below from inside the program.'
+    return `${direct} are the only tools you can call directly — a tool call naming any other tool fails. ${declared} are declared as separate tool schemas. ${route}`
   }
 
   private binding(name: string, scope: ScopeKey | undefined, toolStep: ToolStep | undefined): ToolDefinition | undefined {
