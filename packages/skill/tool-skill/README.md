@@ -35,12 +35,14 @@ Use it when agents should discover and load skills during a session. Skip it whe
 
 ### Mount and configure
 
-Load the plugin together with the skill registry and at least one provider. The only configuration caps the normalized description length rendered in the catalog.
+Load the plugin together with the skill registry and at least one provider. The configuration selects the catalog presentation and caps the rendered description lengths and query results.
 
 ```yaml
 - name: '@deepseek-ai/dsh-skill'
 - name: '@deepseek-ai/dsh-skill-filesystem'
 - name: '@deepseek-ai/dsh-tool-skill'
+  config:
+    catalogMode: full
 ```
 
 | Field | Default | Meaning |
@@ -154,13 +156,13 @@ Repeated input cost scales with skill count and `catalogDescriptionMaxLength`; n
 
 #### KV Cache effect
 
-The initial durable catalog is appended after the existing reusable prefix. Dynamic changes are append-only history after that catalog, so earlier reusable tokens stay intact while each newly appended catalog and later turns form a new suffix. A new or resumed instance with a changed digest may affect cache reuse from the newly appended catalog position.
+The initial durable catalog is appended after the existing reusable prefix. Dynamic changes are append-only history after that catalog, so earlier reusable tokens stay intact while each newly appended catalog and later turns form a new suffix. A new or resumed instance with a changed digest may affect cache reuse from the newly appended catalog position. Compact modes keep the same append-only shape with a smaller floor; query results arrive as tool results and never shift the prefix.
 
 ### Tool schema
 
 #### What the model sees
 
-The model sees the generated [`skill` schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-skill).
+The model sees the generated [`skill` schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-skill): `name` (load one skill by exact name) and `query` (search names and descriptions without loading) are each optional, and exactly one is required per call.
 
 #### Token effect
 
@@ -269,6 +271,7 @@ These limits define when the catalog or the loader is a poor fit. They are curre
 - **The catalog follows the registration, not the tool the model can call** — an Agent whose scope restricts `skill`, or registers a different `skill`, still receives this plugin's catalog, so its summaries can point at a tool the Agent cannot call or that another plugin answers.
 - **A skill of this machine can hide one of the selected host** — the host filter runs after the registry resolves duplicate names, so while a selected execution host is the agent's only machine, a winning same-name skill of this machine, such as one registered in a preset scope, hides both. Project skills outrank the other skill sources within one layer.
 - **Bodies are not versioned** — body-only edits do not change the catalog digest or notify the model; a later tool call reads the current provider content while earlier tool results remain historical facts.
+- **Query search is lexical, not semantic** — `skill({ query })` ranks by name/description token overlap with substring fallback; paraphrases with no shared tokens do not match.
 
 <a id="dev-note"></a>
 ### Dev Note

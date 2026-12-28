@@ -207,12 +207,14 @@ export interface Config {
 export interface Config {
   /**
    * The form this agent's model sees. `native` sends every visible schema,
-   * `ptc` sends only `run_code` plus a generated SDK.
+   * `ptc` sends only `run_code` plus a generated SDK, `codemode` sends
+   * `run_code` plus a core-only SDK with on-demand `codemode` discovery
+   * helpers inside the sandbox.
    * Required rather than defaulted: the deployment default is what a preset
    * without this row already gets, so an omitted value would mean the row was
    * composed for nothing.
    */
-  mode: 'native' | 'ptc'
+  mode: 'native' | 'ptc' | 'codemode'
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-agent-tool-presentation -->
@@ -6017,7 +6019,32 @@ export interface Config {
   maxSubCallsPerMinute: number
   /** Maximum overlapping concurrency-safe program subcalls. */
   maxParallelSubCalls: number
+  /**
+   * Model presentation. `ptc` sends only `run_code` plus a generated SDK for
+   * every visible tool; `codemode` sends `run_code` plus a core-only SDK and
+   * on-demand `codemode` discovery helpers inside the sandbox.
+   */
+  presentation: PtcPresentation
+  /**
+   * Core tool names that stay declared upfront under `codemode` presentation.
+   * Only names present in the visible set are declared; absent names are
+   * omitted. Ignored under `ptc`.
+   */
+  coreTools: string[]
+  /**
+   * Tool names that stay directly callable alongside `run_code` under `ptc`
+   * and `codemode` presentation. Resolved against the visible set in
+   * configured order; absent names are omitted. Resolved tools are declared
+   * as separate schemas and omitted from the upfront `tools:sdk` section.
+   * Defaults to empty (only `run_code` is directly callable); deployments
+   * adopting the codemode control-plane split set the control-plane names
+   * (`ask_user_question`, `exit_plan_mode`, `todo_write`, `skill`).
+   */
+  nativeTools: string[]
 }
+
+/** How the executor presents its tools to the model. */
+export type PtcPresentation = 'ptc' | 'codemode'
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-registry-ptc -->
 
@@ -6053,6 +6080,12 @@ export interface Config {
 export interface Config {
   /** Maximum normalized description length rendered in the session catalog; minimum 3. */
   catalogDescriptionMaxLength?: number
+  /** Model-facing skill catalog presentation mode. */
+  catalogMode?: 'full' | 'compact' | 'names-only'
+  /** Maximum normalized description length rendered in `compact` catalog mode; minimum 3. */
+  catalogCompactMaxLength?: number
+  /** Maximum number of skills returned by the `skill` tool's query search. */
+  catalogSearchLimit?: number
   /** Exact skill names omitted from this tool's catalog, named loads and user invocations. */
   excludedSkills?: string[]
 }

@@ -32,9 +32,13 @@ Add this row to a composition with `dsh-tools` mounted. The plugin installs a PT
   config:
     maxSubCallsPerMinute: 1024
     maxParallelSubCalls: 10
+    presentation: ptc
+    nativeTools: []
 ```
 
 Root `run_code` calls are exclusive and execute serially. `maxParallelSubCalls` limits parallel-safe nested calls within each program and defaults to `10`; it must be a positive integer, with `1` selecting serial execution. Exclusive calls form barriers.
+
+`presentation` selects `ptc` (every visible tool declared upfront) or `codemode` (core tools declared upfront; every other tool discovered on demand through `codemode` helpers inside the sandbox). `coreTools` lists the tool names that stay declared upfront under `codemode` and defaults to the core filesystem/shell/interaction tools plus the skill loader; names absent from the visible set are omitted. Codemode keeps the `ptc` collapse and transport — only `run_code` is directly callable — while the upfront `tools:sdk` section declares core tools plus a short discovery footer. `nativeTools` names tools that stay directly callable alongside `run_code` under either presentation (control-plane tools such as `ask_user_question`, `exit_plan_mode`, `todo_write`, and `skill`); resolved tools are declared as separate schemas and omitted from the upfront `tools:sdk` section, and the `tools:ptc-only` rule and direct-call refusals name them. It defaults to empty.
 
 `maxSubCallsPerMinute` defaults to `1024` and must be a positive integer. Each `run_code` gets `floor(resolved timeoutMs / 60000 × maxSubCallsPerMinute)` tool-call attempts: the default Node timeout of two minutes allows 2048. Runtime defaults and timeout caps apply before this calculation; no deadline means no finite call allowance. This is a total allowance, not a rolling window, so calls may happen in a burst. All tool bindings share the count, including queued calls, invalid arguments, and failed tools. The next attempt terminates the entire program through the runtime abort path, cancels active subcalls, and abandons queued calls before returning `CODE_RUN_FAILED`. As with a timeout, catching a binding error cannot keep the program running; retained runtime state is discarded. Completed tool effects remain, and the next program starts a fresh count.
 
@@ -142,6 +146,36 @@ Fixed per-request cost proportional to the visible definitions. PTC mode trades 
 
 Prefix-stable while the root selection, generated SDK, transport schema, and visible tool set are unchanged. Root or filter changes may invalidate reuse from the first changed prompt or schema token. Changing `maxSubCallsPerMinute` does not change prompt or schema tokens.
 
+### Codemode schema and system prompt
+
+#### What the model sees
+
+Codemode keeps the `ptc` collapse — only the [`run_code` schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-registry-ptc) is directly callable — but the upfront `tools:sdk` section declares only the configured core tools plus a short discovery footer documenting the `codemode` sandbox object. Inside the program, `codemode.ALL_TOOLS()` lists the compact catalog of every bound tool (including omitted non-core and `mcp__*` tools), `codemode.searchTools({ query, limit, namespace? })` ranks tools for a free-text query, `codemode.describeTool({ name })` returns one tool's declaration, `codemode.describeNamespace({ namespace })` returns one namespace's server instructions with its tool list, and `codemode.api(arg)` unifies the lookups. A model-direct call naming an omitted tool still resolves to `UNKNOWN_TOOL` with the `run_code` route, exactly as under `ptc`. With `nativeTools` set, the named control-plane tools join `run_code` as directly callable schemas, the `tools:ptc-only` rule names them, and the upfront SDK omits them.
+
+##### Codemode discovery footer
+
+```markdown
+## On-demand tool discovery (codemode only)
+
+The declarations above cover core tools only. Inside the program a `codemode` object exposes the omitted tools (each call takes one JSON argument):
+
+- `await codemode.ALL_TOOLS()` — compact `{ name, description, namespace }` catalog of every tool bound in this run, including omitted non-core and `mcp__*` tools.
+- `await codemode.searchTools({ query, limit = 8, namespace? })` — relevance-ranked tool names and descriptions for a free-text query, optionally restricted to one namespace.
+- `await codemode.describeTool({ name })` — one tool's full description plus its TypeScript declaration.
+- `await codemode.describeNamespace({ namespace })` — one namespace's server instructions plus its tool list.
+- `await codemode.api(arg)` — unified lookup: a namespace name, a tool name, an array of tool names, or `{ query, namespace?, limit? }`.
+
+Fetch a declaration before calling an omitted tool; the fetched text arrives as a tool result, not as a prompt change.
+```
+
+#### Token effect
+
+Fixed per-request cost proportional to the core tool set plus the discovery footer (roughly one short paragraph), instead of the full visible definitions. Each discovery call pays only for the declarations it fetches, as ordinary tool results. Each `nativeTools` entry adds one directly-callable schema; entries stay out of the SDK text.
+
+#### KV Cache effect
+
+Prefix-stable under the same conditions as PTC mode, with a smaller floor: the upfront section only changes when the presentation selection, core set, or a core declaration changes. Fetched declarations arrive as tool results at the append-only conversation tail and never shift the prefix.
+
 ### Included program tools
 
 #### What the model sees
@@ -166,6 +200,7 @@ These constraints apply to the host integration and accepted calls.
 - **Program Images require attachment path mapping** — the filesystem must map stored host attachments to readable program paths. `fs-ssh` has no such mapping, so read_image and CUA image adaptation rejects in that composition, while value-referenced images stay raw JSON and reach the model as additional context.
 - **No built-in reset control** — the shipped Loader plugin does not expose its registry instance through a service, GUI control or SDK endpoint. Hosts needing reset must construct a `PtcToolRegistry`, mount it with `mountRoot()`, and retain it in their own composition; that integration owns retries after a failed reset.
 - **PTC mode uses TypeScript, and a root presents every tool one way** — PTC execution requires `ctx.ptcRuntime.language === 'typescript'`; a root offers every tool an Agent sees either directly or as SDK bindings, so a program-only tool beside directly called tools needs its own included PTC registry.
+- **Codemode discovery is model-optional, not model-enforced** — the registry denies direct calls to omitted tools but cannot force a program to fetch the declaration first; a model that guesses an omitted tool's arguments instead of calling `describeTool` fails at dispatch and must self-correct from the error. Per-model accuracy under `codemode` versus pruned native execution is still being benchmarked.
 - **PTC mode intermediate values are execution-local and unbounded by bytes** — they cannot be reconstructed from session replay and may exhaust process or worker memory; only the outer `run_code` output has the worker's configurable hard cap.
 - **State depends on the runtime**: Node `per-call` execution starts fresh; the default Node `persistent-in-memory` execution and Script mode with `scriptPersistence: true` retain memory per live Agent. Agent disposal awaits release. Restart and execution failures can clear memory; model-visible guidance explains how to recreate missing variables. Programs and results remain in the Session log, without serializing live objects.
 
