@@ -156,7 +156,8 @@ LANE_PORT="$(printf '%s\n' "$UNIT_EXECSTART" | sed -n 's/.*--port \([^ ]*\).*/\1
 [ -n "$LANE_PORT" ] || LANE_PORT="${PORT:-3180}"
 BASE_URL="http://$LANE_HOST:$LANE_PORT"
 PATCH_FILE="$CLOUDS_ROOT/$SERVICE/data/overlay.yml"
-NODE_BIN="/home/ddv/.nvm/versions/node/v24.15.0/bin/node"
+NODE_BIN="${NODE_BIN:-/home/ddv/.nvm/versions/node/v24.15.0/bin/node}"
+[ -x "$NODE_BIN" ] || NODE_BIN="$(command -v node)" || { echo "no node binary found; set NODE_BIN" >&2; exit 1; }
 
 # --- 0a. dry run: print the plan, change nothing -----------------------------
 # DRY_RUN=1 is a rehearsal that touches nothing: no directory is created, no
