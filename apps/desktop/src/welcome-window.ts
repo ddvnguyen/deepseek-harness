@@ -82,7 +82,7 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
     assertSender(event)
     return operations.analyticsEnabled()
   })
-  ipcMain.handle(WELCOME_IPC.analytics, async (event, eventName: unknown, attributes: unknown) => {
+  ipcMain.handle(WELCOME_IPC.analytics, async (event: IpcMainInvokeEvent, eventName: unknown, attributes: unknown) => {
     assertSender(event)
     if (typeof attributes !== 'object' || attributes === null || Array.isArray(attributes)) throw new Error('desktop welcome: invalid analytics attributes')
     if (eventName === 'auth_page_click' && 'button_name' in attributes && Object.keys(attributes).length === 1
@@ -92,23 +92,23 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
       await operations.analytics?.(eventName, {})
     } else throw new Error('desktop welcome: invalid analytics event')
   })
-  ipcMain.handle(WELCOME_IPC.takeNotice, async (event) => { assertSender(event); return operations.takeNotice() })
-  ipcMain.handle(WELCOME_IPC.saveApiKey, async (event, value: unknown) => {
+  ipcMain.handle(WELCOME_IPC.takeNotice, async (event: IpcMainInvokeEvent) => { assertSender(event); return operations.takeNotice() })
+  ipcMain.handle(WELCOME_IPC.saveApiKey, async (event: IpcMainInvokeEvent, value: unknown) => {
     assertSender(event)
     if (typeof value !== 'string' || !/^[\x21-\x7e]+$/.test(value)) return { ok: false }
     return operations.saveApiKey(value)
   })
-  ipcMain.handle(WELCOME_IPC.skip, async (event) => {
+  ipcMain.handle(WELCOME_IPC.skip, async (event: IpcMainInvokeEvent) => {
     assertSender(event)
     await operations.skip()
   })
-  ipcMain.handle(WELCOME_IPC.start, async (event) => { assertSender(event); return operations.startSignIn() })
-  ipcMain.handle(WELCOME_IPC.cancel, async (event, id: unknown) => {
+  ipcMain.handle(WELCOME_IPC.start, async (event: IpcMainInvokeEvent) => { assertSender(event); return operations.startSignIn() })
+  ipcMain.handle(WELCOME_IPC.cancel, async (event: IpcMainInvokeEvent, id: unknown) => {
     assertSender(event)
     if (typeof id !== 'string') throw new Error('desktop welcome: invalid attempt')
     return operations.cancelSignIn(id as SignInAttemptId)
   })
-  ipcMain.handle(WELCOME_IPC.copyLink, async (event, id: unknown) => {
+  ipcMain.handle(WELCOME_IPC.copyLink, async (event: IpcMainInvokeEvent, id: unknown) => {
     assertSender(event)
     if (typeof id !== 'string') throw new Error('desktop welcome: invalid attempt')
     return operations.copySignInLink(id as SignInAttemptId)
