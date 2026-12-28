@@ -222,6 +222,9 @@ export class PermissionPresetService extends TypertRemoteService {
   private autoAdmit: (() => void) | undefined
   private defaultSettings: () => PermissionSettings
 
+  /** Last value the `defaultPreset` volatile defined; survives unset reads during live re-resolves. */
+  private latchedDefaultPreset: string | undefined
+
   private permissionProjectionHandle: ProjectionHandle<PermissionProjectionState> | undefined
 
   constructor(ctx: Context, config: Config) {
@@ -240,13 +243,21 @@ export class PermissionPresetService extends TypertRemoteService {
       throw new Error('permission: the mounted bash executor does not confine (no sandboxMode) — presets bundle a sandbox mode, so composing this plugin over an unconfined executor is a misconfiguration')
     }
     const inferredDefault = this.derive(EMPTY_KNOBS)
-    const defaultPreset = config.defaultPreset.get() ?? inferredDefault
+    const configuredDefault = config.defaultPreset.get()
+    if (configuredDefault !== undefined) this.latchedDefaultPreset = configuredDefault
+    const defaultPreset = configuredDefault ?? inferredDefault
     if (defaultPreset === CUSTOM_PRESET) {
       throw new Error('permission: composed sandbox and approval defaults match no preset; configure defaultPreset explicitly')
     }
     this.resolve(defaultPreset)
     this.defaultSettings = () => {
-      const defaultPreset = config.defaultPreset.get() ?? inferredDefault
+      // The settings volatile can read as unset during a live config re-resolve
+      // (settings-mirror sync, profile re-read). Latch the last configured value
+      // so a session pinned mid-re-resolve keeps the deployment default instead
+      // of silently downgrading to the composed fallback.
+      const configured = config.defaultPreset.get()
+      if (configured !== undefined) this.latchedDefaultPreset = configured
+      const defaultPreset = configured ?? this.latchedDefaultPreset ?? inferredDefault
       if (!Object.hasOwn(this.presets, defaultPreset)) throw new Error(`permission: unknown default preset "${defaultPreset}"`)
       return { defaultPreset }
     }

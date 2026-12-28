@@ -479,6 +479,15 @@ describe('new-session default', () => {
     })
   })
 
+  it('keeps the last configured default when a live re-resolve reads it as unset', async () => {
+    const ctx = await mountedStore()
+    await configurations.get(ctx)!.update({ defaultPreset: 'danger-full-access' })
+    expect(ctx.permissionPresets.defaultPreset).toBe('danger-full-access')
+
+    await configurations.get(ctx)!.replace({})
+    expect(ctx.permissionPresets.defaultPreset).toBe('danger-full-access')
+  })
+
   it('fails to read a stored default outside the configured preset table until it is repaired', async () => {
     const ctx = await mountedStore()
     await mountAuto(ctx)
