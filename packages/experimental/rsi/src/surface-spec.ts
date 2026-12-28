@@ -501,6 +501,12 @@ function validateModelPin(input: unknown, errors: string[]): ModelPin | undefine
   return ok ? pin : undefined
 }
 
+/**
+ * Validate a SurfaceSpec.
+ *
+ * @param input - Unknown input to validate.
+ * @returns ValidationResult with typed value if valid, or error messages.
+ */
 export function validateSurfaceSpec(input: unknown): ValidationResult<SurfaceSpec> {
   const errors: string[] = []
 
