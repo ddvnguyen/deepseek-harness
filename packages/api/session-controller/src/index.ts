@@ -156,6 +156,10 @@ export class SessionController extends TypertRemoteService {
   static Config: z<Config, ResolvedConfig> = z.object({
     nativeOpen: z.boolean(),
     listWorkSliceMs: z.natural().min(1).default(16),
+    /** Milliseconds an idle non-running agent may stay resident before disposal. */
+    agentIdleTtlMs: z.natural().min(1).default(10 * 60 * 1000),
+    /** Maximum number of resident agents to keep; least-recently-used idle agents are evicted first. */
+    agentMaxActive: z.natural().min(1).default(64),
   })
 
   private historyController!: HistoryController
@@ -193,7 +197,10 @@ export class SessionController extends TypertRemoteService {
   protected async [Service.init](): Promise<void> {
     const ctx = this.ctx
     ctx.typert.resources.register('session', { resolve: resolveSessionResource })
-    this.agents = new ApiSessionAgentController(ctx)
+    this.agents = new ApiSessionAgentController(ctx, {
+      idleTtlMs: SessionController.Config(config).agentIdleTtlMs,
+      maxActiveAgents: SessionController.Config(config).agentMaxActive,
+    })
     this.agents.initialize()
     this.commands = new SessionCommandController(ctx, this.agents, process.cwd())
     ctx.effect(() => ctx.fileUploads.registerAgentResolver(async (sessionId) => {
