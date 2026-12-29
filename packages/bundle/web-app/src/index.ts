@@ -228,7 +228,11 @@ export function apply(ctx: Context, config: Config): void {
         const authenticatedUrl = connectionCtx.connection.authenticatedUrl(webUrl)
         ANNOUNCED_ROOTS.add(connectionCtx.root)
         if (config.printUrl) {
-          console.log(`dsh web: ${authenticatedUrl}`)
+          // The process launch token authenticates the initial browser handoff.
+          // It must never be written to stdout/stderr or a host journal, so
+          // log only the clean application URL here; openBrowser keeps using
+          // the authenticated URL below.
+          console.log(`dsh web: ${webUrl}`)
         }
         if (handoffBrowser) {
           console.log('dsh web: opening the default browser; pass --no-open to disable')
