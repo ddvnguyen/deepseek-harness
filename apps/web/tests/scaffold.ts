@@ -1678,7 +1678,7 @@ export async function readPersistedEvents(scaffold: WebScaffold, id: SessionId):
  * closing quote or line end, where the bucket is always last.
  */
 const ARIA_AGE =
-  /(?:\b(?:now|\d+min|\d+m ago|\d+h(?: ago)?|\d+d(?: ago)?|\d+mo(?: ago)?|\d+y(?: ago)?)|刚刚|\d+分钟前?|\d+小时前?|\d+天前?|\d+个月前?|\d+年前?)(?="|$)/gm
+  /(?:\b(?:now|\d+min|\d+m ago|\d+h(?: ago)?|\d+d(?: ago)?|\d+mo(?: ago)?|\d+y(?: ago)?)|刚刚|\d+ ?分钟前?|\d+ ?小时前?|\d+ ?天前?|\d+ ?个月前?|\d+ ?年前?)(?="|$)/gm
 
 function normalizeAria(snapshot: string, workspaceCwd: string, age: boolean): string {
   // The session heading renders the workspace's basename, not the full
