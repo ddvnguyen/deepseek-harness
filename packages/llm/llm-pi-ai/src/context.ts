@@ -34,11 +34,9 @@ function toolResultOf(
   toolNames: Map<ToolCallId, string>,
   content: string | (TextContent | ImageContent)[],
 ): PiMessage {
-  const resolvedContent = typeof content === 'string'
+  const resolvedContent: (TextContent | ImageContent)[] = typeof content === 'string'
     ? [{ type: 'text', text: content || '(no output)' }]
-    : (Array.isArray(content) && content.length === 0
-        ? [{ type: 'text', text: '(no output)' }]
-        : content)
+    : content
   return {
     role: 'toolResult',
     toolCallId: message.toolCallId,
@@ -373,7 +371,7 @@ async function toPiContextWithImages(
       continue
     }
     const content = userContent(message.content, requestImages, resolveImageAccess)
-    const hasContent = typeof content === 'string' ? content.length > 0 : content.length > 0
+    const hasContent = content.length > 0
     if (!hasContent) continue
     messages.push({ role: 'user', content, timestamp: 0 })
   }
