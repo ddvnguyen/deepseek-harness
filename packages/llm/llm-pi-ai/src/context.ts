@@ -34,13 +34,16 @@ function toolResultOf(
   toolNames: Map<ToolCallId, string>,
   content: string | (TextContent | ImageContent)[],
 ): PiMessage {
+  const resolvedContent = typeof content === 'string'
+    ? [{ type: 'text', text: content || '(no output)' }]
+    : (Array.isArray(content) && content.length === 0
+        ? [{ type: 'text', text: '(no output)' }]
+        : content)
   return {
     role: 'toolResult',
     toolCallId: message.toolCallId,
     toolName: toolNames.get(message.toolCallId) ?? 'unknown',
-    content: typeof content === 'string'
-      ? [{ type: 'text', text: content || '(no output)' }]
-      : content,
+    content: resolvedContent,
     isError: message.isError ?? false,
     timestamp: 0,
   }
@@ -251,7 +254,9 @@ function textOnlyContext(options: GenerateOptions, onReplayDegrade?: (reason: st
       messages.push(toolResultOf(message, toolNames, flattenText(message)))
       continue
     }
-    messages.push({ role: 'user', content: flattenText(message), timestamp: 0 })
+    const userText = flattenText(message)
+    if (userText.length === 0) continue
+    messages.push({ role: 'user', content: userText, timestamp: 0 })
   }
   return piContext(split.systemPrompt, options, messages)
 }
@@ -368,6 +373,8 @@ async function toPiContextWithImages(
       continue
     }
     const content = userContent(message.content, requestImages, resolveImageAccess)
+    const hasContent = typeof content === 'string' ? content.length > 0 : content.length > 0
+    if (!hasContent) continue
     messages.push({ role: 'user', content, timestamp: 0 })
   }
 
