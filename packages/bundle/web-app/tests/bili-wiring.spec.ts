@@ -3,7 +3,7 @@
  *  compaction-off rows overridden so OFF sessions keep native compaction; the
  *  pinned billion-context build carries the fork per-session bypass. */
 
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { applyEntryPatches } from '@deepseek-ai/cordis-plugin-include'
 import { loadOverlayPatches } from '@deepseek-ai/dsh-app-boot'
@@ -74,9 +74,12 @@ describe('web bundle bili wiring', () => {
     // The pnpm patch must land in the installed tarball: without bypassFor the
     // OFF lane still traverses the proxy. Both dist halves are required — the
     // intercept consults the hook and dsh-native arms it from biliContext.
-    const chunk = readFileSync(fileURLToPath(new URL('../node_modules/billion-context/dist/chunks/bili-EGGH6GYG.js', import.meta.url)), 'utf8')
+    // The intercept chunk is content-hashed; locate it by the patched symbol.
+    const chunksDir = fileURLToPath(new URL('../node_modules/billion-context/dist/chunks/', import.meta.url))
+    const chunkName = readdirSync(chunksDir).find(name =>
+      name.endsWith('.js') && readFileSync(fileURLToPath(new URL(`../node_modules/billion-context/dist/chunks/${name}`, import.meta.url)), 'utf8').includes('state.bypassFor'))
+    expect(chunkName, 'expected a billion-context chunk containing the patched state.bypassFor hook').toBeTruthy()
     const native = readFileSync(fileURLToPath(new URL('../node_modules/billion-context/dist/agent/dsh-native.js', import.meta.url)), 'utf8')
-    expect(chunk).toContain('state.bypassFor')
     expect(native).toContain('state.bypassFor=()=>sessionBiliBypassed(ctx)')
     expect(native).toContain('biliContextService')
   })

@@ -115,6 +115,9 @@ function service(ctx: Context): TestCompactionEngine {
     retainTokens: 180,
     headroomTokens: 0,
     maxTokens: 8192,
+    // The fixture's 1k-token window leaves a 375-token summary cap; keep the
+    // required minimum below it so the engine accepts the policy.
+    minSummaryTokens: 64,
   })
 }
 

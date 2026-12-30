@@ -20,6 +20,7 @@ it('reports the automatic fullscreen rule of its frame width with no Session vie
   const props = {
     usePanelInfo: (selector: (info: { activePanelId: null }) => unknown) => selector({ activePanelId: null }),
     useViews: (selector: (views: readonly never[]) => unknown) => selector([]),
+    useHostedPanels: (selector: (panels: ReadonlySet<string>) => unknown) => selector(new Set<string>()),
     mountView: () => () => {},
     reportAutoFullscreen,
     width: 420,

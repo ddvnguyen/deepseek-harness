@@ -5,19 +5,18 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
-import type { Agent, AgentFactory } from '@deepseek-ai/dsh-agent'
+import type { Agent, AgentFactory, AgentSetup } from '@deepseek-ai/dsh-agent'
 import BiliContextService from '@deepseek-ai/dsh-bili-session'
-import { SESSION_FORMAT_VERSION, SessionId, SessionLogOffset, SessionSeq } from '@deepseek-ai/dsh-session'
-import { prepareStoredSession } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { buildSessionHeader, SESSION_FORMAT_VERSION, SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
+import { prepareStoredSession, registerTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
 import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
-import { SessionPersistenceNotFoundError } from '@deepseek-ai/dsh-session-persistence'
-import type { SessionAccess, SessionHandle } from '@deepseek-ai/dsh-session-persistence'
 import SessionStore from '@deepseek-ai/dsh-session-store'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { Session, SessionEvent, SessionHeader } from '@deepseek-ai/dsh-session'
+import type { SessionData } from '@deepseek-ai/dsh-session-data'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createSessionTestRemote, testSessionPersistence } from './test-remote.ts'
+import { createSessionTestRemote, mountTestPersistence, storeSession } from './test-remote.ts'
 
 const contexts: Context[] = []
 const tempDirs: string[] = []
@@ -27,7 +26,7 @@ afterEach(async () => {
 })
 
 function stubAgent(session: Session): Agent {
-  return { id: session.id, session, status: 'idle' } as Agent
+  return { id: session.id, session, status: 'idle' } as unknown as Agent
 }
 
 /** A stored Session the persistence double serves until an Agent resumes it. */
@@ -50,48 +49,23 @@ async function harness(options: HarnessOptions = {}) {
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(AgentRegistry)
-  // A private mutable copy, so sessions created or appended here are visible to later reads.
+  await mountTestPersistence(ctx)
   const seeded = typeof options.stored === 'function' ? options.stored(cwd) : options.stored ?? new Map<SessionId, StoredSession>()
-  const stored = new Map([...seeded].map(([id, record]) => [id, { header: record.header, events: [...record.events] }]))
+  for (const record of seeded.values()) await storeSession(ctx, record.header, record.events)
   const resumed: SessionId[] = []
-  const handle = (record: { header: SessionHeader; events: SessionEvent[] }, access: SessionAccess): SessionHandle => ({
-    id: record.header.id,
-    header: record.header,
-    inheritedEventCount: SessionLogOffset(0),
-    access,
-    read: () => Promise.resolve({ eventState: 'detached', events: structuredClone(record.events) }),
-    append: (events) => {
-      record.events.push(...events)
-      return Promise.resolve()
-    },
-    flush: () => Promise.resolve(),
-    close: () => Promise.resolve(),
-    [Symbol.asyncDispose]: () => Promise.resolve(),
-  })
-  ctx.provide('sessionPersistence', testSessionPersistence(ctx, {
-    list: () => Promise.resolve([...stored.values()].map(record => record.header)),
-    create: (header: SessionHeader) => {
-      const record = { header, events: new Array<SessionEvent>() }
-      stored.set(header.id, record)
-      return Promise.resolve(handle(record, 'write'))
-    },
-    open: (id: SessionId, access: SessionAccess) => {
-      const record = stored.get(id)
-      return record === undefined
-        ? Promise.reject(new SessionPersistenceNotFoundError(id))
-        : Promise.resolve(handle(record, access))
-    },
-  }) as never)
-  const workspace = { id: 'workspace-1', path: cwd, sessionIds: [], attachSession: () => Promise.resolve() }
+  const workspace = { id: 'workspace-1', defaultEnvironmentId: 'environment-1', path: cwd, sessionIds: [], attachSession: () => Promise.resolve() }
   ctx.provide('workspaceRegistry', {
     get: (id: WorkspaceId) => id === 'workspace-1' ? workspace : undefined,
     list: () => [workspace],
     archivedSessionIds: [],
+    environments: { mainDirectory: () => cwd },
   } as never)
 
+  /** Enter the Session for setup, then announce creation as the Agent factory does; disposal releases its data. */
   const publish = async (
     session: Session,
-    setup: Parameters<AgentFactory['createAgent']>[1]['setup'],
+    data: SessionData,
+    setup: AgentSetup | undefined,
   ): Promise<{ agent: Agent; dispose: () => Promise<void> }> => {
     const agent = stubAgent(session)
     ;(agent as { ctx?: Context }).ctx = ctx
@@ -100,25 +74,30 @@ async function harness(options: HarnessOptions = {}) {
       ctx.sessions.announce(session)
       const commit = await setup?.(ctx, agent)
       commit?.commit()
-      const unregister = await ctx.agents.register(agent)
-      return { agent, dispose: async () => { await unregister(); await detach() } }
+      const unregister = await registerTestAgent(ctx, agent)
+      return { agent, dispose: async () => { await unregister(); await detach(); await data.close() } }
     } catch (error) {
       await detach()
+      await data.close()
       throw error
     }
   }
   const factory: AgentFactory = {
-    async createAgent(_ownerCtx, create) {
-      const data = await ctx.sessionData.create(create.sessionId, create.meta)
-      return publish(prepareStoredSession(ctx, data, { mode: 'create' }), create.setup)
-    },
-    async resume(_ownerCtx, resume) {
-      const id = resume.resumeSessionId
+    async start(_ownerCtx, request) {
+      if (request.kind === 'data') throw new Error('createFromData is not used by these tests')
+      if (request.kind === 'create') {
+        const data = await ctx.sessionData.create(buildSessionHeader(request.sessionId, request.meta ?? {}))
+        const session = prepareStoredSession(ctx, data, { mode: 'create' })
+        await data.flush()
+        return publish(session, data, request.setup)
+      }
+      const id = request.sessionId
       resumed.push(id)
       const data = await ctx.sessionData.open(id, { mode: 'write' })
-      return publish(prepareStoredSession(ctx, data, { mode: 'restore' }), resume.setup)
+      const session = prepareStoredSession(ctx, data, { mode: 'restore' })
+      await data.flush()
+      return publish(session, data, request.setup)
     },
-    createFromData: () => Promise.reject(new Error('createFromData is not used by these tests')),
   }
   ctx.agents.setFactory(factory)
   const remote = await createSessionTestRemote(ctx, {

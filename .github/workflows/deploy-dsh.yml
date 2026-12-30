@@ -43,6 +43,9 @@ permissions:
   contents: read
 
 env:
+  # Legacy TypeScript compiler switch, shared from one repository variable in
+  # every workflow (scripts/ci-workflow.spec.ts).
+  DSH_LEGACY_TYPESCRIPT_COMPILER: ${{ vars.DSH_LEGACY_TYPESCRIPT_COMPILER }}
   # Experimental TypeScript compiler switch (docs/development.md#typescript-project-layout).
   DSH_EXPERIMENTAL_TYPESCRIPT_COMPILER: ${{ vars.DSH_EXPERIMENTAL_TYPESCRIPT_COMPILER }}
 
