@@ -249,7 +249,7 @@ export class SubagentManager {
    */
   hasActiveWork(root: Agent): boolean {
     if (this.rootOf(root) !== root) return false
-    if (this.materializations.some(item => item.root === root)) return true
+    if ([...this.materializations].some(item => item.root === root)) return true
     for (const item of this.resident.values()) {
       if (item.root !== root) continue
       if (item.kind !== 'local') return true

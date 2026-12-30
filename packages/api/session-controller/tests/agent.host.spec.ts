@@ -265,7 +265,7 @@ describe('ApiSession creation', () => {
   })
 })
 
-function makeHeld(ctx: Context, id: string, status: 'idle' | 'running', lastUsed: number, disposed: string[]) {
+function makeHeld(ctx: Context, id: string, status: 'idle' | 'running', disposed: string[]) {
   const a = { id: SessionId(id), status, session: { id: SessionId(id) }, ctx } as unknown as Agent
   const handle = { agent: a, dispose: vi.fn(async () => { disposed.push(id) }) }
   return handle
@@ -283,11 +283,11 @@ describe('ApiSessionAgentController idle eviction (M-1270)', () => {
     const agents = new ApiSessionAgentController(ctx, { idleTtlMs: 100, maxActiveAgents: 10 }) as unknown as ControllerView
     const disposed: string[] = []
     const now = Date.now()
-    const h1 = makeHeld(ctx, 'idle-old', 'idle', now - 1000, disposed)
+    const h1 = makeHeld(ctx, 'idle-old', 'idle', disposed)
     agents.held.set(SessionId('idle-old'), { handle: h1, lastUsed: now - 1000 })
-    const runningOld = makeHeld(ctx, 'running-old', 'running', now - 1000, disposed)
+    const runningOld = makeHeld(ctx, 'running-old', 'running', disposed)
     agents.held.set(SessionId('running-old'), { handle: runningOld, lastUsed: now - 1000 })
-    const h3 = makeHeld(ctx, 'idle-fresh', 'idle', now, disposed)
+    const h3 = makeHeld(ctx, 'idle-fresh', 'idle', disposed)
     agents.held.set(SessionId('idle-fresh'), { handle: h3, lastUsed: now })
 
     const evicted = await agents.evictIdle(now)
@@ -305,11 +305,11 @@ describe('ApiSessionAgentController idle eviction (M-1270)', () => {
     const agents = new ApiSessionAgentController(ctx, { idleTtlMs: 60_000, maxActiveAgents: 2 }) as unknown as ControllerView
     const disposed: string[] = []
     const t = Date.now()
-    const hO = makeHeld(ctx, 'oldest', 'idle', t - 3000, disposed)
+    const hO = makeHeld(ctx, 'oldest', 'idle', disposed)
     agents.held.set(SessionId('oldest'), { handle: hO, lastUsed: t - 3000 })
-    const hM = makeHeld(ctx, 'middle', 'idle', t - 2000, disposed)
+    const hM = makeHeld(ctx, 'middle', 'idle', disposed)
     agents.held.set(SessionId('middle'), { handle: hM, lastUsed: t - 2000 })
-    const hN = makeHeld(ctx, 'newest', 'idle', t - 1000, disposed)
+    const hN = makeHeld(ctx, 'newest', 'idle', disposed)
     agents.held.set(SessionId('newest'), { handle: hN, lastUsed: t - 1000 })
 
     const evicted = await agents.evictIdle(t)
@@ -327,9 +327,9 @@ describe('ApiSessionAgentController idle eviction (M-1270)', () => {
     const agents = new ApiSessionAgentController(ctx, { idleTtlMs: 60_000, maxActiveAgents: 1 }) as unknown as ControllerView
     const disposed: string[] = []
     const t = Date.now()
-    const hR = makeHeld(ctx, 'running-oldest', 'running', t - 3000, disposed)
+    const hR = makeHeld(ctx, 'running-oldest', 'running', disposed)
     agents.held.set(SessionId('running-oldest'), { handle: hR, lastUsed: t - 3000 })
-    const hI = makeHeld(ctx, 'idle-newest', 'idle', t - 1000, disposed)
+    const hI = makeHeld(ctx, 'idle-newest', 'idle', disposed)
     agents.held.set(SessionId('idle-newest'), { handle: hI, lastUsed: t - 1000 })
 
     const evicted = await agents.evictIdle(t)
@@ -351,7 +351,7 @@ describe('ApiSessionAgentController idle eviction (M-1270)', () => {
     const agents = new ApiSessionAgentController(ctx, { idleTtlMs: 100, maxActiveAgents: 10 }) as unknown as ControllerView
     const disposed: string[] = []
     const now = Date.now()
-    const pending = makeHeld(ctx, 'job-pending', 'idle', now - 1000, disposed)
+    const pending = makeHeld(ctx, 'job-pending', 'idle', disposed)
     agents.held.set(sessionId, { handle: pending, lastUsed: now - 1000 })
     const evicted = await agents.evictIdle(now)
     expect(evicted).toBe(0)
@@ -365,7 +365,7 @@ describe('ApiSessionAgentController idle eviction (M-1270)', () => {
     const agents = new ApiSessionAgentController(ctx, { idleTtlMs: 100, maxActiveAgents: 10 }) as unknown as ControllerView
     const disposed: string[] = []
     const now = Date.now()
-    const pending = makeHeld(ctx, 'subagent-pending', 'idle', now - 1000, disposed)
+    const pending = makeHeld(ctx, 'subagent-pending', 'idle', disposed)
     ctx.provide('subagents', {
       hasActiveWork: (root: Agent) => root.id === sessionId,
     } as never)
@@ -382,7 +382,7 @@ describe('ApiSessionAgentController idle eviction (M-1270)', () => {
     const agents = new ApiSessionAgentController(ctx, { idleTtlMs: 100, maxActiveAgents: 10 }) as unknown as ControllerView
     const disposed: string[] = []
     const now = Date.now()
-    const pending = makeHeld(ctx, 'question-pending', 'idle', now - 1000, disposed)
+    const pending = makeHeld(ctx, 'question-pending', 'idle', disposed)
     ctx.provide('userQuestions', {
       hasActiveQuestion: (agent: Agent) => agent.id === sessionId,
     } as never)
@@ -404,8 +404,13 @@ describe('ApiSessionAgentController eviction reload (M-1270)', () => {
       inspect: () => Promise.resolve({ meta, events: [] }),
     })
     const first = { id: meta.id, status: 'idle', session: { id: meta.id, header: meta, events: [] }, ctx } as unknown as Agent
-    const dispose = vi.fn(async () => {})
-    const resume = vi.spyOn(ctx.agents, 'resume').mockResolvedValue({ agent: first, dispose } as never)
+    let live: Agent | undefined
+    vi.spyOn(ctx.agents, 'get').mockImplementation(() => live)
+    const dispose = vi.fn(async () => { live = undefined })
+    const resume = vi.spyOn(ctx.agents, 'resume').mockImplementation(() => {
+      live = first
+      return Promise.resolve({ agent: first, dispose })
+    })
 
     const resolved = await agents.resolveAgent(meta.id)
     expect(resolved).toEqual({ agent: first })
@@ -418,7 +423,10 @@ describe('ApiSessionAgentController eviction reload (M-1270)', () => {
     expect((agents as unknown as ControllerView).held.has(meta.id)).toBe(false)
 
     const second = { id: meta.id, status: 'idle', session: { id: meta.id, header: meta, events: [] }, ctx } as unknown as Agent
-    resume.mockResolvedValue({ agent: second, dispose: vi.fn(async () => {}) } as never)
+    resume.mockImplementation(() => {
+      live = second
+      return Promise.resolve({ agent: second, dispose: vi.fn(async () => {}) })
+    })
     const resolved2 = await agents.resolveAgent(meta.id)
     expect(resolved2).toEqual({ agent: second })
     expect(resume).toHaveBeenCalledTimes(2)
@@ -434,9 +442,17 @@ describe('ApiSessionAgentController eviction reload (M-1270)', () => {
     })
     const first = { id: meta.id, status: 'idle', session: { id: meta.id, header: meta, events: [] }, ctx } as unknown as Agent
     let releaseDispose!: () => void
-    const disposeBlocked = new Promise<void>(resolve => { releaseDispose = resolve })
-    const dispose = vi.fn(async () => { await disposeBlocked })
-    vi.spyOn(ctx.agents, 'resume').mockResolvedValueOnce({ agent: first, dispose } as never)
+    const disposeBlocked = new Promise<void>((resolve) => { releaseDispose = resolve })
+    let live: Agent | undefined
+    vi.spyOn(ctx.agents, 'get').mockImplementation(() => live)
+    const dispose = vi.fn(async () => {
+      await disposeBlocked
+      live = undefined
+    })
+    vi.spyOn(ctx.agents, 'resume').mockImplementation(() => {
+      live = first
+      return Promise.resolve({ agent: first, dispose })
+    })
 
     const resolved = await agents.resolveAgent(meta.id)
     expect(resolved).toEqual({ agent: first })
@@ -446,9 +462,11 @@ describe('ApiSessionAgentController eviction reload (M-1270)', () => {
     const heldEntry = ctrl.held.get(meta.id)!
     heldEntry.lastUsed = 0
     const eviction = agents.evictIdle(Date.now())
+    // The registry announces disposal before the handle finishes releasing.
+    ctx.emit('agent/disposed', { agent: first })
 
     let raced: unknown = 'pending'
-    const racePromise = agents.resolveAgent(meta.id).then(r => { raced = r })
+    const racePromise = agents.resolveAgent(meta.id).then((r) => { raced = r })
     await Promise.resolve(); await Promise.resolve(); await Promise.resolve()
     // Must not resolve while disposal is in flight.
     expect(raced).toBe('pending')

@@ -173,11 +173,10 @@ export class ApiSessionAgentController {
     this.maxActiveAgents = options.maxActiveAgents ?? DEFAULT_MAX_ACTIVE_AGENTS
     const intervalMs = Math.max(1000, Math.min(this.idleTtlMs, 60000))
     this.sweepTimer = setInterval(() => { void this.evictIdle() }, intervalMs)
-    this.sweepTimer.unref?.()
+    this.sweepTimer.unref()
     ctx.effect(() => () => { void this.dispose() }, 'api-session: agent eviction sweep')
     ctx.on('agent/disposed', ({ agent }: { agent: Agent }) => {
       this.held.delete(agent.id)
-      this.disposing.delete(agent.id)
     })
     ctx.on('api-session/activity', (sessionId: SessionId) => {
       this.touch(sessionId)
