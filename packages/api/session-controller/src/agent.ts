@@ -680,7 +680,7 @@ export class ApiSessionAgentController {
     }
     // Unfinished background jobs owned by this session.
     try {
-      const jobs = (this.ctx as unknown as { get(name: string): unknown }).get('jobs') as
+      const jobs = this.ctx.get('jobs') as
         { list(caller?: SessionId): readonly { status: string }[] } | undefined
       if (jobs?.list(agent.session.id).some(j => j.status === 'running' || j.status === 'stopping')) return false
     } catch {
@@ -688,7 +688,7 @@ export class ApiSessionAgentController {
     }
     // Live subagent children (resident in the subagent manager).
     try {
-      const subagents = (this.ctx as unknown as { get(name: string): unknown }).get('subagents') as
+      const subagents = this.ctx.get('subagents') as
         { hasActiveWork?(root: Agent): boolean; waitForTreeWork?(root: Agent): Promise<boolean> } | undefined
       if (subagents?.hasActiveWork?.(agent)) return false
     } catch {
@@ -696,7 +696,7 @@ export class ApiSessionAgentController {
     }
     // Active user-question waits (projection active set).
     try {
-      const uq = (this.ctx as unknown as { get(name: string): unknown }).get('userQuestions') as
+      const uq = this.ctx.get('userQuestions') as
         { hasActiveQuestion?(agent: Agent): boolean } | undefined
       if (uq?.hasActiveQuestion?.(agent)) return false
     } catch {
@@ -793,4 +793,3 @@ function observedSelection(events: readonly SessionEvent[]): boolean | undefined
   }
   return selected
 }
-

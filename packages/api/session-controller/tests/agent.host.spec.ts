@@ -266,77 +266,71 @@ describe('ApiSession creation', () => {
 })
 
 function makeHeld(ctx: Context, id: string, status: 'idle' | 'running', disposed: string[]) {
-  const a = { id: SessionId(id), status, session: { id: SessionId(id) }, ctx } as unknown as Agent
+  const a = { id: SessionId(id), status, session: { id: SessionId(id) }, ctx } as Agent
   const handle = { agent: a, dispose: vi.fn(async () => { disposed.push(id) }) }
   return handle
-}
-
-type ControllerView = {
-  held: Map<SessionId, { handle: { agent: Agent; dispose(): Promise<void> }; lastUsed: number }>
-  evictIdle(now?: number): Promise<number>
-  dispose(): Promise<void>
 }
 
 describe('ApiSessionAgentController idle eviction (M-1270)', () => {
   it('evicts idle agents past TTL and disposes them, but never evicts running agents', async () => {
     const { ctx } = await harness()
-    const agents = new ApiSessionAgentController(ctx, { idleTtlMs: 100, maxActiveAgents: 10 }) as unknown as ControllerView
+    const agents = new ApiSessionAgentController(ctx, { idleTtlMs: 100, maxActiveAgents: 10 })
     const disposed: string[] = []
     const now = Date.now()
     const h1 = makeHeld(ctx, 'idle-old', 'idle', disposed)
-    agents.held.set(SessionId('idle-old'), { handle: h1, lastUsed: now - 1000 })
+    agents['held'].set(SessionId('idle-old'), { handle: h1, lastUsed: now - 1000 })
     const runningOld = makeHeld(ctx, 'running-old', 'running', disposed)
-    agents.held.set(SessionId('running-old'), { handle: runningOld, lastUsed: now - 1000 })
+    agents['held'].set(SessionId('running-old'), { handle: runningOld, lastUsed: now - 1000 })
     const h3 = makeHeld(ctx, 'idle-fresh', 'idle', disposed)
-    agents.held.set(SessionId('idle-fresh'), { handle: h3, lastUsed: now })
+    agents['held'].set(SessionId('idle-fresh'), { handle: h3, lastUsed: now })
 
     const evicted = await agents.evictIdle(now)
     expect(evicted).toBe(1)
     expect(disposed).toEqual(['idle-old'])
-    expect(agents.held.has(SessionId('idle-old'))).toBe(false)
-    expect(agents.held.has(SessionId('running-old'))).toBe(true)
-    expect(agents.held.has(SessionId('idle-fresh'))).toBe(true)
-    expect((runningOld.dispose as unknown as { mock: { calls: unknown[] } }).mock.calls.length).toBe(0)
+    expect(agents['held'].has(SessionId('idle-old'))).toBe(false)
+    expect(agents['held'].has(SessionId('running-old'))).toBe(true)
+    expect(agents['held'].has(SessionId('idle-fresh'))).toBe(true)
+    expect(runningOld.dispose.mock.calls.length).toBe(0)
     await agents.dispose()
   })
 
   it('evicts least-recently-used idle agents when over maxActiveAgents cap', async () => {
     const { ctx } = await harness()
-    const agents = new ApiSessionAgentController(ctx, { idleTtlMs: 60_000, maxActiveAgents: 2 }) as unknown as ControllerView
+    const agents = new ApiSessionAgentController(ctx, { idleTtlMs: 60_000, maxActiveAgents: 2 })
     const disposed: string[] = []
     const t = Date.now()
     const hO = makeHeld(ctx, 'oldest', 'idle', disposed)
-    agents.held.set(SessionId('oldest'), { handle: hO, lastUsed: t - 3000 })
+    agents['held'].set(SessionId('oldest'), { handle: hO, lastUsed: t - 3000 })
     const hM = makeHeld(ctx, 'middle', 'idle', disposed)
-    agents.held.set(SessionId('middle'), { handle: hM, lastUsed: t - 2000 })
+    agents['held'].set(SessionId('middle'), { handle: hM, lastUsed: t - 2000 })
     const hN = makeHeld(ctx, 'newest', 'idle', disposed)
-    agents.held.set(SessionId('newest'), { handle: hN, lastUsed: t - 1000 })
+    agents['held'].set(SessionId('newest'), { handle: hN, lastUsed: t - 1000 })
 
     const evicted = await agents.evictIdle(t)
     expect(evicted).toBe(1)
     expect(disposed).toEqual(['oldest'])
-    expect(agents.held.size).toBe(2)
-    expect(agents.held.has(SessionId('oldest'))).toBe(false)
-    expect(agents.held.has(SessionId('middle'))).toBe(true)
-    expect(agents.held.has(SessionId('newest'))).toBe(true)
+    expect(agents['held'].size).toBe(2)
+    expect(agents['held'].has(SessionId('oldest'))).toBe(false)
+    expect(agents['held'].has(SessionId('middle'))).toBe(true)
+    expect(agents['held'].has(SessionId('newest'))).toBe(true)
     await agents.dispose()
   })
 
   it('does not evict running agents even when over cap (evicts idle instead)', async () => {
     const { ctx } = await harness()
-    const agents = new ApiSessionAgentController(ctx, { idleTtlMs: 60_000, maxActiveAgents: 1 }) as unknown as ControllerView
+    const agents = new ApiSessionAgentController(ctx, { idleTtlMs: 60_000, maxActiveAgents: 1 })
     const disposed: string[] = []
     const t = Date.now()
     const hR = makeHeld(ctx, 'running-oldest', 'running', disposed)
-    agents.held.set(SessionId('running-oldest'), { handle: hR, lastUsed: t - 3000 })
+    agents['held'].set(SessionId('running-oldest'), { handle: hR, lastUsed: t - 3000 })
     const hI = makeHeld(ctx, 'idle-newest', 'idle', disposed)
-    agents.held.set(SessionId('idle-newest'), { handle: hI, lastUsed: t - 1000 })
+    agents['held'].set(SessionId('idle-newest'), { handle: hI, lastUsed: t - 1000 })
 
     const evicted = await agents.evictIdle(t)
     expect(evicted).toBe(1)
     expect(disposed).toEqual(['idle-newest'])
-    expect(agents.held.has(SessionId('running-oldest'))).toBe(true)
-    expect(agents.held.has(SessionId('idle-newest'))).toBe(false)
+    expect(agents['held'].has(SessionId('running-oldest'))).toBe(true)
+    expect(agents['held'].has(SessionId('idle-newest'))).toBe(false)
     await agents.dispose()
   })
 
@@ -348,48 +342,48 @@ describe('ApiSessionAgentController idle eviction (M-1270)', () => {
         ? [{ id: 'job-1', status: 'running' }]
         : [],
     } as never)
-    const agents = new ApiSessionAgentController(ctx, { idleTtlMs: 100, maxActiveAgents: 10 }) as unknown as ControllerView
+    const agents = new ApiSessionAgentController(ctx, { idleTtlMs: 100, maxActiveAgents: 10 })
     const disposed: string[] = []
     const now = Date.now()
     const pending = makeHeld(ctx, 'job-pending', 'idle', disposed)
-    agents.held.set(sessionId, { handle: pending, lastUsed: now - 1000 })
+    agents['held'].set(sessionId, { handle: pending, lastUsed: now - 1000 })
     const evicted = await agents.evictIdle(now)
     expect(evicted).toBe(0)
-    expect(agents.held.has(sessionId)).toBe(true)
+    expect(agents['held'].has(sessionId)).toBe(true)
     await agents.dispose()
   })
 
   it('does not evict agents with live subagent children (subagent manager)', async () => {
     const { ctx } = await harness()
     const sessionId = SessionId('subagent-pending')
-    const agents = new ApiSessionAgentController(ctx, { idleTtlMs: 100, maxActiveAgents: 10 }) as unknown as ControllerView
+    const agents = new ApiSessionAgentController(ctx, { idleTtlMs: 100, maxActiveAgents: 10 })
     const disposed: string[] = []
     const now = Date.now()
     const pending = makeHeld(ctx, 'subagent-pending', 'idle', disposed)
     ctx.provide('subagents', {
       hasActiveWork: (root: Agent) => root.id === sessionId,
     } as never)
-    agents.held.set(sessionId, { handle: pending, lastUsed: now - 1000 })
+    agents['held'].set(sessionId, { handle: pending, lastUsed: now - 1000 })
     const evicted = await agents.evictIdle(now)
     expect(evicted).toBe(0)
-    expect(agents.held.has(sessionId)).toBe(true)
+    expect(agents['held'].has(sessionId)).toBe(true)
     await agents.dispose()
   })
 
   it('does not evict agents with an active user question (userQuestions projection)', async () => {
     const { ctx } = await harness()
     const sessionId = SessionId('question-pending')
-    const agents = new ApiSessionAgentController(ctx, { idleTtlMs: 100, maxActiveAgents: 10 }) as unknown as ControllerView
+    const agents = new ApiSessionAgentController(ctx, { idleTtlMs: 100, maxActiveAgents: 10 })
     const disposed: string[] = []
     const now = Date.now()
     const pending = makeHeld(ctx, 'question-pending', 'idle', disposed)
     ctx.provide('userQuestions', {
       hasActiveQuestion: (agent: Agent) => agent.id === sessionId,
     } as never)
-    agents.held.set(sessionId, { handle: pending, lastUsed: now - 1000 })
+    agents['held'].set(sessionId, { handle: pending, lastUsed: now - 1000 })
     const evicted = await agents.evictIdle(now)
     expect(evicted).toBe(0)
-    expect(agents.held.has(sessionId)).toBe(true)
+    expect(agents['held'].has(sessionId)).toBe(true)
     await agents.dispose()
   })
 })
@@ -403,7 +397,7 @@ describe('ApiSessionAgentController eviction reload (M-1270)', () => {
       list: () => Promise.resolve([meta]),
       inspect: () => Promise.resolve({ meta, events: [] }),
     })
-    const first = { id: meta.id, status: 'idle', session: { id: meta.id, header: meta, events: [] }, ctx } as unknown as Agent
+    const first = { id: meta.id, status: 'idle', session: { id: meta.id, header: meta }, ctx } as Agent
     let live: Agent | undefined
     vi.spyOn(ctx.agents, 'get').mockImplementation(() => live)
     const dispose = vi.fn(async () => { live = undefined })
@@ -415,14 +409,14 @@ describe('ApiSessionAgentController eviction reload (M-1270)', () => {
     const resolved = await agents.resolveAgent(meta.id)
     expect(resolved).toEqual({ agent: first })
 
-    const heldEntry = (agents as unknown as ControllerView).held.get(meta.id)
+    const heldEntry = agents['held'].get(meta.id)
     expect(heldEntry).toBeDefined()
     heldEntry!.lastUsed = 0
     await agents.evictIdle(Date.now())
     expect(dispose).toHaveBeenCalledOnce()
-    expect((agents as unknown as ControllerView).held.has(meta.id)).toBe(false)
+    expect(agents['held'].has(meta.id)).toBe(false)
 
-    const second = { id: meta.id, status: 'idle', session: { id: meta.id, header: meta, events: [] }, ctx } as unknown as Agent
+    const second = { id: meta.id, status: 'idle', session: { id: meta.id, header: meta }, ctx } as Agent
     resume.mockImplementation(() => {
       live = second
       return Promise.resolve({ agent: second, dispose: vi.fn(async () => {}) })
@@ -440,7 +434,7 @@ describe('ApiSessionAgentController eviction reload (M-1270)', () => {
       list: () => Promise.resolve([meta]),
       inspect: () => Promise.resolve({ meta, events: [] }),
     })
-    const first = { id: meta.id, status: 'idle', session: { id: meta.id, header: meta, events: [] }, ctx } as unknown as Agent
+    const first = { id: meta.id, status: 'idle', session: { id: meta.id, header: meta }, ctx } as Agent
     let releaseDispose!: () => void
     const disposeBlocked = new Promise<void>((resolve) => { releaseDispose = resolve })
     let live: Agent | undefined
@@ -458,8 +452,7 @@ describe('ApiSessionAgentController eviction reload (M-1270)', () => {
     expect(resolved).toEqual({ agent: first })
 
     // Start eviction; it blocks inside handle.dispose().
-    const ctrl = agents as unknown as ControllerView
-    const heldEntry = ctrl.held.get(meta.id)!
+    const heldEntry = agents['held'].get(meta.id)!
     heldEntry.lastUsed = 0
     const eviction = agents.evictIdle(Date.now())
     // The registry announces disposal before the handle finishes releasing.
