@@ -658,39 +658,15 @@ export class ApiSessionAgentController {
 
   /** Whether one agent is currently running or has pending work (must not be evicted). */
   private isEvictable(agent: Agent): boolean {
-    try {
-      if ((agent as { status?: string }).status === 'running') return false
-    } catch {
-      return false
-    }
-    try {
-      if (this.hasPendingInboxWork(agent)) return false
-    } catch (_inboxProbeFailed) {
-      // An unreadable inbox means no queued work is discoverable; eviction may proceed.
-    }
-    try {
-      if (this.hasOpenTurnBoundary(agent)) return false
-    } catch (_turnBoundaryProbeFailed) {
-      // An unreadable boundary yields no open turn; eviction may proceed.
-    }
+    if ((agent as { status?: string }).status === 'running') return false
+    if (this.hasPendingInboxWork(agent)) return false
+    if (this.hasOpenTurnBoundary(agent)) return false
     // Unfinished background jobs owned by this session.
-    try {
-      if (this.hasRunningJobs(agent)) return false
-    } catch (_jobsProbeFailed) {
-      // Service absent or query failed: do not block eviction on a missing service.
-    }
+    if (this.hasRunningJobs(agent)) return false
     // Live subagent children (resident in the subagent manager).
-    try {
-      if (this.hasActiveSubagentWork(agent)) return false
-    } catch (_subagentsProbeFailed) {
-      // Without the subagent manager no live children are tracked; eviction may proceed.
-    }
+    if (this.hasActiveSubagentWork(agent)) return false
     // Active user-question waits (projection active set).
-    try {
-      if (this.hasPendingUserQuestion(agent)) return false
-    } catch (_userQuestionsProbeFailed) {
-      // Without the user-questions service no active question is known; eviction may proceed.
-    }
+    if (this.hasPendingUserQuestion(agent)) return false
     return true
   }
 

@@ -266,7 +266,9 @@ describe('ApiSession creation', () => {
 })
 
 function makeHeld(ctx: Context, id: string, status: 'idle' | 'running', disposed: string[]) {
-  const a = { id: SessionId(id), status, session: { id: SessionId(id) }, ctx } as Agent
+  const meta = header(id)
+  const session = ctx.sessions.create(meta.id, { meta })
+  const a = { id: meta.id, status, session, ctx } as Agent
   const handle = { agent: a, dispose: vi.fn(async () => { disposed.push(id) }) }
   return handle
 }
@@ -397,7 +399,8 @@ describe('ApiSessionAgentController eviction reload (M-1270)', () => {
       list: () => Promise.resolve([meta]),
       inspect: () => Promise.resolve({ meta, events: [] }),
     })
-    const first = { id: meta.id, status: 'idle', session: { id: meta.id, header: meta }, ctx } as Agent
+    const session = ctx.sessions.create(meta.id, { meta })
+    const first = { id: meta.id, status: 'idle', session, ctx } as Agent
     let live: Agent | undefined
     vi.spyOn(ctx.agents, 'get').mockImplementation(() => live)
     const dispose = vi.fn(async () => { live = undefined })
@@ -416,7 +419,7 @@ describe('ApiSessionAgentController eviction reload (M-1270)', () => {
     expect(dispose).toHaveBeenCalledOnce()
     expect(agents['held'].has(meta.id)).toBe(false)
 
-    const second = { id: meta.id, status: 'idle', session: { id: meta.id, header: meta }, ctx } as Agent
+    const second = { id: meta.id, status: 'idle', session, ctx } as Agent
     resume.mockImplementation(() => {
       live = second
       return Promise.resolve({ agent: second, dispose: vi.fn(async () => {}) })
@@ -434,7 +437,8 @@ describe('ApiSessionAgentController eviction reload (M-1270)', () => {
       list: () => Promise.resolve([meta]),
       inspect: () => Promise.resolve({ meta, events: [] }),
     })
-    const first = { id: meta.id, status: 'idle', session: { id: meta.id, header: meta }, ctx } as Agent
+    const session = ctx.sessions.create(meta.id, { meta })
+    const first = { id: meta.id, status: 'idle', session, ctx } as Agent
     let releaseDispose!: () => void
     const disposeBlocked = new Promise<void>((resolve) => { releaseDispose = resolve })
     let live: Agent | undefined
