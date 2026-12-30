@@ -169,6 +169,12 @@ export interface ReadonlySessionData {
   /** Events read from storage, excluding in-memory interrupted-turn closers; only data opened for reading has it. */
   readonly persistedEventCount?: SessionLogOffset
   /**
+   * Whether a live external writer held the write lease when this read was
+   * taken, so its open final turn has no synthetic closers; only data opened
+   * for reading has it.
+   */
+  readonly liveWriter?: boolean
+  /**
    * Read an immutable snapshot of a half-open event range.
    * @param fromSeq - inclusive start; defaults to 0.
    * @param toSeqExclusive - exclusive end; defaults to {@link seq}.

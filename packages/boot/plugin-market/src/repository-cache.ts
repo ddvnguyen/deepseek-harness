@@ -45,6 +45,8 @@ const NETWORK_FAILURE = new RegExp([
   'Could not resolve host', 'Failed to connect', 'Connection (?:refused|reset)', 'timed out', 'Network is unreachable', 'SSL', 'TLS',
 ].join('|'), 'iu')
 
+const DENIED_REPOSITORY = /does not appear to be a git repository/i
+
 interface GitDirectory {
   readonly dir: string
   readonly policy: 'detail' | 'index'
@@ -78,6 +80,7 @@ class FileTooLarge extends DetailFailure {
 
 /** The failure of a Git command that contacts the remote: `network` for a timeout or a connection failure, otherwise `denied`. */
 function remoteFailureOf(result: GitResult, label: string): DetailFailure {
+  if (DENIED_REPOSITORY.test(result.diagnostic)) return new DetailFailure('denied', `${label}: ${result.diagnostic}`)
   return new DetailFailure(NETWORK_FAILURE.test(result.diagnostic) ? 'network' : 'denied', `${label}: ${result.diagnostic}`)
 }
 

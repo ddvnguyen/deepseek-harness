@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Superficies A2UI",
+    "description": "Permite a los agentes mostrar tarjetas, formularios y tablas de evidencia interactivas en el chat; los envíos de botones y formularios vuelven a la sesión activa.",
+    "detail": "docs/DETAIL.md"
+  }
+}

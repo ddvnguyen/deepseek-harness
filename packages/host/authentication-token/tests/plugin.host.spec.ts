@@ -38,7 +38,7 @@ async function mounted(secure = false, before?: (ctx: Context) => void) {
     },
     fetch: { register() { throw new Error('Fetch routes are outside this fixture') } },
     createSharedFetchHandler() { throw new Error('Fetch dispatch is outside this fixture') },
-    admit() { throw new Error('Combined admission is outside this fixture') },
+    admit() { return { rejection: 401 } },
     createPeer,
   }
   ctx.provide('credentials', new RecordCredentials())

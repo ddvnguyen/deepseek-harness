@@ -852,6 +852,12 @@ interface ReadonlySessionData {
   /** Events read from storage, excluding in-memory interrupted-turn closers; only data opened for reading has it. */
   readonly persistedEventCount?: SessionLogOffset
   /**
+   * Whether a live external writer held the write lease when this read was
+   * taken, so its open final turn has no synthetic closers; only data opened
+   * for reading has it.
+   */
+  readonly liveWriter?: boolean
+  /**
    * Read an immutable snapshot of a half-open event range.
    * @param fromSeq - inclusive start; defaults to 0.
    * @param toSeqExclusive - exclusive end; defaults to {@link seq}.
@@ -1202,6 +1208,32 @@ applyToAgent(agent: Agent): void
 Types: [Agent](core.md) · [SessionId](core.md)
 
 Source: [`packages/session/bili-session/src/index.ts`](../../packages/session/bili-session/src/index.ts)
+
+<a id="ctxexternalwriters--externalwriterregistry"></a>
+
+### `ctx.externalWriters` — `ExternalWriterRegistry`
+
+Optional host registry of external writer delegates, provided as `ctx.externalWriters` by the Session Controller, which registers an initially empty registry on init.
+
+A deployment without a registered delegate behaves exactly as before: a prompt for a Session whose writer is held elsewhere fails with `session/writer-held`. A host plugin that owns Sessions outside the local writer (for example a task runner holding the writer in another process) registers a delegate to claim those prompts instead.
+
+```ts cordis-catalog
+/**
+ * Register one delegate, consulted in registration order.
+ * @param delegate - delegate consulted for prompts the local writer cannot admit.
+ * @returns disposer removing the delegate; safe to call more than once.
+ */
+register(delegate: ExternalWriterDelegate): () => void
+
+/**
+ * Offer one claim to delegates in registration order.
+ * @param claim - Session, prompt identity, mode, and text-only content.
+ * @returns the first accepted or rejected outcome, or unclaimed when no delegate claims it.
+ */
+async claim(claim: ExternalWriterClaim): Promise<ExternalWriterClaimResult>
+```
+
+Source: [`packages/api/session-controller/src/external-writers.ts`](../../packages/api/session-controller/src/external-writers.ts)
 
 <a id="ctxsessionautoresume--sessionautoresume"></a>
 
@@ -1726,16 +1758,20 @@ Source: [`packages/api/session-controller/src/types.ts`](../../packages/api/sess
 
 #### `api-session/status` — emit
 
-One Agent changed running state.
+One Agent changed running state, or (with an external owner label) an externally owned stored Session's write lease gained or lost its live holder.
 
 ```ts cordis-catalog
 /**
- * One Agent changed running state.
+ * One Agent changed running state, or (with an external owner label)
+ * an externally owned stored Session's write lease gained or lost its
+ * live holder.
  * @mode emit
  * @param sessionId - Agent and Session identity.
  * @param running - whether the Agent is running.
+ * @param owner - for an external-writer transition: the holder's opaque
+ *   label, or null when none was recorded; undefined for an Agent transition.
  */
-'api-session/status'(sessionId: SessionId, running: boolean): void
+'api-session/status'(sessionId: SessionId, running: boolean, owner?: string | null): void
 ```
 
 Types: [SessionId](core.md)

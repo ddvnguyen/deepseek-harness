@@ -1,0 +1,58 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/rsi/README.md
+/:
+  en: 1f15036b231fcaa6
+  zh: 370a2f2f6e624964
+/deepseek-ai-dsh-rsi:
+  en: 20706f51bc5f3153
+  zh: 5b5bf4796cbe5bf3
+/deepseek-ai-dsh-rsi/summary:
+  en: ab0d97b9710d8d4a
+  zh: 7f792d2c7eb2bec2
+/deepseek-ai-dsh-rsi/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 405b30feaf48c087
+/deepseek-ai-dsh-rsi/use-this-package:
+  en: c3c5c72f1a39d7a3
+  zh: e56218fff2b428ac
+/deepseek-ai-dsh-rsi/understand-the-implementation:
+  en: f2e5be3d9bec706d
+  zh: 37a567709f40ef4d
+/deepseek-ai-dsh-rsi/understand-the-implementation/isolation-guarantees:
+  en: cb16f0009d260a12
+  zh: e4e123328b224536
+/deepseek-ai-dsh-rsi/understand-the-implementation/telemetry-extraction:
+  en: 58916bc64f825240
+  zh: 64daefd34fe496fe
+/deepseek-ai-dsh-rsi/understand-the-implementation/config-guard:
+  en: c9133a525c3e401c
+  zh: 68b03b47abbcd6a9
+/deepseek-ai-dsh-rsi/understand-the-implementation/replay-benchmarks:
+  en: 5e92e0da256cba10
+  zh: b75325fbe2b44f5f
+/deepseek-ai-dsh-rsi/further-exploration:
+  en: 19abb1a1ba64172a
+  zh: 606dbb89b984ced9
+/deepseek-ai-dsh-rsi/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-rsi/model-experience/rsi-evaluation-toolkit:
+  en: 9f3032533e28b30a
+  zh: 48faa138ff726da7
+/deepseek-ai-dsh-rsi/model-experience/rsi-evaluation-toolkit/what-the-model-sees:
+  en: ad56fdb5e8223399
+  zh: c349760d090797e2
+/deepseek-ai-dsh-rsi/model-experience/rsi-evaluation-toolkit/token-effect:
+  en: 754c5d9c07158bd8
+  zh: 2b86624d746b11b4
+/deepseek-ai-dsh-rsi/model-experience/rsi-evaluation-toolkit/kv-cache-effect:
+  en: 9c31474b319edf9b
+  zh: e5a036fdd9235d6e
+/deepseek-ai-dsh-rsi/known-limitations-and-deferred-work:
+  en: 4847c8763e312c02
+  zh: 1347cbc0e81985e3
+/deepseek-ai-dsh-rsi/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 8ec3e73528ddb1a6

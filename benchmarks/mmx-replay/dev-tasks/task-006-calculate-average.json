@@ -1,0 +1,19 @@
+{
+  "id": "task-006-calculate-average",
+  "name": "Calculate Average",
+  "prompt": "Calculate the average of [10, 20, 30, 40, 50] and write the result to average.txt",
+  "setup": {
+    "commands": [],
+    "files": {}
+  },
+  "grader": {
+    "type": "command",
+    "command": "test -f average.txt && cat average.txt | grep -q '30'"
+  },
+  "metrics": [
+    "promptTokens",
+    "completionTokens",
+    "steps",
+    "durationMs"
+  ]
+}

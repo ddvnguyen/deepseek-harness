@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "A2UI surfaces",
+    "description": "Let agents show interactive cards, forms and evidence tables in the chat; button and form submissions return to the active session.",
+    "detail": "docs/DETAIL.md"
+  }
+}

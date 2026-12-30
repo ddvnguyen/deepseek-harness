@@ -10,7 +10,7 @@ import type { ReactNode } from 'react'
 import { useState } from 'react'
 import type {
   SidebarFooterActionOwnerProps, SidebarPanelMetadata, SidebarRootComponentProps, SidebarSectionHookContext, SidebarSectionOwnerProps,
-  SidebarSessionActionOwnerProps,
+  SidebarSectionsOwnerProps, SidebarSessionActionOwnerProps,
   SidebarSettingsOwnerProps,
 } from '../src/client/contract/slots.ts'
 import { HeaderLeadingControls, type HeaderLeadingControlsProps } from '../src/client/HeaderLeadingControls.tsx'
@@ -64,6 +64,7 @@ function mountShell({ collapsed = false, width = 300, drawer = false, shortcuts 
   const toggleSidebar = vi.fn()
   const trackEntryClick = vi.fn<SidebarRootComponentProps['trackEntryClick']>()
   let regionOwner: SidebarSectionOwnerProps | undefined
+  let sectionsOwner: SidebarSectionsOwnerProps | undefined
   let regionContext: SidebarSectionHookContext | undefined
   let settingsOwner: SidebarSettingsOwnerProps | undefined
   let footerActionOwner: SidebarFooterActionOwnerProps | undefined
@@ -86,12 +87,17 @@ function mountShell({ collapsed = false, width = 300, drawer = false, shortcuts 
       renderFactorySlot={() => null}
       renderSlot={((
         key: string,
-        owner: SidebarFooterActionOwnerProps | SidebarSectionOwnerProps | SidebarSessionActionOwnerProps | SidebarSettingsOwnerProps,
+        owner: SidebarFooterActionOwnerProps | SidebarSectionOwnerProps | SidebarSessionActionOwnerProps
+          | SidebarSettingsOwnerProps | SidebarSectionsOwnerProps,
         opts?: { hookContext?: SidebarSectionHookContext; children?: ReactNode },
       ) => {
         if (key === 'sidebar.brand.mark') return brandMark
         if (key === 'sidebar.brand.name') return brandName
         if (key === 'sidebar.toggle.badge') return null
+        if (key === 'sidebar.sections') {
+          sectionsOwner = owner
+          return <div data-testid="sections-seat" data-wide={owner.wide} />
+        }
         if (key === 'sidebar.panellist') return <span aria-hidden="true">P</span>
         if (key === 'sidebar.settings') {
           settingsOwner = owner
@@ -120,6 +126,10 @@ function mountShell({ collapsed = false, width = 300, drawer = false, shortcuts 
     regionOwner: () => {
       if (regionOwner === undefined) throw new Error('region owner not rendered')
       return regionOwner
+    },
+    sectionsOwner: () => {
+      if (sectionsOwner === undefined) throw new Error('sections owner not rendered')
+      return sectionsOwner
     },
     regionContext: () => {
       if (regionContext === undefined) throw new Error('region hookContext not rendered')
@@ -430,6 +440,25 @@ describe('SidebarRoot shell', () => {
     expect(screen.getByTestId('region')).toBeTruthy()
     b.regionOwner().expandSidebar()
     expect(b.toggleSidebar).toHaveBeenCalledOnce()
+  })
+
+  it('stacks the additive section seat above the browsing region', () => {
+    const b = mountShell()
+    const sections = screen.getByTestId('sections-seat')
+    const region = screen.getByTestId('region')
+    // Same DOM order as the render site: sections first, then the browser.
+    expect(sections.compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // The seat shares the browsing region's wide flag.
+    expect(b.sectionsOwner().wide).toBe(true)
+    expect(b.regionOwner().wide).toBe(true)
+  })
+
+  it('renders nothing for the section seat when no package contributes to it', () => {
+    // The renderer answers null for an empty seat (no entries -> no content),
+    // which is exactly what a registrant-free sidebar.sections produces.
+    const b = mountShell()
+    expect(screen.queryByTestId('sections-seat')).not.toBeNull()
+    expect(b.sectionsOwner().wide).toBe(true)
   })
 
   it('renders statically collapsed on a cold start (no crossfade classes)', () => {

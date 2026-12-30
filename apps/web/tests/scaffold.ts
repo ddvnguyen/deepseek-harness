@@ -1669,7 +1669,7 @@ export async function readPersistedEvents(scaffold: WebScaffold, id: SessionId):
  * (26333 tok/s for a 3 ms stream).
  */
 /**
- * Relative-time buckets rendered by a dated row, in both dictionaries.
+ * Relative-time buckets rendered by a dated row, in every dictionary.
  *
  * Opt-in per capture: a session-tree golden asserts its own literal age (a
  * fresh row reads `now`, an older one does not), so collapsing the vocabulary

@@ -250,7 +250,8 @@ export class SessionManager {
       const summary = this.summaries.find(s => s.sessionId === sessionId)
       if (summary !== undefined) {
         session.handleBlank(this.effectiveBlank(summary))
-        session.handleRunning(summary.running)
+        if (summary.agentAvailable) session.handleRunning(summary.running)
+        else session.handleExternalWriterStatus(summary.running)
       } else {
         const address = this.addresses.get(sessionId)
         const child = address === undefined ? undefined : this.projectionStores.get(address.parentSessionId)?.values().subagentCatalog
@@ -414,7 +415,7 @@ export class SessionManager {
             if (mutation.kind === 'remove') removedSincePull.add(mutation.sessionId)
           }
           for (const s of baseline) {
-            if (s.running && !removedSincePull.has(s.sessionId)) this.engagedSessions.add(s.sessionId)
+            if (s.running && s.agentAvailable && !removedSincePull.has(s.sessionId)) this.engagedSessions.add(s.sessionId)
           }
           const summaries = mutations.reduce(applyMutation, baseline)
           this.summaries = summaries
@@ -430,7 +431,8 @@ export class SessionManager {
             if (session === undefined) continue
             session.handleRemoved(false)
             session.handleBlank(this.effectiveBlank(s))
-            session.handleRunning(s.running)
+            if (s.agentAvailable) session.handleRunning(s.running)
+            else session.handleExternalWriterStatus(s.running)
           }
           // Land each row's projection block in the per-session value store
           // (cold titles surface without opening the session). A list block is
@@ -719,6 +721,20 @@ export class SessionManager {
   }
 
   /**
+   * Apply one external-writer running-state change. The writer is by
+   * definition not this Host's Agent, so the row keeps `agentAvailable`
+   * false and no participation joins the engagement ledger. The label is
+   * already owned by the frame's consumer (the composer block raiser), so
+   * this handler carries only the running state.
+   * @param sessionId - Session whose external writer changed.
+   * @param running - whether that writer plausibly still holds the lease.
+   */
+  handleExternalWriterStatus(sessionId: SessionId, running: boolean): void {
+    this.recordMutation({ kind: 'status', sessionId, running, agentAvailable: false })
+    this.sessions.get(sessionId)?.handleExternalWriterStatus(running)
+  }
+
+  /**
    * Advance Session-list activity from one user-authored durable message.
    * @param sessionId - Session whose activity changed.
    * @param updatedAt - durable message timestamp.
@@ -841,11 +857,13 @@ function applyMutation(summaries: readonly SessionSummary[], mutation: SessionLi
     case 'remove':
       return summaries.filter(summary => summary.sessionId !== mutation.sessionId)
     case 'status':
-      // Running converts display state; it does not establish durable history.
+      // A local Agent running frame implies an accepted turn. An external
+      // lease can precede the first durable event, so it only changes liveness.
       return summaries.map(summary => summary.sessionId === mutation.sessionId
         && (summary.running !== mutation.running
-          || summary.agentAvailable !== mutation.agentAvailable || (mutation.running && summary.blank))
-        ? { ...summary, running: mutation.running, agentAvailable: mutation.agentAvailable, blank: summary.blank && !mutation.running }
+          || summary.agentAvailable !== mutation.agentAvailable || (mutation.running && mutation.agentAvailable && summary.blank))
+        ? { ...summary, running: mutation.running, agentAvailable: mutation.agentAvailable,
+          blank: summary.blank && !(mutation.running && mutation.agentAvailable) }
         : summary)
     case 'activity':
       return summaries.map(summary => summary.sessionId === mutation.sessionId

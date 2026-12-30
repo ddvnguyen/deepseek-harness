@@ -360,8 +360,8 @@ const SERVICE_ROLES: ServiceRole[] = [
     pkg: 'browser-use',
     title: 'Browser-use provider registration',
     mode: 'seam',
-    implementations: ['experimental-browser-use-playwright-mcp', 'experimental-browser-use-chrome-devtools-mcp', 'experimental-browser-use-stagehand-native'],
-    consumers: ['experimental-browser-use-playwright-mcp', 'experimental-browser-use-chrome-devtools-mcp', 'experimental-browser-use-stagehand-native'],
+    implementations: ['experimental-browser-use-playwright-mcp', 'experimental-browser-use-obscura', 'experimental-browser-use-chrome-devtools-mcp', 'experimental-browser-use-stagehand-native'],
+    consumers: ['experimental-browser-use-playwright-mcp', 'experimental-browser-use-obscura', 'experimental-browser-use-chrome-devtools-mcp', 'experimental-browser-use-stagehand-native'],
     note: 'One provider-owned name per service instance. Providers own their tools and browser resources per live Session; the shared service has no browser operation API.',
   },
   {
@@ -530,6 +530,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Session-addressed skill Remote adapter',
     mode: 'core',
     note: 'Lists the Session composition\'s user-invocable skills without activating a cold Agent.',
+  },
+  {
+    key: 'externalWriters',
+    pkg: 'api-session-controller',
+    title: 'External writer delegate registry',
+    mode: 'service',
+    note: 'Opt-in host registry allowing plugins to claim prompts for externally owned Sessions on session/writer-held.',
   },
   {
     key: 'jobController',

@@ -68,7 +68,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
  */
 export const inject = [
   'slots', 'sessions', 'fileUpload', 'uiSession', 'uiSession.sessionStatus', 'uiWorkspace', 'locale', 'configForms',
-  'uiResponsive',
+  'uiResponsive', 'remote',
 ]
 
 
@@ -301,6 +301,19 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
 
   const inputHub = new InputHub(ctx, t)
   const composerBlocks = new ComposerBlockRegistry()
+
+  // An externally owned Session (an external run bridge's writer) is
+  // read-only while that writer is live: the block is raised here from the
+  // Host's status frames and cleared the moment the lease probe proves the
+  // writer gone. Agent-driven transitions arrive with `owner === undefined`
+  // and never touch this block.
+  ctx.effect(() => ctx.remote.$on('api-session/status', (sessionId, running, owner) => {
+    if (owner === undefined) return
+    const reason = owner === '' || owner === null
+      ? t('placeholder.externalOwned')
+      : t('placeholder.ownedBy', { owner })
+    composerBlocks.set(sessionId, running ? { reason } : undefined)
+  }), 'ui-conversation: external composer blocks')
 
   ctx.inject(['commandUi'], (scope) => {
     const commands = scope.get('commandUi') as FileCommandRegistry

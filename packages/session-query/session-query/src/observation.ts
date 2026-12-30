@@ -76,6 +76,13 @@ interface PreparedEntry {
   readonly events: readonly SessionEvent[]
   /** Active observation leases; a pinned entry (`refs > 0`) is never evicted. */
   refs: number
+  /**
+   * Whether the seed was read while the lease probe still reported a live
+   * holder, so the open final turn is unbalanced and every reuse must probe
+   * again: a settled writer never moves the revision, so the probe is the
+   * only validity signal for such an entry.
+   */
+  readonly liveWriter: boolean
 }
 
 /**
@@ -125,6 +132,15 @@ export class SessionObservationReader {
         return this.live(attachedDuringStat, projectionMode)
       }
       let entry = this.cachedEntry(persistence.identity, sessionId, snapshot.revision)
+      if (entry !== undefined && entry.liveWriter
+        && !(await this.writerStillLive(persistence, sessionId, signal))) {
+        // The cached seed was read while a live external writer held the
+        // lease, so it kept its open final turn unbalanced. The revision
+        // cannot expire it (a settled writer appends nothing more), so only
+        // a PROVEN settled probe reloads; a failed or unknown probe keeps
+        // the prior assumption (see writerStillLive).
+        entry = undefined
+      }
       if (entry === undefined) {
         let data: ReadonlySessionData
         try {
@@ -151,6 +167,7 @@ export class SessionObservationReader {
           // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
           events: data.snapshotEvents(),
           refs: 0,
+          liveWriter: data.liveWriter === true,
         }
         this.store(sessionId, entry)
       }
@@ -212,6 +229,25 @@ export class SessionObservationReader {
     } catch (error: unknown) {
       throwIfObservationAborted(signal)
       throw hasCode(error, SESSION_DATA_CORRUPT) ? error : mapPersistenceFailure(sessionId, error)
+    }
+  }
+
+  /**
+   * Whether the lease probe still reports a live external writer. A probe
+   * failure says nothing about the holder's state, so it reports `true` and
+   * the cached read keeps its prior assumption; cancellation propagates.
+   */
+  private async writerStillLive(
+    persistence: SessionPersistence,
+    sessionId: SessionId,
+    signal: AbortSignal | undefined,
+  ): Promise<boolean> {
+    try {
+      return (await persistence.writeLease(sessionId, signal === undefined ? undefined : { signal }))?.running === true
+    } catch (error: unknown) {
+      if (error instanceof Error && error.name === 'AbortError') throw error
+      throwIfObservationAborted(signal)
+      return true
     }
   }
 

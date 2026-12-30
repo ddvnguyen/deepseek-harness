@@ -27,13 +27,15 @@ import {
   assertStoredId, materializeCreateHeader, sessionFormatVersionRefusal, validateStoredEvents,
   type SessionAccess, type SessionHandle,
   type SessionHandleReadResult,
+  type SessionExternalWriterProbe,
   type SessionLocation, type SessionPersistenceCreateOptions,
   type SessionPersistenceListOptions, type SessionPersistenceOpenOptions,
   type SessionPersistenceSnapshot, type SessionPersistenceStatOptions,
+  type SessionPersistenceWriteLeaseOptions,
   type SessionPersistenceRevision as PersistenceRevision,
 } from '@deepseek-ai/dsh-session-persistence'
 import { JsonlBackendTracker, JsonlSessionHandle, type StorageHandleState } from './storage.ts'
-import { SessionWriteLease } from './lease.ts'
+import { SessionWriteLease, externalWriterLeaseProbe } from './lease.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { SESSION_FORMAT_VERSION, SessionLogOffset } from '@deepseek-ai/dsh-session'
 import type { SessionEvent, SessionId, SessionHeader, SessionOrigin, SessionLogOffset as SessionLogOffsetType } from '@deepseek-ai/dsh-session'
@@ -613,6 +615,7 @@ export class JsonlSessionPersistence extends SessionPersistence {
     try {
       const identity = await stat(selected.sourcePath, { bigint: true })
       options?.signal?.throwIfAborted()
+      const writer = await externalWriterLeaseProbe(dirname(selected.currentPath))
       return {
         ...metadata,
         revision: selected.sourceVersion < SESSION_FORMAT_VERSION
@@ -620,6 +623,7 @@ export class JsonlSessionPersistence extends SessionPersistence {
           : fileRevision(identity),
         sizeBytes: Number(identity.size),
         location: { kind: 'jsonl', path: selected.sourcePath },
+        ...(writer === undefined ? {} : { lease: writer }),
       }
     } catch (error: unknown) {
       options?.signal?.throwIfAborted()
@@ -645,8 +649,25 @@ export class JsonlSessionPersistence extends SessionPersistence {
     const { artifacts, revisions } = await this.listArtifacts(signal)
     const corpusRevision = artifacts.some(artifact => artifact.sourceVersion < SESSION_FORMAT_VERSION)
       ? corpusDigest(revisions) : undefined
-    for (const artifact of artifacts) {
-      const { identity } = artifact
+    const statted = settledValues(await settleLimited(this.listLimit, artifacts, async (artifact) => {
+      signal?.throwIfAborted()
+      // The lease record lives beside the resolved artifact, so the listing
+      // probe is one directed read here — never one id-resolution pass per row.
+      const writer = await externalWriterLeaseProbe(dirname(artifact.path))
+      signal?.throwIfAborted()
+      try {
+        const identity = await stat(artifact.path, { bigint: true })
+        signal?.throwIfAborted()
+        return { artifact, identity, writer }
+      } catch (error: unknown) {
+        signal?.throwIfAborted()
+        if (!isENOENT(error)) throw error
+        return undefined
+      }
+    }))
+    for (const entry of statted) {
+      if (entry === undefined) continue
+      const { artifact, identity, writer } = entry
       listed.add(artifact.header.id)
       snapshots.push({
         // Detached from the header the listing cache retains.
@@ -657,6 +678,7 @@ export class JsonlSessionPersistence extends SessionPersistence {
           : fileRevision(identity),
         sizeBytes: Number(identity.size),
         location: { kind: 'jsonl', path: artifact.path },
+        ...(writer === undefined ? {} : { lease: writer }),
       })
     }
     for (const [id, entry] of pending) {
@@ -664,6 +686,31 @@ export class JsonlSessionPersistence extends SessionPersistence {
     }
     signal?.throwIfAborted()
     return snapshots
+  }
+
+  /**
+   * Probe the session's cross-process write lease from its durable holder
+   * record; see the seam contract and `lease.ts` for the decision order. A
+   * this-process pending (created-but-unmaterialized) session has no lock
+   * file yet, so it reports `undefined` exactly like a foreign reader does.
+   * @param id - the stored session to probe.
+   * @param options - optional cancellation.
+   * @returns the live external-writer probe, or `undefined` when no live
+   *   external writer is proven (including on Windows, where the lease has
+   *   no file).
+   */
+  override async writeLease(
+    id: SessionId,
+    options?: SessionPersistenceWriteLeaseOptions,
+  ): Promise<SessionExternalWriterProbe | undefined> {
+    options?.signal?.throwIfAborted()
+    await this.ensureRootEncoding()
+    options?.signal?.throwIfAborted()
+    if (this.tracker.pendingOf(id) !== undefined) return undefined
+    const selected = await this.findLog(id, options?.signal)
+    if (selected === undefined) return undefined
+    options?.signal?.throwIfAborted()
+    return externalWriterLeaseProbe(dirname(selected.currentPath))
   }
 
   // --- handle-facing storage internals (package-private via the handle class below) ---
@@ -1364,7 +1411,11 @@ export class JsonlSessionPersistence extends SessionPersistence {
     }
   }
 
-  /** Convert format-catalog string identities to current branded Session metadata. */
+  /**
+   * Convert format-catalog string identities to current branded Session metadata.
+   * Restores `externalOwner` when the catalog header records one, so cold
+   * `stat`/`list` rows keep the field that warm reads already carry.
+   */
   private currentHeader(header: {
     readonly version: number
     readonly id: string
@@ -1375,6 +1426,7 @@ export class JsonlSessionPersistence extends SessionPersistence {
     readonly origin?: SessionOrigin
     readonly delegationDepth: number
     readonly agentPreset?: string
+    readonly externalOwner?: string
   }): SessionHeader {
     /* v8 ignore next 3 -- readable catalog results are restored to its configured current version. */
     if (header.version !== SESSION_FORMAT_VERSION) {
@@ -1392,6 +1444,7 @@ export class JsonlSessionPersistence extends SessionPersistence {
       ...(header.origin === undefined ? {} : { origin: header.origin }),
       delegationDepth: header.delegationDepth,
       ...(header.agentPreset === undefined ? {} : { agentPreset: header.agentPreset }),
+      ...(header.externalOwner === undefined ? {} : { externalOwner: header.externalOwner }),
     }
   }
 

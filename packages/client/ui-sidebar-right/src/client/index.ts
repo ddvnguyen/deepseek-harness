@@ -131,6 +131,34 @@ export function apply(ctx: ClientContext): void {
       closeWithFocus: (sessionId, paneId, close) => { closeWithPaneFocus(document, sessionId, paneId, close) },
     },
   )
+  // Which Session the column shows: the selected one while the Conversation
+  // fills the main column, and the Session a plugin named for it while its own
+  // panel does. Both are read together so a panel switch, a host, and a new
+  // name each settle in one pass; naming a Session reaches the render targets
+  // and the on-screen Session from this one place.
+  const hostedColumn = (): boolean => {
+    const activePanelId = layout.panelInfo.getSnapshot().activePanelId
+    return activePanelId !== null && controller.hostedPanels.getSnapshot().has(activePanelId)
+  }
+  ctx.effect(() => {
+    const current = ctx.uiSession.adapter.current
+    const sync = (): void => {
+      const named = hostedColumn() ? controller.hostedSession.getSnapshot() : undefined
+      views.select((named ?? current.getSnapshot().key) as SessionId | undefined)
+    }
+    const unsubscribe = current.subscribe(sync)
+    const unsubscribePanel = layout.panelInfo.subscribe(sync)
+    const unsubscribeHosted = controller.hostedPanels.subscribe(sync)
+    const unsubscribeNamed = controller.hostedSession.subscribe(sync)
+    sync()
+    return () => {
+      unsubscribe()
+      unsubscribePanel()
+      unsubscribeHosted()
+      unsubscribeNamed()
+      views.dispose()
+    }
+  }, 'ui-sidebar-right: retained Session views')
   ctx.effect(() => ctx.slots.inject('contextMenu.icon', () => ctx.slots.register({
     name: 'contextMenu.icon', key: 'sidebar.close',
   }, IconCloseOutlineRegular)), 'sidebar: menu icon')

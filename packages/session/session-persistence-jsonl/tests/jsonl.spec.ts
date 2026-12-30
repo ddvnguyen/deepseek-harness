@@ -10,6 +10,7 @@ import { scheduler } from 'node:timers/promises'
 import { SESSION_FORMAT_VERSION, SessionLogOffset, SessionSeq, type SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionEvent, SessionHeader } from '@deepseek-ai/dsh-session'
 import type { SessionPersistence } from '@deepseek-ai/dsh-session-persistence'
+import { SessionAlreadyOwnedError } from '@deepseek-ai/dsh-session-persistence'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import {
   assertNoRetiredHeaderFields, encodeSegment, eventLines, generationLogFilename, generationLogPath,
@@ -22,6 +23,7 @@ import {
 import { runLiveWritePathContract } from '../../session-persistence/tests/live-write-contract.ts'
 import { LIVE_WRITE_BATCH_MAX_DELAY_MS, type JsonlSessionHandle, type JsonlHandleStorage } from '../src/storage.ts'
 import { JsonlGenerationSourceChangedError } from '../src/generation.ts'
+import { SessionWriteLease } from '../src/lease.ts'
 import SessionStore from '@deepseek-ai/dsh-session-store'
 import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 
@@ -36,6 +38,9 @@ const statFailure = vi.hoisted(() => ({
   path: undefined as string | undefined,
   error: undefined as Error | undefined,
 }))
+
+/** A session's durable holder record (`session.lock`): not a log body. */
+const LEASE_FILE = vi.hoisted(() => /session\.lock$/u)
 
 const readdirFailure = vi.hoisted(() => ({
   path: undefined as string | undefined,
@@ -106,8 +111,12 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     readFile: (async (...args: Parameters<typeof actual.readFile>) => {
       const path = typeof args[0] === 'string' ? args[0] : undefined
       if (path === readFailure.path && readFailure.error !== undefined) throw readFailure.error
-      if (readTally.enabled && path !== undefined) {
-        readTally.bySuffix.set(path, (readTally.bySuffix.get(path) ?? 0) + 1)
+      // The lease record beside the log is not a log body: the listing and
+      // stat surfaces probe it by design (see the snapshot's `lease` field).
+      if (path === undefined || !LEASE_FILE.test(path)) {
+        if (readTally.enabled && path !== undefined) {
+          readTally.bySuffix.set(path, (readTally.bySuffix.get(path) ?? 0) + 1)
+        }
       }
       if (path !== pausedRead.path || pausedRead.resume === undefined) {
         return actual.readFile(...args)
@@ -308,6 +317,14 @@ async function appendBatch(persistence: SessionPersistence, id: SessionId, event
   }
 }
 
+/** Mount a second backend over the same root; its own tracker cannot exclude this file's handles. */
+async function mountFresh(root: string): Promise<SessionPersistence> {
+  const ctx = new Context()
+  liveContexts.push(ctx)
+  await ctx.plugin(JsonlSessionPersistence, { root, compression: 'none' })
+  return ctx.sessionPersistence
+}
+
 afterEach(async () => {
   const contexts = liveContexts.splice(0)
   const directories = dirs.splice(0)
@@ -453,6 +470,7 @@ describe('JsonlSessionPersistence: format helpers', () => {
       origin: 'subagent',
       delegationDepth: 2,
       agentPreset: 'minimal',
+      externalOwner: 'external-run',
     }
     const events = [
       ...Array.from({ length: 3 }, (_, seq) => ({
@@ -1435,6 +1453,18 @@ describe('JsonlSessionPersistence: immutable format generations', () => {
   })
 })
 
+interface ListArtifactsInternals {
+  listArtifacts(signal?: AbortSignal): Promise<{ artifacts: Array<{ path: string }> }>
+}
+
+/** Narrow the persistence service to its private listing seam without asserting through unknown. */
+function listArtifactsInternals(persistence: object): ListArtifactsInternals {
+  if (!('listArtifacts' in persistence) || typeof persistence.listArtifacts !== 'function') {
+    throw new Error('JSONL persistence no longer exposes listArtifacts')
+  }
+  return persistence as ListArtifactsInternals
+}
+
 describe('JsonlSessionPersistence: durability and crash semantics', () => {
   let ctx: Context
   beforeEach(async () => {
@@ -2091,6 +2121,38 @@ describe('JsonlSessionPersistence: durability and crash semantics', () => {
     discovery.mockRestore()
   })
 
+  it('omits a listed artifact removed after its header was read', async () => {
+    const m = meta('vanishing-after-header')
+    await writeLog(ctx.sessionPersistence, m, oneTurnLog())
+    const persistence = listArtifactsInternals(ctx.sessionPersistence)
+    const listArtifacts = persistence.listArtifacts.bind(persistence)
+    const discovery = vi.spyOn(persistence, 'listArtifacts').mockImplementation(async (signal) => {
+      const listed = await listArtifacts(signal)
+      // The header read and its stat passed; the file goes before the listing's own stat.
+      await rm(listed.artifacts[0]!.path)
+      return listed
+    })
+
+    await expect(ctx.sessionPersistence.list()).resolves.toEqual([])
+    discovery.mockRestore()
+  })
+
+  it('surfaces a non-ENOENT failure of the listing stat after the header was read', async () => {
+    const m = meta('unstattable-after-header')
+    await writeLog(ctx.sessionPersistence, m, oneTurnLog())
+    const persistence = listArtifactsInternals(ctx.sessionPersistence)
+    const listArtifacts = persistence.listArtifacts.bind(persistence)
+    const discovery = vi.spyOn(persistence, 'listArtifacts').mockImplementation(async (signal) => {
+      const listed = await listArtifacts(signal)
+      // A path below a regular file fails its stat with ENOTDIR, not ENOENT.
+      listed.artifacts[0]!.path = `${listed.artifacts[0]!.path}/below-a-file`
+      return listed
+    })
+
+    await expect(ctx.sessionPersistence.list()).rejects.toMatchObject({ code: 'ENOTDIR' })
+    discovery.mockRestore()
+  })
+
   it('surfaces non-ENOENT stat failures during listing', async () => {
     const persistence = ctx.sessionPersistence as unknown as {
       listGenerations(): Promise<Array<{ sourcePath: string; sourceVersion: number; currentPath: string }>>
@@ -2258,6 +2320,11 @@ describe('JsonlSessionPersistence: scanLog unit', () => {
 
   it('rejects a corrupt header line', () => {
     expect(() => scanLog(Buffer.from('not json\n'))).toThrow(/header/)
+  })
+
+  it('rejects a non-string external owner in a stored header', () => {
+    const line = toHeaderLine({ version: SESSION_FORMAT_VERSION, id: brandString<SessionId>('invalid-external-owner'), createdAt: 1, isSeeded: false }, SessionLogOffset(0))
+    expect(() => scanLog(Buffer.from(`${JSON.stringify({ ...line, externalOwner: 42 })}\n`))).toThrow(/header/)
   })
 
   it('rejects a non-session first line', () => {
@@ -2839,6 +2906,72 @@ describe('JsonlSessionPersistence: edge cases', () => {
     await expect(ctx2.sessionPersistence.create(meta('dup-id', '/projB')))
       .rejects.toThrow(/already exists/)
     await ctx2.fiber.dispose()
+  })
+
+  it('cold list preserves an externally owned header across a fresh backend', async () => {
+    // A foreign writer materialized this session's log; a fresh backend has
+    // no listing memo, so the header is read cold from the artifact and must
+    // keep every presentation field — externalOwner included.
+    const m = { ...meta('cold-owner', '/owner'), externalOwner: 'external-run' }
+    await mkdir(sessionDir(root, m.cwd, m.id), { recursive: true })
+    await writeFile(rawLogPath(root, m.cwd, m.id), [
+      JSON.stringify(toHeaderLine(m)),
+      ...oneTurnLog().map(event => JSON.stringify(event)),
+      '',
+    ].join('\n'))
+
+    const ctx2 = new Context()
+    await ctx2.plugin(JsonlSessionPersistence, { root, compression: 'none' })
+    const rows = await ctx2.sessionPersistence.list()
+    expect(rows.find(row => row.header.id === m.id)?.header).toMatchObject({ externalOwner: 'external-run' })
+    // The listing probes the artifact's directory for a live external writer;
+    // no lock was ever materialized here, so the row carries no lease.
+    expect('lease' in (rows.find(row => row.header.id === m.id)!)).toBe(false)
+    await ctx2.fiber.dispose()
+  })
+
+  it('list reports a live external writer and drops the lease once it releases', async () => {
+    const m = meta('listed-lease', '/lease-probe')
+    await writeLog(ctx.sessionPersistence, m, oneTurnLog())
+
+    const dir = sessionDir(root, m.cwd, m.id)
+    const lease = await SessionWriteLease.acquire(dir, m.id)
+    try {
+      const rows = await ctx.sessionPersistence.list()
+      expect(rows.find(row => row.header.id === m.id)?.lease).toEqual({ running: true, processId: process.pid })
+    } finally {
+      await lease.release()
+    }
+
+    // The release marker settles the probe: the row loses its lease key.
+    const rows = await ctx.sessionPersistence.list()
+    expect('lease' in (rows.find(row => row.header.id === m.id)!)).toBe(false)
+
+    // A lock whose record is unreadable or invalid but whose mtime is fresh
+    // still rides the grace window; back its age past the grace to clear it.
+    await writeFile(join(dir, 'session.lock'), 'not-a-pid\n')
+    expect((await ctx.sessionPersistence.list()).find(row => row.header.id === m.id)?.lease).toEqual({ running: true })
+    const past = new Date(1)
+    await utimes(join(dir, 'session.lock'), past, past)
+    expect('lease' in (await ctx.sessionPersistence.list()).find(row => row.header.id === m.id)!).toBe(false)
+  })
+
+  it('a second writer open is rejected while the lock is held and the log stays intact', async () => {
+    const m = meta('second-writer', '/one-writer')
+    await writeLog(ctx.sessionPersistence, m, oneTurnLog())
+    const path = rawLogPath(root, m.cwd, m.id)
+    const before = await readFile(path)
+
+    const dir = sessionDir(root, m.cwd, m.id)
+    const lease = await SessionWriteLease.acquire(dir, m.id)
+    try {
+      const rival = await mountFresh(root)
+      await expect(rival.open(m.id, 'write')).rejects.toBeInstanceOf(SessionAlreadyOwnedError)
+      // The rejected open neither claims nor mutates the stored log.
+      expect(await readFile(path)).toEqual(before)
+    } finally {
+      await lease.release()
+    }
   })
 
   it('list returns nothing when the root directory does not exist', async () => {

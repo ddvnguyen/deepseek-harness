@@ -9,8 +9,8 @@
   en: 1387c4505dde2faf
   zh: 48570fa1c13d6910
 /session-persistence-event-catalog/persistence-type-fingerprints:
-  en: 8a3bb9029256e13e
-  zh: b1d8f46c045d6fb3
+  en: a5e0f316c63c0c91
+  zh: d14c150b26e4d1e3
 /session-persistence-event-catalog/event-envelope:
   en: dca22aee6198fb9f
   zh: af68e3e4c44ee5c7
@@ -1140,11 +1140,11 @@
   en: b30d4f7e02ad1fa2
   zh: a3da7cfa4210abc7
 /session-persistence-event-catalog/resolved-persistence-types/goalsnapshotchangemeta:
-  en: 35b751e9590c02cb
-  zh: b844f9e2fa81c3e6
+  en: a272f8758ec1e5ee
+  zh: d0b9e57e1cb8dbb1
 /session-persistence-event-catalog/resolved-persistence-types/headerline:
-  en: 7fc9b24012032e19
-  zh: c49d4dc55b5d6d17
+  en: 76ffb3961034b1f6
+  zh: ab2813228f7845db
 /session-persistence-event-catalog/resolved-persistence-types/hookdialect:
   en: ef0271604b9001b4
   zh: 180c5109ec04a0db
@@ -1284,11 +1284,11 @@
   en: 7fba65baa5fd0585
   zh: 1bdfd890ef067e85
 /session-persistence-event-catalog/resolved-persistence-types/scheduledeletechange:
-  en: 7f3aef9bf6134694
-  zh: dcbf3238da1436a9
+  en: e01a3339760a6a6d
+  zh: dd63139f2b8cd4df
 /session-persistence-event-catalog/resolved-persistence-types/sessionheader:
-  en: ac12c66da6ca2c87
-  zh: 299e1d9796a58c44
+  en: d732b82ed20847eb
+  zh: d79475461c390a06
 /session-persistence-event-catalog/resolved-persistence-types/sessionreferencesource:
   en: e921ee6640db2143
   zh: f78a0009147f8674
