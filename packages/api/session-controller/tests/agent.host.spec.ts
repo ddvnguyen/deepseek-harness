@@ -340,17 +340,56 @@ describe('ApiSessionAgentController idle eviction (M-1270)', () => {
     await agents.dispose()
   })
 
-  it('does not evict agents with pending work (background jobs / pending ask)', async () => {
+  it('does not evict agents with an unfinished background job (jobs service)', async () => {
     const { ctx } = await harness()
+    const sessionId = SessionId('job-pending')
+    ctx.provide('jobs', {
+      list: (caller?: SessionId) => caller === sessionId
+        ? [{ id: 'job-1', status: 'running' }]
+        : [],
+    } as never)
     const agents = new ApiSessionAgentController(ctx, { idleTtlMs: 100, maxActiveAgents: 10 }) as unknown as ControllerView
     const disposed: string[] = []
     const now = Date.now()
-    const pending = makeHeld(ctx, 'pending', 'idle', now - 1000, disposed)
-    ;(pending.agent as unknown as Record<string, unknown>).pendingAsk = true
-    agents.held.set(SessionId('pending'), { handle: pending, lastUsed: now - 1000 })
+    const pending = makeHeld(ctx, 'job-pending', 'idle', now - 1000, disposed)
+    agents.held.set(sessionId, { handle: pending, lastUsed: now - 1000 })
     const evicted = await agents.evictIdle(now)
     expect(evicted).toBe(0)
-    expect(agents.held.has(SessionId('pending'))).toBe(true)
+    expect(agents.held.has(sessionId)).toBe(true)
+    await agents.dispose()
+  })
+
+  it('does not evict agents with live subagent children (subagent manager)', async () => {
+    const { ctx } = await harness()
+    const sessionId = SessionId('subagent-pending')
+    const agents = new ApiSessionAgentController(ctx, { idleTtlMs: 100, maxActiveAgents: 10 }) as unknown as ControllerView
+    const disposed: string[] = []
+    const now = Date.now()
+    const pending = makeHeld(ctx, 'subagent-pending', 'idle', now - 1000, disposed)
+    ctx.provide('subagents', {
+      hasActiveWork: (root: Agent) => root.id === sessionId,
+    } as never)
+    agents.held.set(sessionId, { handle: pending, lastUsed: now - 1000 })
+    const evicted = await agents.evictIdle(now)
+    expect(evicted).toBe(0)
+    expect(agents.held.has(sessionId)).toBe(true)
+    await agents.dispose()
+  })
+
+  it('does not evict agents with an active user question (userQuestions projection)', async () => {
+    const { ctx } = await harness()
+    const sessionId = SessionId('question-pending')
+    const agents = new ApiSessionAgentController(ctx, { idleTtlMs: 100, maxActiveAgents: 10 }) as unknown as ControllerView
+    const disposed: string[] = []
+    const now = Date.now()
+    const pending = makeHeld(ctx, 'question-pending', 'idle', now - 1000, disposed)
+    ctx.provide('userQuestions', {
+      hasActiveQuestion: (agent: Agent) => agent.id === sessionId,
+    } as never)
+    agents.held.set(sessionId, { handle: pending, lastUsed: now - 1000 })
+    const evicted = await agents.evictIdle(now)
+    expect(evicted).toBe(0)
+    expect(agents.held.has(sessionId)).toBe(true)
     await agents.dispose()
   })
 })
@@ -383,6 +422,42 @@ describe('ApiSessionAgentController eviction reload (M-1270)', () => {
     const resolved2 = await agents.resolveAgent(meta.id)
     expect(resolved2).toEqual({ agent: second })
     expect(resume).toHaveBeenCalledTimes(2)
+    await agents.dispose()
+  })
+
+  it('awaits in-flight disposal before resolving (concurrent prompt race, M-1270)', async () => {
+    const { ctx, agents } = await harness()
+    const meta = header('race-evict')
+    providePersistence(ctx, {
+      list: () => Promise.resolve([meta]),
+      inspect: () => Promise.resolve({ meta, events: [] }),
+    })
+    const first = { id: meta.id, status: 'idle', session: { id: meta.id, header: meta, events: [] }, ctx } as unknown as Agent
+    let releaseDispose!: () => void
+    const disposeBlocked = new Promise<void>(resolve => { releaseDispose = resolve })
+    const dispose = vi.fn(async () => { await disposeBlocked })
+    vi.spyOn(ctx.agents, 'resume').mockResolvedValueOnce({ agent: first, dispose } as never)
+
+    const resolved = await agents.resolveAgent(meta.id)
+    expect(resolved).toEqual({ agent: first })
+
+    // Start eviction; it blocks inside handle.dispose().
+    const ctrl = agents as unknown as ControllerView
+    const heldEntry = ctrl.held.get(meta.id)!
+    heldEntry.lastUsed = 0
+    const eviction = agents.evictIdle(Date.now())
+
+    let raced: unknown = 'pending'
+    const racePromise = agents.resolveAgent(meta.id).then(r => { raced = r })
+    await Promise.resolve(); await Promise.resolve(); await Promise.resolve()
+    // Must not resolve while disposal is in flight.
+    expect(raced).toBe('pending')
+
+    releaseDispose()
+    await eviction
+    await racePromise
+    // After disposal completes, resolve proceeds.
+    expect(raced).not.toBe('pending')
     await agents.dispose()
   })
 })

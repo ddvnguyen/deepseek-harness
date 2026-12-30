@@ -231,17 +231,17 @@ export class ApiSessionAgentController {
     sessionId: SessionId,
     observation?: SessionObservation,
   ): Promise<ApiSessionAgentResult> {
+    // Wait for an in-flight disposal of this session so a concurrent prompt
+    // does not race a resume against a dying agent.
+    const disposing = this.disposing.get(sessionId)
+    if (disposing !== undefined) await disposing.catch(() => {})
+
     const live = this.liveAgent(sessionId)
     if (live !== undefined) return live
     const attached = this.ctx.sessions.get(sessionId)
     if (attached !== undefined && hasApiSessionSubagentOwner(attached)) {
       return { error: apiSessionSubagentOwnershipError(sessionId) }
     }
-
-    // Wait for an in-flight disposal of this session so a concurrent prompt
-    // does not race a resume against a dying agent.
-    const disposing = this.disposing.get(sessionId)
-    if (disposing !== undefined) await disposing.catch(() => {})
 
     let resume = this.resumes.get(sessionId)
     if (resume === undefined) {
@@ -679,14 +679,29 @@ export class ApiSessionAgentController {
     } catch {
       // ignore
     }
-    const record = agent as unknown as Record<string, unknown>
-    for (const key of ['backgroundJobs', 'subagents', 'pendingAsk', 'pendingApproval', 'pendingQuestion', 'queuedFollowUps', 'followUpQueue']) {
-      const value = record[key]
-      if (Array.isArray(value)) {
-        if (value.length > 0) return false
-      } else if (value !== undefined && value !== null && value !== false && value !== 0) {
-        return false
-      }
+    // Unfinished background jobs owned by this session.
+    try {
+      const jobs = (this.ctx as unknown as { get(name: string): unknown }).get('jobs') as
+        { list(caller?: SessionId): readonly { status: string }[] } | undefined
+      if (jobs?.list(agent.session.id).some(j => j.status === 'running' || j.status === 'stopping')) return false
+    } catch {
+      // service absent or query failed: do not block eviction on a missing service
+    }
+    // Live subagent children (resident in the subagent manager).
+    try {
+      const subagents = (this.ctx as unknown as { get(name: string): unknown }).get('subagents') as
+        { hasActiveWork?(root: Agent): boolean; waitForTreeWork?(root: Agent): Promise<boolean> } | undefined
+      if (subagents?.hasActiveWork?.(agent)) return false
+    } catch {
+      // ignore
+    }
+    // Active user-question waits (projection active set).
+    try {
+      const uq = (this.ctx as unknown as { get(name: string): unknown }).get('userQuestions') as
+        { hasActiveQuestion?(agent: Agent): boolean } | undefined
+      if (uq?.hasActiveQuestion?.(agent)) return false
+    } catch {
+      // ignore
     }
     return true
   }
