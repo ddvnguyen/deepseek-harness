@@ -101,6 +101,19 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
         await next()
         return
       }
+      // dsh#02 fork.noAuth: a stale or wrong launch token must not lock out a
+      // request that is already admitted as the owner Peer. An untrusted Host
+      // gets the fence's 403, not a token-exchange 401.
+      const admission = webCtx.connection.admit(facts)
+      if ('rejection' in admission && admission.rejection === 403) {
+        response.writeHead(403)
+        response.end('forbidden')
+        return
+      }
+      if ('peer' in admission && admission.peer === webCtx.connection.browserPeer) {
+        await next()
+        return
+      }
       const secure = webCtx.webServer.protocol === 'https:'
       await auth.authorizeIndex(request, response, secure)
     })

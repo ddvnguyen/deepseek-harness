@@ -65,6 +65,74 @@ describe('overlay generation', () => {
     })
   })
 
+  it('emits a custom llm-pi-ai route for a local provider pin', () => {
+    const spec: SurfaceSpec = {
+      name: 'local', version: '1.0.0',
+      surfaces: { dsh_system_prompt: { personaPrefix: 'hi' } },
+      limits: {},
+    }
+    const pin = {
+      provider: 'basalt',
+      model: 'qwen4-35b-a3b',
+      reasoningEffort: 'low',
+      api: 'openai-completions',
+      apiKeyEnv: 'BASALT_API_KEY',
+      baseURL: 'http://127.0.0.1:8085/v1',
+      models: [{
+        id: 'qwen4-35b-a3b',
+        name: 'Qwen4',
+        input: ['text', 'image'],
+        contextWindow: 122880,
+        maxTokens: 16384,
+        reasoningEfforts: { off: 'none', low: 'low', high: 'high' },
+      }],
+    }
+    const entries = buildOverlayEntries(spec, pin)
+    const ids = entries.map(e => e.id)
+    expect(ids.indexOf('llm-pi-ai')).toBeLessThan(ids.indexOf('agent-default-model'))
+    expect(entries.find(e => e.id === 'llm-pi-ai')?.body).toEqual({
+      config: {
+        providers: {
+          basalt: {
+            api: 'openai-completions',
+            apiKeyEnv: 'BASALT_API_KEY',
+            baseURL: 'http://127.0.0.1:8085/v1',
+            models: [{
+              id: 'qwen4-35b-a3b',
+              name: 'Qwen4',
+              input: ['text', 'image'],
+              contextWindow: 122880,
+              maxTokens: 16384,
+              reasoningEfforts: { off: 'none', low: 'low', high: 'high' },
+            }],
+          },
+        },
+      },
+    })
+    expect(entries.find(e => e.id === 'agent-default-model')?.body).toEqual({
+      config: { provider: 'basalt', model: 'qwen4-35b-a3b', reasoningEffort: 'low' },
+    })
+    const yaml = renderOverlayYaml(entries)
+    expect(yaml).toContain('      basalt:')
+    expect(yaml).toContain('          - id: "qwen4-35b-a3b"')
+    expect(yaml).toContain('            reasoningEfforts:')
+    expect(yaml).toContain('              off: "none"')
+  })
+
+  it('emits baseURL and apiKeyEnv on the llm-deepseek row for deepseek-official', () => {
+    const entries = buildOverlayEntries(fullSpec(), {
+      provider: 'deepseek-official',
+      model: 'deepseek-flash',
+      baseURL: 'http://127.0.0.1:9000/anthropic',
+      apiKeyEnv: 'CUSTOM_DEEPSEEK_KEY',
+    })
+    const route = entries.find(e => e.id === 'llm-deepseek')
+    expect(route?.body).toEqual({
+      config: { baseURL: 'http://127.0.0.1:9000/anthropic', apiKeyEnv: 'CUSTOM_DEEPSEEK_KEY' },
+    })
+    expect(entries.find(e => e.id === 'llm-pi-ai')).toBeUndefined()
+  })
+
   it('disables the native executor when PTC is selected', () => {
     const byId = new Map(buildOverlayEntries(fullSpec()).map(e => [e.id, e.body]))
     expect(byId.get('tool-executor-native')).toEqual({ disabled: true })
@@ -108,6 +176,25 @@ describe('isolated environment', () => {
     } finally {
       if (saved === undefined) delete process.env.DEEPSEEK_API_KEY
       else process.env.DEEPSEEK_API_KEY = saved
+    }
+  })
+
+  it('loads route credentials from a dotenv file and forwards apiKeyEnv', () => {
+    const dir = join(TEST_ROOT, 'env-file')
+    mkdirSync(dir, { recursive: true })
+    const envPath = join(dir, '.env')
+    writeFileSync(envPath, 'BASALT_API_KEY=local-test-key\n# comment\n', 'utf-8')
+    const saved = process.env.BASALT_API_KEY
+    delete process.env.BASALT_API_KEY
+    try {
+      const env = buildIsolatedEnv('/h', '/a', {
+        credentialEnvs: ['BASALT_API_KEY'],
+        envFile: envPath,
+      })
+      expect(env.BASALT_API_KEY).toBe('local-test-key')
+    } finally {
+      if (saved === undefined) delete process.env.BASALT_API_KEY
+      else process.env.BASALT_API_KEY = saved
     }
   })
 })
@@ -158,7 +245,7 @@ describe('grader', () => {
 describe('dsh invocation', () => {
   it('builds headless JSON args with the overlay', () => {
     expect(buildDshArgs('/w/.rsi-overlay.patch.yml', 'do it')).toEqual([
-      '--profile', 'headless', '--json', '--patch', '/w/.rsi-overlay.patch.yml', 'do it',
+      '--profile', 'headless', '--patch', '/w/.rsi-overlay.patch.yml', '--json', 'do it',
     ])
   })
 

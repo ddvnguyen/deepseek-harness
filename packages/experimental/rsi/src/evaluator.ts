@@ -10,6 +10,7 @@
 
 import type { EvaluateOptions, EvaluateResult, ReplayTask, SurfaceSpec, TelemetrySummary, ModelPin } from './types.js'
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { execSync, spawn, spawnSync } from 'node:child_process'
 import { validateSurfaceSpec, validateReplayTask } from './surface-spec.js'
@@ -137,20 +138,72 @@ function materializeInstructionAppend(worktreePath: string, spec: SurfaceSpec): 
 }
 
 /**
+ * Extra credential wiring for {@link buildIsolatedEnv}.
+ */
+export interface IsolatedEnvOptions {
+  /** Credential env-var names (e.g. the pin's `apiKeyEnv`) forwarded explicitly to the child. */
+  credentialEnvs?: string[]
+  /** Dotenv file (`~` allowed) supplying values missing from the process environment. */
+  envFile?: string
+}
+
+/**
+ * Expand a leading `~/` against the current home directory.
+ *
+ * @param path - Raw filesystem path.
+ * @returns Expanded path.
+ */
+function expandHome(path: string): string {
+  if (path === '~') return homedir()
+  if (path.startsWith('~/')) return join(homedir(), path.slice(2))
+  return path
+}
+
+/**
+ * Parse a dotenv document into key/value pairs (`KEY=value`, optional `export `).
+ *
+ * @param path - Dotenv file path.
+ * @returns Parsed entries.
+ */
+function parseEnvFile(path: string): Record<string, string> {
+  const text = readFileSync(expandHome(path), 'utf-8')
+  const values: Record<string, string> = {}
+  for (const rawLine of text.split(/\r?\n/u)) {
+    const line = rawLine.trim()
+    if (line === '' || line.startsWith('#')) continue
+    const match = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/u.exec(line)
+    if (match === null) continue
+    const key = match[1]
+    let value = (match[2] ?? '').trim()
+    if (value.length >= 2
+      && ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'")))) {
+      value = value.slice(1, -1)
+    }
+    if (key !== undefined) values[key] = value
+  }
+  return values
+}
+
+/**
  * Build isolated environment variables for DSH.
  *
  * Passes the process environment through and overrides the isolation roots,
  * the eval permission grant, and launch-time credentials
  * (`packages/bundle/headless/cordis.patch.yml` disables the credential store,
- * so one-shot jobs resolve the key from the environment).
+ * so one-shot jobs resolve the key from the environment). Because the
+ * evaluator isolates `DSH_HOME`, a route dotenv file (for example
+ * `~/.dsh/.env`) can supply credentials the user-level `.env` would normally
+ * provide, and any route `apiKeyEnv` is forwarded explicitly.
  *
  * @param dshHome - Root directory for DSH_HOME isolation
  * @param dshAgentsHome - Root directory for DSH_AGENTS_HOME isolation
+ * @param options - Extra credential wiring for the model pin
  * @returns Environment variables object, usable directly as spawn env
  */
 export function buildIsolatedEnv(
   dshHome: string,
   dshAgentsHome: string,
+  options: IsolatedEnvOptions = {},
 ): Record<string, string | undefined> {
   const env: Record<string, string | undefined> = {
     ...process.env,
@@ -158,10 +211,16 @@ export function buildIsolatedEnv(
     DSH_AGENTS_HOME: dshAgentsHome,
     DSH_PERMISSION_MODE: RSI_PERMISSION_MODE,
   }
+  const fileValues = options.envFile === undefined ? {} : parseEnvFile(options.envFile)
+  for (const [name, value] of Object.entries(fileValues)) {
+    if (env[name] === undefined) env[name] = value
+  }
   // Launch-time credentials resolve per request; keep explicit so a missing
   // key fails loud at the provider instead of falling back to the store.
-  if (process.env.DEEPSEEK_API_KEY !== undefined) {
-    env.DEEPSEEK_API_KEY = process.env.DEEPSEEK_API_KEY
+  const credentialNames = new Set<string>(['DEEPSEEK_API_KEY', ...(options.credentialEnvs ?? [])])
+  for (const name of credentialNames) {
+    const value = process.env[name] ?? fileValues[name]
+    if (value !== undefined) env[name] = value
   }
   if (process.env.DEEPSEEK_BASE_URL !== undefined) {
     env.DEEPSEEK_BASE_URL = process.env.DEEPSEEK_BASE_URL
@@ -178,12 +237,47 @@ export function buildIsolatedEnv(
  * @param value - Value to render.
  * @returns YAML text.
  */
-function renderFlowValue(value: string | number | boolean | Array<string | number | boolean>): string {
+function renderFlowValue(value: string | number | boolean | null | Array<string | number | boolean>): string {
   if (typeof value === 'string') return JSON.stringify(value)
+  if (value === null) return 'null'
   if (Array.isArray(value)) {
     return `[${value.map(item => typeof item === 'string' ? JSON.stringify(item) : String(item)).join(', ')}]`
   }
   return String(value)
+}
+
+/**
+ * Render a YAML block sequence of mappings (for example `models:` entries).
+ *
+ * @param items - Mapping items.
+ * @param indent - Indent width of each `- ` marker.
+ * @returns YAML lines.
+ */
+function renderObjectArray(items: Array<Record<string, unknown>>, indent: number): string[] {
+  const pad = ' '.repeat(indent)
+  const lines: string[] = []
+  for (const item of items) {
+    const entries = Object.entries(item)
+    if (entries.length === 0) {
+      lines.push(`${pad}- {}`)
+      continue
+    }
+    entries.forEach(([key, value], index) => {
+      const prefix = index === 0 ? `${pad}- ` : `${pad}  `
+      if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+        lines.push(`${prefix}${key}:`)
+        lines.push(...renderBody(value as Record<string, unknown>, indent + 4))
+      } else if (Array.isArray(value) && value.some(entry => entry !== null && typeof entry === 'object')) {
+        lines.push(`${prefix}${key}:`)
+        lines.push(...renderObjectArray(value as Array<Record<string, unknown>>, indent + 4))
+      } else if (Array.isArray(value)) {
+        lines.push(`${prefix}${key}: ${renderFlowValue(value as Array<string | number | boolean>)}`)
+      } else {
+        lines.push(`${prefix}${key}: ${renderFlowValue(value as string | number | boolean | null)}`)
+      }
+    })
+  }
+  return lines
 }
 
 /**
@@ -200,10 +294,13 @@ function renderBody(body: Record<string, unknown>, indent: number): string[] {
     if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
       lines.push(`${pad}${key}:`)
       lines.push(...renderBody(value as Record<string, unknown>, indent + 2))
+    } else if (Array.isArray(value) && value.some(item => item !== null && typeof item === 'object')) {
+      lines.push(`${pad}${key}:`)
+      lines.push(...renderObjectArray(value as Array<Record<string, unknown>>, indent + 2))
     } else if (Array.isArray(value)) {
       lines.push(`${pad}${key}: ${renderFlowValue(value as Array<string | number | boolean>)}`)
     } else {
-      lines.push(`${pad}${key}: ${renderFlowValue(value as string | number | boolean)}`)
+      lines.push(`${pad}${key}: ${renderFlowValue(value as string | number | boolean | null)}`)
     }
   }
   return lines
@@ -307,6 +404,47 @@ export function buildOverlayEntries(spec: SurfaceSpec, model?: ModelPin): Overla
   }
 
   const pin = model ?? spec.model
+  if (pin !== undefined && pin.provider !== undefined) {
+    if (pin.provider === 'deepseek-official') {
+      const config: Record<string, unknown> = {}
+      if (pin.baseURL !== undefined) config.baseURL = pin.baseURL
+      if (pin.apiKeyEnv !== undefined) config.apiKeyEnv = pin.apiKeyEnv
+      if (Object.keys(config).length > 0) {
+        entries.push({ id: 'llm-deepseek', body: { config } })
+      }
+    } else if (
+      pin.api !== undefined
+      || pin.baseURL !== undefined
+      || pin.apiKeyEnv !== undefined
+      || pin.displayName !== undefined
+      || pin.models !== undefined
+    ) {
+      const route: Record<string, unknown> = {}
+      if (pin.displayName !== undefined) route.displayName = pin.displayName
+      if (pin.api !== undefined) route.api = pin.api
+      if (pin.apiKeyEnv !== undefined) route.apiKeyEnv = pin.apiKeyEnv
+      if (pin.baseURL !== undefined) route.baseURL = pin.baseURL
+      if (pin.models !== undefined) {
+        route.models = pin.models.map((entry) => {
+          const modelEntry: Record<string, unknown> = { id: entry.id }
+          if (entry.name !== undefined) modelEntry.name = entry.name
+          if (entry.input !== undefined) modelEntry.input = [...entry.input]
+          if (entry.contextWindow !== undefined) modelEntry.contextWindow = entry.contextWindow
+          if (entry.maxTokens !== undefined) modelEntry.maxTokens = entry.maxTokens
+          if (entry.reasoningEfforts !== undefined) {
+            modelEntry.reasoningEfforts = entry.reasoningEfforts === false
+              ? false
+              : { ...entry.reasoningEfforts }
+          }
+          return modelEntry
+        })
+      }
+      entries.push({
+        id: 'llm-pi-ai',
+        body: { config: { providers: { [pin.provider]: route } } },
+      })
+    }
+  }
   if (pin !== undefined && (pin.provider !== undefined || pin.model !== undefined)) {
     const config: Record<string, unknown> = {}
     if (pin.provider !== undefined) config.provider = pin.provider
@@ -499,10 +637,12 @@ export function extractSessionId(stdout: string): string {
  * @returns Argv for the `dsh` binary.
  */
 export function buildDshArgs(overlayPath: string, prompt: string): string[] {
+  // The launcher parses its own flags only until the first unknown token, so
+  // `--patch` must precede the headless app's `--json` flag.
   return [
     '--profile', 'headless',
-    '--json',
     '--patch', overlayPath,
+    '--json',
     prompt,
   ]
 }
@@ -590,7 +730,12 @@ async function runTask(
     generateOverlay(spec, overlayPath, options.model)
 
     // Build isolated environment (permission grant + launch-time credentials)
-    const env = buildIsolatedEnv(dshHome, dshAgentsHome)
+    const pin = options.model ?? spec.model
+    const envOptions: IsolatedEnvOptions = {}
+    if (pin?.apiKeyEnv !== undefined) envOptions.credentialEnvs = [pin.apiKeyEnv]
+    const envFile = options.envFile ?? pin?.envFile
+    if (envFile !== undefined) envOptions.envFile = envFile
+    const env = buildIsolatedEnv(dshHome, dshAgentsHome, envOptions)
 
     // Spawn dsh CLI
     const startTime = Date.now()

@@ -89,6 +89,8 @@ SurfaceSpec 描述六个可编辑表面。至少必须存在一项；每一项�
     thresholds: [3, 5, 8]
 ```
 
+`model` 还接受自定义 provider 路由字段：`api`、`baseURL`、`apiKeyEnv`、`displayName`、`models`（每项接受 `id`，以及可选的 `name`/`input`/`contextWindow`/`maxTokens`/`reasoningEfforts`）和 `envFile`。这些字段会为该路由生成 `llm-pi-ai` provider profile；若 provider 为 `deepseek-official`，则在 `llm-deepseek` 行上生成 `baseURL`/`apiKeyEnv`。`envFile`（例如 `~/.dsh/.env`）用于提供被隔离的 `DSH_HOME` 本会隐藏的凭据变量。
+
 -----
 
 <a id="understand-the-implementation"></a>
@@ -101,7 +103,7 @@ SurfaceSpec 描述六个可编辑表面。至少必须存在一项；每一项�
 
 1. 在 `<tmpRoot>/worktrees` 下创建 git worktree。
 2. 应用任务的 setup 文件/命令，并追加 `AGENTS.local.md` 指令。
-3. 写入 `.rsi-overlay.patch.yml`，并在隔离的 `DSH_HOME`/`DSH_AGENTS_HOME`、`DSH_PERMISSION_MODE=danger-full-access` 和透传的 `DEEPSEEK_API_KEY`/`DEEPSEEK_BASE_URL` 下启动 `dsh --profile headless --json --patch <overlay>`（headless 禁用凭据存储，因此一次性任务从环境变量读取密钥）。
+3. 写入 `.rsi-overlay.patch.yml`，并在隔离的 `DSH_HOME`/`DSH_AGENTS_HOME`、`DSH_PERMISSION_MODE=danger-full-access` 和透传的启动时凭据（`DEEPSEEK_API_KEY`/`DEEPSEEK_BASE_URL`、pin 的 `apiKeyEnv` 以及其 `envFile` 中的条目）下启动 `dsh --profile headless --patch <overlay> --json <prompt>`（headless 禁用凭据存储，因此一次性任务从环境变量读取密钥）。
 4. 把 NDJSON stdout 写入 `<tmpRoot>/telemetry/<task>-<ts>.ndjson`，解析 `<DSH_HOME>/sessions/<projectKey>/<sessionId>/` 下的持久化 session 日志，并提取计费用量。
 5. 运行任务评分器。通过/失败取决于评分器自身退出码与 `expectExitCode`（默认 0）及可选 `expectOutput` 子串的比较，绝不取决于 `dsh` 进程退出码；后者单独记录在 `error` 中。
 

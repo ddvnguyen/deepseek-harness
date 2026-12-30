@@ -118,13 +118,45 @@ export interface KSurfaces {
 }
 
 /**
+ * One model entry in a custom `llm-pi-ai` provider route profile.
+ */
+export interface PiAiModelPin {
+  id: string
+  name?: string
+  input?: string[]
+  contextWindow?: number
+  maxTokens?: number
+  /** Selectable thinking levels (key = level, value = wire spelling), or `false` to disable reasoning. */
+  reasoningEfforts?: Record<string, string | null> | false
+}
+
+/**
  * Pinned Brain for one evaluation (`agent-default-model` row).
  * The model weights are out of RSI scope; the pin only fixes the baseline.
+ * Route fields (`api`, `baseURL`, `apiKeyEnv`, `displayName`, `models`) emit an
+ * `llm-pi-ai` provider profile for custom/self-hosted endpoints; a
+ * `deepseek-official` pin emits them on the `llm-deepseek` row instead.
  */
 export interface ModelPin {
   provider?: string
   model?: string
   reasoningEffort?: string
+  /** Wire protocol for a custom `llm-pi-ai` route (e.g. `openai-completions`). */
+  api?: string
+  /** Endpoint base for the route (e.g. `http://127.0.0.1:8085/v1`). */
+  baseURL?: string
+  /** Credential reference (environment-variable name) resolved per request. */
+  apiKeyEnv?: string
+  /** Label shown by provider selectors; defaults to the provider key. */
+  displayName?: string
+  /** Explicit model catalog for the route; omitting serves the installed catalog. */
+  models?: PiAiModelPin[]
+  /**
+   * Dotenv file (e.g. `~/.dsh/.env`) read for credential variables missing from
+   * the process environment. The evaluator isolates `DSH_HOME`, so the
+   * user-level `.env` is not otherwise visible to the spawned `dsh` process.
+   */
+  envFile?: string
 }
 
 /**
@@ -162,6 +194,8 @@ export interface EvaluateOptions {
   model?: ModelPin
   /** Path to the `dsh` binary (defaults to `PATH` lookup). */
   dshBin?: string
+  /** Override the route dotenv file from the resolved model pin. */
+  envFile?: string
 }
 
 /**
