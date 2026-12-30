@@ -246,6 +246,7 @@ export class SubagentManager {
   /**
    * Whether the root has live resident children or pending materializations.
    * @param root - exact live subagent tree root.
+   * @returns True when active work remains for the root.
    */
   hasActiveWork(root: Agent): boolean {
     if (this.rootOf(root) !== root) return false

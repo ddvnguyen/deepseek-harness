@@ -162,7 +162,9 @@ export class ApiSessionAgentController {
   private readonly imageAdmissionChains = new WeakMap<Agent, Promise<void>>()
   private readonly held = new Map<SessionId, HeldAgent>()
   private readonly disposing = new Map<SessionId, Promise<void>>()
+  /** Idle TTL in ms after which a non-running resident agent becomes evictable. */
   readonly idleTtlMs: number
+  /** Maximum number of resident agents held before LRU eviction. */
   readonly maxActiveAgents: number
   private sweepTimer: ReturnType<typeof setInterval> | undefined
 
@@ -626,20 +628,28 @@ export class ApiSessionAgentController {
     return observation.projections.values.agentPreset ?? undefined
   }
 
-  /** Record a newly created/resumed handle and touch its activity. */
+  /** Record a newly created/resumed handle and touch its activity.
+   * @param sessionId - Session identity of the resident agent.
+   * @param handle - Handle wrapping the agent and its dispose callback.
+   */
   hold(sessionId: SessionId, handle: { agent: Agent; dispose(): Promise<void> }): void {
     this.held.set(sessionId, { handle, lastUsed: Date.now() })
     this.touch(sessionId)
     void this.evictIdle()
   }
 
-  /** Mark one resident agent as recently used. */
+  /** Mark one resident agent as recently used.
+   * @param sessionId - Session identity of the resident agent.
+   */
   touch(sessionId: SessionId): void {
     const held = this.held.get(sessionId)
     if (held !== undefined) held.lastUsed = Date.now()
   }
 
-  /** Whether one identity is currently resident. */
+  /** Whether one identity is currently resident.
+   * @param sessionId - Session identity to check.
+   * @returns True when the agent is held in memory.
+   */
   isHeld(sessionId: SessionId): boolean {
     return this.held.has(sessionId)
   }
@@ -649,7 +659,9 @@ export class ApiSessionAgentController {
     return this.held.size
   }
 
-  /** Dispose one resident agent by identity. */
+  /** Dispose one resident agent by identity.
+   * @param sessionId - Session identity of the agent to dispose.
+   */
   async disposeAgent(sessionId: SessionId): Promise<void> {
     const held = this.held.get(sessionId)
     if (held === undefined) return
@@ -706,6 +718,8 @@ export class ApiSessionAgentController {
   /**
    * Evict idle non-running agents that are past the idle TTL or above the LRU cap.
    * Running agents and agents with pending work are never evicted. Returns the number evicted.
+   * @param now - Current timestamp used for TTL comparisons.
+   * @returns Number of agents evicted.
    */
   async evictIdle(now: number = Date.now()): Promise<number> {
     let evicted = 0
