@@ -169,20 +169,6 @@ Read these pages when you want to go deeper into the shared core, the browser re
       allowWildcardHost: true
 ```
 
------
-
-<a id="fork-wildcard-host"></a>
-## Fork opt-in: wildcard bind (dsh#02)
-
-`fork.allowWildcardHost` is a switch only the dsh#02 fork patch series adds; upstream behavior is the default and is unchanged when it is absent or `false`: `--host 0.0.0.0` (or `::`) is refused. Set it on the `web-startup` row to let the CLI accept an unspecified `--host`; the bundle passes it on to the `webserver` row, which then binds it. Binding every interface is safe only behind an external perimeter and the `connection` row's `trustedHosts` Host fence, which this option leaves untouched, so list every authority browsers use with `--trusted-host`. PROD does not set it.
-
-```yaml
-- id: web-startup
-  config:
-    fork:
-      allowWildcardHost: true
-```
-
 <a id="model-experience"></a>
 ## Model Experience
 
