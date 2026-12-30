@@ -149,7 +149,11 @@ export class UserQuestionService extends TypertRemoteService {
     }
   }
 
-  /** Whether the session has any active (open or continued) user question. */
+  /**
+   * Whether the session has any active (open or continued) user question.
+   * @param agent - Live root agent for the owning Session.
+   * @returns Whether at least one user question is still active.
+   */
   hasActiveQuestion(agent: Agent): boolean {
     return (this.userQuestionProjectionHandle?.stateOf(agent.session).questions.active.length ?? 0) > 0
   }

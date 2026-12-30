@@ -4664,6 +4664,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: '`ctx.userQuestions`: validation plus the scoped answerer waterfall.',
     methods: [
       {
+        signature: 'hasActiveQuestion(agent: Agent): boolean',
+        description: 'Whether the session has any active (open or continued) user question.',
+        parameters: [{ name: 'agent', description: 'Live root agent for the owning Session.' }],
+        returns: 'Whether at least one user question is still active.',
+      },
+      {
         signature: '@Remote answer(agent: Agent, callId: ToolCallId, answer: AskUserQuestionAnswer): boolean',
         description: 'Answer a continued question. The reply is steered into the agent as a user message whose source names the call; that message is also the record that closes the question in the projection.',
         parameters: [{ name: 'agent', description: 'Live root agent for the owning Session.' }, { name: 'callId', description: 'Continued question identity.' }, { name: 'answer', description: 'Complete structured answer batch, one item per question of the call.' }],

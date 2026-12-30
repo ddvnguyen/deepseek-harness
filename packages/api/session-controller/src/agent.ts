@@ -664,45 +664,67 @@ export class ApiSessionAgentController {
       return false
     }
     try {
-      const inbox = (agent as { inbox?: { nextTurn?: readonly unknown[]; nextStep?: readonly unknown[] } }).inbox
-      if (inbox !== undefined
-        && ((inbox.nextTurn?.length ?? 0) > 0 || (inbox.nextStep?.length ?? 0) > 0)) {
-        return false
-      }
-    } catch {
-      // ignore
+      if (this.hasPendingInboxWork(agent)) return false
+    } catch (_inboxProbeFailed) {
+      // An unreadable inbox means no queued work is discoverable; eviction may proceed.
     }
     try {
-      const boundary = this.ctx.agents.turnBoundaryOf(agent.session)
-      if (boundary.openTurnStartSeq !== null) return false
-    } catch {
-      // ignore
+      if (this.hasOpenTurnBoundary(agent)) return false
+    } catch (_turnBoundaryProbeFailed) {
+      // An unreadable boundary yields no open turn; eviction may proceed.
     }
     // Unfinished background jobs owned by this session.
     try {
-      const jobs = this.ctx.get('jobs') as
-        { list(caller?: SessionId): readonly { status: string }[] } | undefined
-      if (jobs?.list(agent.session.id).some(j => j.status === 'running' || j.status === 'stopping')) return false
-    } catch {
-      // service absent or query failed: do not block eviction on a missing service
+      if (this.hasRunningJobs(agent)) return false
+    } catch (_jobsProbeFailed) {
+      // Service absent or query failed: do not block eviction on a missing service.
     }
     // Live subagent children (resident in the subagent manager).
     try {
-      const subagents = this.ctx.get('subagents') as
-        { hasActiveWork?(root: Agent): boolean; waitForTreeWork?(root: Agent): Promise<boolean> } | undefined
-      if (subagents?.hasActiveWork?.(agent)) return false
-    } catch {
-      // ignore
+      if (this.hasActiveSubagentWork(agent)) return false
+    } catch (_subagentsProbeFailed) {
+      // Without the subagent manager no live children are tracked; eviction may proceed.
     }
     // Active user-question waits (projection active set).
     try {
-      const uq = this.ctx.get('userQuestions') as
-        { hasActiveQuestion?(agent: Agent): boolean } | undefined
-      if (uq?.hasActiveQuestion?.(agent)) return false
-    } catch {
-      // ignore
+      if (this.hasPendingUserQuestion(agent)) return false
+    } catch (_userQuestionsProbeFailed) {
+      // Without the user-questions service no active question is known; eviction may proceed.
     }
     return true
+  }
+
+  /** Whether one agent's inbox holds queued turn or step work. */
+  private hasPendingInboxWork(agent: Agent): boolean {
+    const inbox = (agent as { inbox?: { nextTurn?: readonly unknown[]; nextStep?: readonly unknown[] } }).inbox
+    return inbox !== undefined
+      && ((inbox.nextTurn?.length ?? 0) > 0 || (inbox.nextStep?.length ?? 0) > 0)
+  }
+
+  /** Whether one agent's session has an open turn boundary. */
+  private hasOpenTurnBoundary(agent: Agent): boolean {
+    return this.ctx.agents.turnBoundaryOf(agent.session).openTurnStartSeq !== null
+  }
+
+  /** Whether background jobs owned by this agent's session are still running. */
+  private hasRunningJobs(agent: Agent): boolean {
+    const jobs = this.ctx.get('jobs') as
+      { list(caller?: SessionId): readonly { status: string }[] } | undefined
+    return jobs?.list(agent.session.id).some(j => j.status === 'running' || j.status === 'stopping') ?? false
+  }
+
+  /** Whether live subagent children are resident for this agent. */
+  private hasActiveSubagentWork(agent: Agent): boolean {
+    const subagents = this.ctx.get('subagents') as
+      { hasActiveWork?(root: Agent): boolean } | undefined
+    return subagents?.hasActiveWork?.(agent) ?? false
+  }
+
+  /** Whether an active user question waits on this agent. */
+  private hasPendingUserQuestion(agent: Agent): boolean {
+    const uq = this.ctx.get('userQuestions') as
+      { hasActiveQuestion?(agent: Agent): boolean } | undefined
+    return uq?.hasActiveQuestion?.(agent) ?? false
   }
 
   /**
@@ -755,7 +777,7 @@ export class ApiSessionAgentController {
       this.held.delete(sessionId)
       try {
         await held.handle.dispose()
-      } catch {
+      } catch (_disposeFailed) {
         // Disposal is best-effort; the in-memory entry is already dropped.
       }
     })()
