@@ -22,6 +22,7 @@
  */
 
 import { Context, Service } from '@deepseek-ai/cordis'
+import zs from '@deepseek-ai/schemastery'
 import { z } from 'zod'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-agent'
@@ -54,29 +55,31 @@ declare module '@deepseek-ai/dsh-session/types' {
 
 declare module '@deepseek-ai/dsh-session-projection/types' {
   interface SessionProjectionMap {
-    /** Recorded bili selection for Session observations; `false` until selected on. */
+    /** Effective bili selection for Session observations: the recorded choice, or the lane default while the Session is blank. */
     biliContext: boolean
   }
 }
 
-/** Folded bili selection for one Session: `false` until a selection event turns it on. */
+/** Folded bili selection for one Session: absent until a selection event records a choice. */
 interface BiliContextState {
   selected?: boolean | undefined
   locked: boolean
 }
 
-const biliContextProjectionDefinition = {
-  key: 'biliContext',
-  stateVersion: 2,
-  stateSchema: z.object({ selected: z.boolean().optional(), locked: z.boolean() }),
-  init: () => ({ locked: false }),
-  apply: (state, event) => {
-    if (event.type === 'bili-context/selected') return { ...state, selected: event.data.enabled }
-    if (event.type === 'turn/start') return state.locked ? state : { ...state, locked: true }
-    return state
-  },
-  wire: { viewSchema: z.boolean(), view: state => state.selected ?? false },
-} satisfies ProjectionDefinition<'biliContext', BiliContextState>
+function createBiliContextProjectionDefinition(defaultEnabled: boolean) {
+  return {
+    key: 'biliContext',
+    stateVersion: 2,
+    stateSchema: z.object({ selected: z.boolean().optional(), locked: z.boolean() }),
+    init: () => ({ locked: false }),
+    apply: (state, event) => {
+      if (event.type === 'bili-context/selected') return { ...state, selected: event.data.enabled }
+      if (event.type === 'turn/start') return state.locked ? state : { ...state, locked: true }
+      return state
+    },
+    wire: { viewSchema: z.boolean(), view: (state: BiliContextState) => state.selected ?? (!state.locked && defaultEnabled) },
+  } satisfies ProjectionDefinition<'biliContext', BiliContextState>
+}
 
 /** Host-only gate state behind `selectionOf`/`isLocked`: the recorded selection
  *  (`null` until any selection event) and whether the first turn has started. */
@@ -98,6 +101,16 @@ const biliContextGateDefinition = {
   },
 } satisfies ProjectionDefinition<'biliContextGate', BiliContextGateState>
 
+/** Service configuration. */
+export interface Config {
+  /**
+   * Default bili selection for new Sessions. An ON default is recorded in the
+   * log when the Agent is created, so it survives a later config change;
+   * Sessions that started without a recorded selection stay off.
+   */
+  defaultEnabled?: boolean
+}
+
 /** Read face for the Loader entry list, used only to tell whether the
  *  `bili-native` entry is composed in this process. */
 interface LoaderEntriesFace {
@@ -107,6 +120,13 @@ interface LoaderEntriesFace {
 /** Owner of the per-Session bili selection, its compaction veto, and its tool gating. */
 export class BiliContextService extends Service {
   static inject = ['sessionProjections']
+
+  /** Schemastery config schema; default preserves the historical off-by-default behavior. */
+  static Config: zs<Config> = zs.object({
+    defaultEnabled: zs.boolean().default(false),
+  })
+
+  private readonly defaultEnabled: boolean
 
   private gateHandle!: ProjectionHandle<BiliContextGateState>
 
@@ -118,8 +138,9 @@ export class BiliContextService extends Service {
    *  tool gating to Agents created under the earlier choice. */
   private readonly agentsBySession = new Map<SessionId, Set<Agent>>()
 
-  constructor(ctx: Context) {
+  constructor(ctx: Context, config: Config = {}) {
     super(ctx, 'biliContext')
+    this.defaultEnabled = config.defaultEnabled ?? false
     ctx.on('compaction/veto', ({ session }, next) =>
       this.enabledFor(session) && this.biliNativeComposed() ? true : next())
     ctx.on('agent/created', ({ agent }) => { this.applyToAgent(agent) })
@@ -152,7 +173,7 @@ export class BiliContextService extends Service {
   protected async [Service.init](): Promise<void> {
     // The client-facing projection registers for its snapshot view; host reads
     // (`selectionOf`/`isLocked`/`enabledFor`) go through the gate projection.
-    await this.ctx.sessionProjections.register(biliContextProjectionDefinition)
+    await this.ctx.sessionProjections.register(createBiliContextProjectionDefinition(this.defaultEnabled))
     this.gateHandle = await this.ctx.sessionProjections.register(biliContextGateDefinition)
   }
 
@@ -160,7 +181,7 @@ export class BiliContextService extends Service {
    * Whether bili owns the named Session, by Session id — the read face for
    * `bili-native`. Unknown or unloaded Sessions read as off (the default).
    * @param sessionId - Session whose selection is requested.
-   * @returns `true` only when the Session's log selects bili on.
+   * @returns `true` when the Session's effective selection is on.
    */
   enabled(sessionId: SessionId): boolean {
     const session = this.ctx.get('sessions')?.get(sessionId)
@@ -170,10 +191,12 @@ export class BiliContextService extends Service {
   /**
    * Whether bili owns the given Session, from its folded projection.
    * @param session - Session whose selection is requested.
-   * @returns the Session's recorded selection, defaulting to off.
+   * @returns the Session's recorded selection; without one, the configured lane
+   * default while the Session is blank and off once it has started.
    */
   enabledFor(session: Session): boolean {
-    return this.gateHandle.stateOf(session).selected ?? false
+    const { selected, locked } = this.gateHandle.stateOf(session)
+    return selected ?? (!locked && this.defaultEnabled)
   }
 
   /**
@@ -218,14 +241,15 @@ export class BiliContextService extends Service {
 
   /**
    * Apply the Session's selection to a newly created Agent: a subagent child
-   * inherits its parent Session's explicit selection, and an OFF Session's
-   * Agent loses every registered bili tool. Called from `agent/created`;
+   * inherits its parent Session's selection, a blank Session records an ON lane
+   * default, and an OFF Session's Agent loses every registered bili tool. Called from `agent/created`;
    * exported for compositions that create Agents without that announcement.
    * @param agent - Agent whose Session selection governs its tools.
    */
   applyToAgent(agent: Agent): void {
     this.trackAgent(agent)
     this.inheritFromParent(agent)
+    this.recordDefault(agent.session)
     // Lift any restriction from an earlier application first: re-selection
     // (OFF→ON) must make the bili tools usable again, and ON→OFF must deny
     // them anew. The stored disposer is the exact restriction to lift.
@@ -282,8 +306,18 @@ export class BiliContextService extends Service {
     if (parentId === undefined || this.isLocked(child) || this.hasSelection(child)) return
     const parent = this.ctx.get('sessions')?.get(parentId)
     if (parent === undefined) return
-    if (!this.hasSelection(parent) && !this.enabledFor(parent)) return
+    if (!this.defaultEnabled && !this.hasSelection(parent) && !this.enabledFor(parent)) return
     child.append('bili-context/selected', { enabled: this.enabledFor(parent) })
+  }
+
+  /**
+   * Make an ON lane default durable on a blank Session with no selection, so the
+   * first turn does not change what the Session runs with.
+   * @param session - Session whose Agent was just created.
+   */
+  private recordDefault(session: Session): void {
+    if (!this.defaultEnabled || this.isLocked(session) || this.hasSelection(session)) return
+    session.append('bili-context/selected', { enabled: true })
   }
 
   /**

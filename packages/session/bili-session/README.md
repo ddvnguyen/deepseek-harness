@@ -15,6 +15,7 @@ This package owns one sticky, default-off choice per Session: whether billion-co
 
 - [Use this package](#use-this-package)
 - [Understand the implementation](#understand-the-implementation)
+- [Configuration](#configuration)
 - [Model Experience](#model-experience)
 - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
 - [Dev Note](#dev-note)
@@ -57,6 +58,11 @@ The plugin is inert without the projection registry: `inject` keeps the fiber pe
 |---|---|
 | [`src/index.ts`](src/index.ts) | Service: projection unit, `enabled` / `select` / `applyToAgent`, veto and tool-deny wiring |
 | [`tests/bili-session.spec.ts`](tests/bili-session.spec.ts) | Behavior specs: default off, blank-only edits, first-turn lock, resume fold, veto, tool denial, inheritance |
+
+<a id="configuration"></a>
+## Configuration
+
+`BiliContextService` accepts a `defaultEnabled` boolean (default `false`). A lane that wants billion-context on by default for new sessions sets `defaultEnabled: true` in its overlay (`bili-session` entry config). The ON default is recorded in the Session log when the Agent is created; Sessions that started without a recorded selection stay off. The per-session toggle, log durability, inheritance, veto, and tool gating remain unchanged, and other lanes stay off.
 
 ## Model Experience
 

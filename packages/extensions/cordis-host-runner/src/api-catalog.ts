@@ -605,13 +605,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: 'enabled(sessionId: SessionId): boolean',
         description: 'Whether bili owns the named Session, by Session id — the read face for `bili-native`. Unknown or unloaded Sessions read as off (the default).',
         parameters: [{ name: 'sessionId', description: 'Session whose selection is requested.' }],
-        returns: '`true` only when the Session\'s log selects bili on.',
+        returns: '`true` when the Session\'s effective selection is on.',
       },
       {
         signature: 'enabledFor(session: Session): boolean',
         description: 'Whether bili owns the given Session, from its folded projection.',
         parameters: [{ name: 'session', description: 'Session whose selection is requested.' }],
-        returns: 'the Session\'s recorded selection, defaulting to off.',
+        returns: 'the Session\'s recorded selection; without one, the configured lane default while the Session is blank and off once it has started.',
       },
       {
         signature: 'selectionOf(session: Session): boolean | undefined',
@@ -633,7 +633,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'applyToAgent(agent: Agent): void',
-        description: 'Apply the Session\'s selection to a newly created Agent: a subagent child inherits its parent Session\'s explicit selection, and an OFF Session\'s Agent loses every registered bili tool. Called from `agent/created`; exported for compositions that create Agents without that announcement.',
+        description: 'Apply the Session\'s selection to a newly created Agent: a subagent child inherits its parent Session\'s selection, a blank Session records an ON lane default, and an OFF Session\'s Agent loses every registered bili tool. Called from `agent/created`; exported for compositions that create Agents without that announcement.',
         parameters: [{ name: 'agent', description: 'Agent whose Session selection governs its tools.' }],
       },
     ],
