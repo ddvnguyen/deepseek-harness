@@ -119,8 +119,6 @@ Read these when the server contract is not enough: the subsystem reference, then
 - [Web config-tree boot and transport layering](../../boot/app-boot/README.md) — why feature plugins own every route.
 - [Generated configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-host-webserver) — every accepted config field and its source declaration.
 
------
-
 <a id="fork-wildcard-host"></a>
 ## Fork opt-in: wildcard bind (dsh#02)
 
@@ -134,6 +132,8 @@ Read these when the server contract is not enough: the subsystem reference, then
     fork:
       allowWildcardHost: true
 ```
+
+-----
 
 <a id="model-experience"></a>
 ## Model Experience

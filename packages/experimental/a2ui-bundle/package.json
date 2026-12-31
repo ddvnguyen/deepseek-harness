@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-a2ui-bundle",
   "description": "Experimental interactive A2UI v1.0 surfaces: trusted-catalog Markdown fences, the a2ui_render tool and userAction steering",
-  "version": "0.2.2-rc.5",
+  "version": "0.3.0-rc.5",
   "icon": "./icon.svg",
   "publishConfig": {
     "access": "public"

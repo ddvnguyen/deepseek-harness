@@ -2,31 +2,30 @@
  * The agent-preset chip on the new-session screen, beside the workspace
  * picker.
  *
- * It lives here rather than in the composer because the choice is only
- * available before a conversation starts: once a turn has run, the session's
- * history was produced under that preset's tools and the host refuses to swap
- * them. A control that spends most of its life disabled belongs on the screen
- * where it still works.
+ * A Session fixes its preset when a turn starts under it: the history is then
+ * produced under that preset's tools and the host refuses to swap them. The
+ * choice therefore belongs on the screen where a Session starts. A Session
+ * that already has turns and no recorded preset gets the same choice in its
+ * composer ({@link AgentPresetComposerSeat}).
  *
  * The menu opens on the staged choice, which starts as the deployment default.
  * Picking stages; the choice reaches a session when one becomes current.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ObservableSnapshot, SnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import {
-  IconAgentPresetOutlineRegular, IconChevronDownOutlineRegular, IconWarningOutlineRegular, Menu, Toast,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pulls the ui-conversation SlotMap merge (the hero seat).
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+// Type-only: the `useMediaQuery` standard prop merge.
+import type {} from '@deepseek-ai/dsh-client-ui-responsive/client'
 import type { AgentPresetSeatState } from './seat-store.ts'
 import type { BiliContextSeatState } from './bili-context-store.ts'
 import { presetDisplayText } from './locales.ts'
-import { requiresCodingTools } from './settings-store.ts'
+import { PresetPicker } from './PresetPicker.tsx'
 import css from './AgentPresetSeat.module.css'
 
-/** Registration-side business face for the hero chip. */
+/** Registration-side business face for the hero chip and the composer chip. */
 export interface AgentPresetSeatInjected {
   hooks: {
     /** Shared Developer tools preference; off hides the PTC and Minimal menu choices. */
@@ -38,7 +37,7 @@ export interface AgentPresetSeatInjected {
   }
   /** Read the roster when the chip first renders. */
   load: () => Promise<void>
-  /** Stage one preset for the next session; resolves to a refusal, or undefined. */
+  /** Stage one preset for the next session, or select it for a started one; resolves to a refusal, or undefined. */
   select: (id: string) => Promise<string | undefined>
   /** Stage the next session's bili selection; resolves to a refusal, or undefined. */
   selectBiliContext: (enabled: boolean) => Promise<string | undefined>
@@ -58,9 +57,6 @@ const INTRO_TEXT_DELAY_MS = 150
 const INTRO_CHAR_STAGGER_MS = 40
 const INTRO_TEXT_REVEAL_MS = 200
 const INTRO_CHAR_FADE_MS = 400
-
-/** Duration of a selection-refusal banner, including a revision becoming unavailable during a pick. */
-const REFUSAL_HOLD_MS = 8000
 
 /**
  * Per-character start offset for the introduce reveal.
@@ -85,38 +81,18 @@ export type AgentPresetSeatProps =
  */
 export function AgentPresetSeat({
   sessionId, useSessionRetainInfo, load, select, selectBiliContext, dismissRefusal, introduced,
-  useAgentPresetSeat, useBiliContext, useDeveloperTools, t,
+  useAgentPresetSeat, useBiliContext, useDeveloperTools, useMediaQuery, t,
 }: AgentPresetSeatProps) {
   const developerTools = useDeveloperTools(value => value)
   const state = useAgentPresetSeat(snapshot => snapshot)
   const bili = useBiliContext(snapshot => snapshot)
   const main = useSessionRetainInfo(info => sessionId === undefined
     || (info?.retainedBy.mainView ?? 0) > 0)
-  const [open, setOpen] = useState(false)
-  // The seq keys the banner, so picking the same broken preset twice replays
-  // it rather than leaving the first one silently in place.
-  const toastSeq = useRef(0)
-  const [toast, setToast] = useState<{ seq: number; error: Exclude<AgentPresetSeatState['error'], string | null> } | null>(null)
-
-  useEffect(() => {
-    if (state.error !== null && typeof state.error === 'object') {
-      toastSeq.current += 1
-      setToast({ seq: toastSeq.current, error: state.error })
-    } else setToast(null)
-  }, [state.error])
+  const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
 
   useEffect(() => {
     void load()
   }, [load])
-
-  const options = useMemo(
-    () => state.options.filter(option => developerTools || !requiresCodingTools(option)),
-    [state.options, developerTools],
-  )
-
-  useEffect(() => {
-    setOpen(false)
-  }, [developerTools, options.length])
 
   const chosen = state.options.find(option => option.id === state.current)
   const chosenText = chosen === undefined ? undefined : presetDisplayText(chosen, t)
@@ -131,7 +107,7 @@ export function AgentPresetSeat({
   useEffect(() => {
     if (!state.introduce || !ready) return
     const characters = Array.from(label)
-    if (characters.length === 0 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (characters.length === 0 || reducedMotion) {
       introduced()
       return
     }
@@ -167,75 +143,34 @@ export function AgentPresetSeat({
     : label
 
   return (
-    <>
-      <span className={css.heroRow}>
-        {ready && <Menu
-          open={open && options.length > 0}
-          onClose={() => { setOpen(false) }}
-          items={options.map((option) => {
-            const text = presetDisplayText(option, t)
-            return {
-              id: option.id,
-              // Name and description together: the id alone never says what a
-              // preset does, which is why the roster carries display copy.
-              label: (
-                <span className={css.item}>
-                  <span className={css.itemName}>{text.name}</span>
-                  <span className={css.itemDesc}>{text.description ?? t('noDescription')}</span>
-                </span>
-              ),
-            }
-          })}
-          selectedId={state.current}
-          onSelect={(id) => {
-            setOpen(false)
-            void select(id)
-          }}
-          align="start"
-          portal
-          className={css.menuAnchor}
-          anchor={(
-            <button
-              type="button"
-              className={css.seat}
-              aria-haspopup="menu"
-              aria-expanded={open && options.length > 0}
-              title={(typeof state.error === 'object' ? state.error?.reason : state.error) ?? t('seatHint')}
-              disabled={state.busy || options.length === 0}
-              onClick={() => { setOpen(value => !value) }}
-            >
-              <IconAgentPresetOutlineRegular className={introducing ? `${css.seatIcon} ${css.introIcon}` : css.seatIcon} />
-              <span className={css.seatLabel}>{shownLabel}</span>
-              <IconChevronDownOutlineRegular className={css.chevron} />
-            </button>
-          )}
-        />}
-        <button
-          type="button"
-          className={css.biliToggle}
-          aria-pressed={bili.enabled}
-          title={bili.error ?? t('biliToggleHint')}
-          disabled={bili.busy}
-          onClick={() => { void selectBiliContext(!bili.enabled) }}
-        >
-          <span className={css.biliDot} data-on={bili.enabled} aria-hidden="true" />
-          {bili.enabled ? t('biliOn') : t('biliOff')}
-        </button>
-      </span>
-      {toast !== null && (
-        <Toast
-          key={toast.seq}
-          text={t('switchRefused', { name: presetDisplayText(toast.error.preset, t).name, reason: toast.error.reason })}
-          icon={<IconWarningOutlineRegular />}
-          holdMs={REFUSAL_HOLD_MS}
-          // The composer card, which is the content column this chip sits
-          // above rather than inside — hence a page query, not `closest`.
-          // Absent, the banner centers on the window, which is off-center
-          // whenever the sidebar is open.
-          anchor={document.querySelector<HTMLElement>('[data-composer-card]')}
-          onDone={() => { dismissRefusal(toast.error) }}
-        />
-      )}
-    </>
+    <span className={css.heroRow}>
+      <PresetPicker
+        state={state}
+        developerTools={developerTools}
+        select={select}
+        dismissRefusal={dismissRefusal}
+        hint={t('seatHint')}
+        classes={{
+          anchor: css.menuAnchor,
+          trigger: css.seat,
+          icon: introducing ? `${css.seatIcon} ${css.introIcon}` : css.seatIcon,
+          label: css.seatLabel,
+          chevron: css.chevron,
+        }}
+        label={shownLabel}
+        t={t}
+      />
+      <button
+        type="button"
+        className={css.biliToggle}
+        aria-pressed={bili.enabled}
+        title={bili.error ?? t('biliToggleHint')}
+        disabled={bili.busy}
+        onClick={() => { void selectBiliContext(!bili.enabled) }}
+      >
+        <span className={css.biliDot} data-on={bili.enabled} aria-hidden="true" />
+        {bili.enabled ? t('biliOn') : t('biliOff')}
+      </button>
+    </span>
   )
 }

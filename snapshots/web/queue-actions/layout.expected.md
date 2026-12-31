@@ -1,6 +1,7 @@
 - banner:
   - navigation "Session hierarchy": workspace
   - text: Standard mode bili off
+  - button "Session panel"
   - button "More actions"
   - button "Open right sidebar"
   - tablist:

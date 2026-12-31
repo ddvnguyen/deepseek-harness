@@ -5,6 +5,7 @@
  */
 
 import type {} from '@deepseek-ai/dsh-working-directory'
+import type {} from '@deepseek-ai/dsh-tool-exec-host'
 import { createHash } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
@@ -21,7 +22,9 @@ import {
   renderSkillContent,
   SkillError,
   type SkillInvocationSource,
+  type SkillResourceBase,
   type SkillSummary,
+  type SkillViewOptions,
 } from '@deepseek-ai/dsh-skill'
 
 export const name = 'tool-skill'
@@ -71,27 +74,23 @@ function catalogSourceEntries(
 export interface Config {
   /** Maximum normalized description length rendered in the session catalog; minimum 3. */
   catalogDescriptionMaxLength?: number
-  /**
-   * Catalog presentation: `full` (default) renders every model-invocable
-   * skill with its description; `compact` truncates each description to
-   * {@link Config.catalogCompactMaxLength}; `names-only` renders names alone
-   * and points the model at `skill({ query })` for descriptions. Compact
-   * modes keep the durable entry contract (`SkillCatalogSource.entries`)
-   * unchanged — only the rendered lengths shrink.
-   */
-  catalogMode?: SkillCatalogMode
+  /** Model-facing skill catalog presentation mode. */
+  catalogMode?: 'full' | 'compact' | 'names-only'
   /** Maximum normalized description length rendered in `compact` catalog mode; minimum 3. */
   catalogCompactMaxLength?: number
-  /** Maximum results returned by `skill({ query })` discovery; an integer between 1 and 50. */
+  /** Maximum number of skills returned by the `skill` tool's query search. */
   catalogSearchLimit?: number
+  /** Exact skill names omitted from this tool's catalog, named loads and user invocations. */
+  excludedSkills?: string[]
 }
 
 /** Validate and default the model-facing skill catalog configuration. */
 export const Config: z<Config> = z.object({
   catalogDescriptionMaxLength: z.number().default(DEFAULT_CATALOG_DESCRIPTION_MAX_LENGTH),
-  catalogMode: z.union(['full', 'compact', 'names-only'] as const).default('full'),
+  catalogMode: z.union([z.const('full'), z.const('compact'), z.const('names-only')]).default('full'),
   catalogCompactMaxLength: z.number().default(COMPACT_CATALOG_DESCRIPTION_MAX_LENGTH),
   catalogSearchLimit: z.number().default(DEFAULT_CATALOG_SEARCH_LIMIT),
+  excludedSkills: z.array(z.string()).default([]),
 })
 
 /**
@@ -108,12 +107,42 @@ export function apply(ctx: Context, config: Config = {}): void {
   assertPositiveInteger('catalogCompactMaxLength', catalogCompactMaxLength, 3)
   const catalogSearchLimit = config.catalogSearchLimit ?? DEFAULT_CATALOG_SEARCH_LIMIT
   if (!Number.isInteger(catalogSearchLimit) || catalogSearchLimit < 1 || catalogSearchLimit > CATALOG_SEARCH_MAX_LIMIT) {
-    throw new Error(`tool-skill: catalogSearchLimit must be an integer between 1 and ${CATALOG_SEARCH_MAX_LIMIT}`)
+    throw /* plain-error: configuration and argument bound check. */ new Error(`tool-skill: catalogSearchLimit must be an integer between 1 and ${CATALOG_SEARCH_MAX_LIMIT}`)
   }
-  const catalogEntryMaxLength = catalogMode === 'compact' ? catalogCompactMaxLength : catalogDescriptionMaxLength
+  const excludedSkills = new Set(config.excludedSkills)
+  for (const name of excludedSkills) {
+    if (!isSkillName(name)) throw new RangeError(`invalid excluded skill name "${name}"`)
+  }
+
+  // Project skills come from the checkout the agent's tool calls target. The agent is its own scope
+  // key, so the lookup resolves the layered registry exactly as this agent's composition sees it.
+  const lookupFor = async (agent: Agent, signal: AbortSignal): Promise<SkillViewOptions> => {
+    const host = ctx.workingDirectory.host(agent.session)
+    return host === undefined
+      ? { cwd: await ctx.workingDirectory.ensure(agent, signal), signal, scope: agent }
+      : { cwd: host.cwd, host: host.id, signal, scope: agent }
+  }
+
+  // While the model cannot switch hosts, the execution host a lookup names is the agent's only machine: a skill
+  // qualifies when its resources are in a directory on that host or at a URL, or when it has no resource base.
+  const usable = (lookup: SkillViewOptions, skill: SkillSummary): boolean => {
+    if (lookup.host === undefined || ctx.get('toolExecHosts')?.allowHostSwitch !== false) return true
+    const base = skill.resourceBase
+    return base === undefined || base.kind === 'url' || (base.kind === 'directory' && base.host === lookup.host)
+  }
+
+  // A base directory names its host only while the model can switch hosts; one without a host is on this machine.
+  const located = (base: SkillResourceBase | undefined): { resourceBase?: SkillResourceBase } => {
+    if (base === undefined) return {}
+    if (base.kind !== 'directory') return { resourceBase: { ...base } }
+    const toolExecHosts = ctx.get('toolExecHosts')
+    if (toolExecHosts?.allowHostSwitch !== true) return { resourceBase: { kind: 'directory', path: base.path } }
+    return { resourceBase: { kind: 'directory', path: base.path, host: base.host ?? toolExecHosts.localAlias } }
+  }
 
   const skillTool = defineTool({
     name: 'skill',
+    host: 'independent',
     description: 'Load the full instructions for a skill. Call it before acting on a task that names or clearly matches a skill in the session skill catalog. Pass { query } to search the catalog when the catalog lists names only.',
     parameters: {
       name: { type: 'string', description: 'The exact skill name from the available skills list. Provide either name or query.' },
@@ -134,15 +163,16 @@ export function apply(ctx: Context, config: Config = {}): void {
                     type: 'object',
                     additionalProperties: false,
                     properties: {
-                      kind: { type: 'string', required: true, const: 'directory' },
+                      kind: { type: 'string', required: true, 'const': 'directory' },
                       path: { type: 'string', required: true },
+                      host: { type: 'string' },
                     },
                   },
                   {
                     type: 'object',
                     additionalProperties: false,
                     properties: {
-                      kind: { type: 'string', required: true, const: 'url' },
+                      kind: { type: 'string', required: true, 'const': 'url' },
                       url: { type: 'string', required: true },
                     },
                   },
@@ -150,7 +180,7 @@ export function apply(ctx: Context, config: Config = {}): void {
                     type: 'object',
                     additionalProperties: false,
                     properties: {
-                      kind: { type: 'string', required: true, const: 'opaque' },
+                      kind: { type: 'string', required: true, 'const': 'opaque' },
                       description: { type: 'string', required: true },
                     },
                   },
@@ -212,19 +242,16 @@ export function apply(ctx: Context, config: Config = {}): void {
       if (typeof args.name !== 'string' || !isSkillName(args.name)) {
         throw new ToolArgsError([`invalid skill name "${String(args.name)}"`])
       }
-      // The agent is its own scope key, so the lookup resolves the layered
-      // registry exactly as this agent's composition sees it.
-      const cwd = exec.agent === undefined ? undefined : await ctx.workingDirectory.ensure(exec.agent, exec.signal)
-      const lookup = { cwd, signal: exec.signal, scope: exec.agent }
-      const summary = (await ctx.skills.list(lookup)).find(skill => skill.name === args.name)
-      if (!summary) {
+      const lookup = exec.agent === undefined ? { signal: exec.signal } : await lookupFor(exec.agent, exec.signal)
+      const summary = (await ctx.skills.list(lookup)).find(skill => skill.name === args.name && usable(lookup, skill))
+      if (!summary || excludedSkills.has(args.name)) {
         throw new SkillError(`skill "${args.name}" is unknown or no longer available`, 'SKILL_NOT_FOUND')
       }
       if (!isModelInvocable(summary)) {
         throw new SkillError(`skill "${args.name}" is not available for model invocation`, 'SKILL_NOT_MODEL_INVOCABLE')
       }
       const skill = await ctx.skills.get(args.name, lookup)
-      if (!skill) {
+      if (!skill || !usable(lookup, skill)) {
         throw new SkillError(`skill "${args.name}" is unknown or no longer available`, 'SKILL_NOT_FOUND')
       }
       if (!isModelInvocable(skill)) {
@@ -233,9 +260,7 @@ export function apply(ctx: Context, config: Config = {}): void {
       return {
         name: skill.name,
         provider: skill.provider,
-        ...skill.resourceBase !== undefined ? {
-          resourceBase: { ...skill.resourceBase },
-        } : {},
+        ...located(skill.resourceBase),
         content: skill.content,
       }
     },
@@ -268,10 +293,10 @@ export function apply(ctx: Context, config: Config = {}): void {
   ): Promise<PreStepDecision> => {
     const decision = await next()
     if (decision.kind === 'reject') return decision
-    const names = invokedSkillNames(messages)
+    const names = invokedSkillNames(messages).filter(name => !excludedSkills.has(name))
     if (names.length === 0) return decision
     signal.throwIfAborted()
-    const lookup = { cwd: await ctx.workingDirectory.ensure(agent, signal), signal, scope: agent }
+    const lookup = await lookupFor(agent, signal)
     const injections: UserMessage[] = []
     for (const name of names) {
       const skill = await ctx.skills.get(name, lookup)
@@ -280,10 +305,10 @@ export function apply(ctx: Context, config: Config = {}): void {
       // gesture was never a claim this boundary recognizes. The check sits
       // on the loaded definition — the single lookup that produces what is
       // actually injected.
-      if (skill === undefined || !isUserInvocable(skill)) continue
+      if (skill === undefined || !isUserInvocable(skill) || !usable(lookup, skill)) continue
       const source: SkillInvocationSource = { kind: 'skill-invocation', name, form: 'instructions' }
       injections.push(createUserMessage({
-        content: [{ type: 'text', text: renderSkillContent(skill) }],
+        content: [{ type: 'text', text: renderSkillContent({ ...skill, ...located(skill.resourceBase) }) }],
         source,
       }))
     }
@@ -291,13 +316,9 @@ export function apply(ctx: Context, config: Config = {}): void {
     return { ...decision, messages: [...decision.messages, ...injections] }
   })
 
-  // Register after the tool so reverse teardown removes guidance first. Exact definition
-  // identity prevents a scoped shadow merely named `skill` from inheriting this catalog.
-  //
-  // The comparison is against the definition this plugin registered, not against
-  // a lookup of its own name: `register()` files into the CALLING context's
-  // scope, so a plugin mounted inside an agent preset registers for that agent
-  // alone and an unscoped lookup correctly finds nothing.
+  // Register after the tool so reverse teardown removes guidance first. The listener shares the
+  // tool's registration scope: every Agent under it receives the catalog, including one whose
+  // scope restricts or shadows the tool.
   ctx.on('agent/pre-step', async (
     { agent, signal },
     next,
@@ -305,12 +326,12 @@ export function apply(ctx: Context, config: Config = {}): void {
     const decision = await next()
     if (decision.kind === 'reject') return decision
     signal.throwIfAborted()
-    const toolVisible = ctx.tools.get(skillTool.name, agent) === skillTool
-    const snapshot = toolVisible
-      ? await ctx.skills.snapshot({ cwd: await ctx.workingDirectory.ensure(agent, signal), signal, scope: agent })
-      : { skills: [], complete: true }
+    const lookup = await lookupFor(agent, signal)
+    const snapshot = await ctx.skills.snapshot(lookup)
     signal.throwIfAborted()
-    const skills = snapshot.skills.filter(isModelInvocable)
+    const skills = snapshot.skills.filter(skill => isModelInvocable(skill) && !excludedSkills.has(skill.name) && usable(lookup, skill))
+    // Compact modes keep the durable entry contract and shrink only the rendered lengths.
+    const catalogEntryMaxLength = catalogMode === 'compact' ? catalogCompactMaxLength : catalogDescriptionMaxLength
     const entries = catalogMode === 'names-only'
       ? skills.map(skill => ({ name: skill.name, description: '' }))
       : catalogSourceEntries(skills, catalogEntryMaxLength)
@@ -342,16 +363,15 @@ export function apply(ctx: Context, config: Config = {}): void {
 }
 
 function renderCatalogMessage(entries: SkillCatalogSource['entries'], incomplete: boolean, mode: SkillCatalogMode): UserMessage {
+  let intro = 'A skill is a reusable set of task-specific instructions. The following skills are available in this session:'
+  if (mode === 'names-only') intro = 'A skill is a reusable set of task-specific instructions. The following skill names are available in this session:'
+  if (entries.length === 0) intro = 'No skills could be confirmed in this discovery attempt.'
   return createUserMessage({
     content: [{
       type: 'text',
       text: [
         '<system-reminder>',
-        entries.length === 0
-          ? 'No skills could be confirmed in this discovery attempt.'
-          : mode === 'names-only'
-            ? 'A skill is a reusable set of task-specific instructions. The following skill names are available in this session:'
-            : 'A skill is a reusable set of task-specific instructions. The following skills are available in this session:',
+        intro,
         '',
         '<available_skills>',
         ...renderCatalogEntries(entries, mode),
@@ -371,23 +391,31 @@ function renderCatalogMessage(entries: SkillCatalogSource['entries'], incomplete
   })
 }
 
-function renderCatalogUpdate(entries: SkillCatalogSource['entries'], incomplete: boolean, mode: SkillCatalogMode): UserMessage {
-  const availability = entries.length === 0
-    ? [
+/** The closing lines of a replacement catalog: how its names may be used. */
+function catalogAvailability(count: number, incomplete: boolean, mode: SkillCatalogMode): string[] {
+  const direct = 'A user may also invoke a skill directly; its <skill_content> block then appears in this conversation. Follow it, and do not call the `skill` tool again for that skill.'
+  if (count === 0) {
+    return [
       incomplete
         ? 'No skills could be confirmed in this discovery attempt. Do not use names from earlier skill catalogs.'
         : 'No skills are currently available through the `skill` tool. Do not use names from earlier skill catalogs.',
       'A user may still invoke a skill directly; its <skill_content> block then appears in this conversation. Follow it, and do not call the `skill` tool for it.',
     ]
-    : mode === 'names-only'
-      ? [
-        'Use only names in this replacement catalog. The catalog lists names only: call the `skill` tool with `{ query }` to match by description, then with the exact name to load it.',
-        'A user may also invoke a skill directly; its <skill_content> block then appears in this conversation. Follow it, and do not call the `skill` tool again for that skill.',
-      ]
-      : [
-        'Use only names in this replacement catalog. If the user names a listed skill, or the task clearly matches its description, call the `skill` tool with the exact name before acting.',
-        'A user may also invoke a skill directly; its <skill_content> block then appears in this conversation. Follow it, and do not call the `skill` tool again for that skill.',
-      ]
+  }
+  if (mode === 'names-only') {
+    return [
+      'Use only names in this replacement catalog. The catalog lists names only: call the `skill` tool with `{ query }` to match by description, then with the exact name to load it.',
+      direct,
+    ]
+  }
+  return [
+    'Use only names in this replacement catalog. If the user names a listed skill, or the task clearly matches its description, call the `skill` tool with the exact name before acting.',
+    direct,
+  ]
+}
+
+function renderCatalogUpdate(entries: SkillCatalogSource['entries'], incomplete: boolean, mode: SkillCatalogMode): UserMessage {
+  const availability = catalogAvailability(entries.length, incomplete, mode)
   return createUserMessage({
     content: [{
       type: 'text',

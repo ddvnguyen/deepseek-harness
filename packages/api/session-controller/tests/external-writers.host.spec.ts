@@ -1,10 +1,12 @@
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
-import SessionStore, { SESSION_FORMAT_VERSION } from '@deepseek-ai/dsh-session'
+import { SESSION_FORMAT_VERSION } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
 import { SessionAlreadyOwnedError } from '@deepseek-ai/dsh-session-persistence'
 import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
 import { describe, expect, it, vi, afterEach } from 'vitest'
+import { createLiveSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionHeader, SessionId } from '@deepseek-ai/dsh-session'
 import { ApiSessionAgentController } from '../src/agent.ts'
@@ -39,10 +41,11 @@ async function harness(): Promise<{ ctx: Context; agents: ApiSessionAgentControl
   const ctx = new Context()
   roots.push(ctx)
   await ctx.plugin(TypertRegistry)
+  await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(SessionStore)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
-  installSessionReadTestServices(ctx)
+  await installSessionReadTestServices(ctx)
   ctx.provide('agentDefaultModel', {
     currentSelection: () => ({ provider: 'fixture', model: 'fixture-model' }),
     saveSelection: () => Promise.resolve(),
@@ -53,8 +56,8 @@ async function harness(): Promise<{ ctx: Context; agents: ApiSessionAgentControl
   return { ctx, agents, controller }
 }
 
-function writerHeld(ctx: Context, sessionId: SessionId): () => void {
-  ctx.sessions.create(sessionId, { meta: { cwd: '/workspace' } })
+async function writerHeld(ctx: Context, sessionId: SessionId): Promise<() => void> {
+  await createLiveSession(ctx, { id: sessionId, meta: { cwd: '/workspace' } })
   return ctx.provide('sessionPersistence', testSessionPersistence(ctx, {
     list: () => Promise.resolve([{ version: 4, id: sessionId, createdAt: 1, isSeeded: false, cwd: '/workspace' }]),
     inspect: () => Promise.resolve({ meta: { version: 4, id: sessionId, createdAt: 1, isSeeded: false, cwd: '/workspace' }, events: [] }),
@@ -64,7 +67,7 @@ function writerHeld(ctx: Context, sessionId: SessionId): () => void {
 describe('ExternalWriterRegistry', () => {
   it('throws session/writer-held when no external writer registry is registered', async () => {
     const { ctx, controller } = await harness()
-    writerHeld(ctx, SESSION)
+    await writerHeld(ctx, SESSION)
     vi.spyOn(ctx.agents, 'resume').mockRejectedValue(new SessionAlreadyOwnedError(SESSION))
 
     await expectFailure(controller.prompt(promptRequest([{ type: 'text', text: 'hello' }]), USER_SOURCE), 'session/writer-held')
@@ -72,7 +75,7 @@ describe('ExternalWriterRegistry', () => {
 
   it('throws session/writer-held when a delegate returns unclaimed', async () => {
     const { ctx, controller } = await harness()
-    writerHeld(ctx, SESSION)
+    await writerHeld(ctx, SESSION)
     vi.spyOn(ctx.agents, 'resume').mockRejectedValue(new SessionAlreadyOwnedError(SESSION))
 
     const registry = new ExternalWriterRegistry(ctx)
@@ -83,7 +86,7 @@ describe('ExternalWriterRegistry', () => {
 
   it('accepts prompt when a delegate accepts', async () => {
     const { ctx, controller } = await harness()
-    writerHeld(ctx, SESSION)
+    await writerHeld(ctx, SESSION)
     vi.spyOn(ctx.agents, 'resume').mockRejectedValue(new SessionAlreadyOwnedError(SESSION))
 
     const registry = new ExternalWriterRegistry(ctx)
@@ -101,7 +104,7 @@ describe('ExternalWriterRegistry', () => {
 
   it('throws session/agent-busy when a delegate rejects', async () => {
     const { ctx, controller } = await harness()
-    writerHeld(ctx, SESSION)
+    await writerHeld(ctx, SESSION)
     vi.spyOn(ctx.agents, 'resume').mockRejectedValue(new SessionAlreadyOwnedError(SESSION))
 
     const registry = new ExternalWriterRegistry(ctx)
@@ -112,7 +115,7 @@ describe('ExternalWriterRegistry', () => {
 
   it('throws session/writer-held when a delegate throws', async () => {
     const { ctx, controller } = await harness()
-    writerHeld(ctx, SESSION)
+    await writerHeld(ctx, SESSION)
     vi.spyOn(ctx.agents, 'resume').mockRejectedValue(new SessionAlreadyOwnedError(SESSION))
 
     const registry = new ExternalWriterRegistry(ctx)
@@ -125,7 +128,7 @@ describe('ExternalWriterRegistry', () => {
 
   it('throws session/attachment-invalid when prompt contains non-text content', async () => {
     const { ctx, controller } = await harness()
-    writerHeld(ctx, SESSION)
+    await writerHeld(ctx, SESSION)
     vi.spyOn(ctx.agents, 'resume').mockRejectedValue(new SessionAlreadyOwnedError(SESSION))
 
     const registry = new ExternalWriterRegistry(ctx)
@@ -147,7 +150,7 @@ describe('ExternalWriterRegistry', () => {
 
   it('consults delegates in registration order and returns first non-unclaimed outcome', async () => {
     const { ctx, controller } = await harness()
-    writerHeld(ctx, SESSION)
+    await writerHeld(ctx, SESSION)
     vi.spyOn(ctx.agents, 'resume').mockRejectedValue(new SessionAlreadyOwnedError(SESSION))
 
     const registry = new ExternalWriterRegistry(ctx)
@@ -167,7 +170,7 @@ describe('ExternalWriterRegistry', () => {
 
   it('allows delegate disposal and stops consulting disposed delegates', async () => {
     const { ctx, controller } = await harness()
-    writerHeld(ctx, SESSION)
+    await writerHeld(ctx, SESSION)
     vi.spyOn(ctx.agents, 'resume').mockRejectedValue(new SessionAlreadyOwnedError(SESSION))
 
     const registry = new ExternalWriterRegistry(ctx)
@@ -188,6 +191,7 @@ describe('ExternalWriterRegistry', () => {
   it('is provided by the composed SessionController and accepts a writer-held prompt through it', async () => {
     const ctx = new Context()
     roots.push(ctx)
+    await ctx.plugin(MemorySessionDataService)
     await ctx.plugin(SessionStore)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(AgentRegistry)
@@ -206,7 +210,7 @@ describe('ExternalWriterRegistry', () => {
     if (registry === undefined) throw new Error('composed SessionController did not provide externalWriters')
     expect(registry).toBeInstanceOf(ExternalWriterRegistry)
 
-    ctx.sessions.create(SESSION, { meta: { cwd: '/workspace' } })
+    await createLiveSession(ctx, { id: SESSION, meta: { cwd: '/workspace' } })
     vi.spyOn(ctx.agents, 'resume').mockRejectedValue(new SessionAlreadyOwnedError(SESSION))
     const signal = new AbortController().signal
     // The initially empty registry changes nothing.

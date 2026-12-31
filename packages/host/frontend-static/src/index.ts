@@ -142,7 +142,8 @@ export function apply(ctx: Context, config: Config): void {
       const requestPathname = decodeURIComponent(new URL(request.url).pathname)
       const taskEntry = /^\/task\/[^/]+\/?$/.test(requestPathname)
       if (target !== distRoot && target !== distIndex && !taskEntry) return serveStatic(request, distRoot, distIndex)
-      const base = taskEntry ? (requestPathname.endsWith('/') ? '../../' : '../') : './'
+      let base = './'
+      if (taskEntry) base = requestPathname.endsWith('/') ? '../../' : '../'
       // WebServer admits every index request before invoking this resource.
       const pagePeer = peer as PeerScope
       const render = (html: string): string => {
