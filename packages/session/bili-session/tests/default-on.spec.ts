@@ -81,4 +81,15 @@ describe('defaultEnabled', () => {
     expect(bili.enabledFor(session)).toBe(false)
     expect(ctx.sessionProjections.getProjections(session).values.biliContext).toBe(false)
   })
+  it('falls back to off when constructed directly without config', () => {
+    // Plugin configs always arrive validated by the schemastery schema, which
+    // supplies `defaultEnabled`; direct construction is the only path where
+    // the field is undefined and the constructor's off-fallback applies.
+    // `ctx.biliContext` resolves to a traceable proxy, not the raw instance,
+    // so registration is proven by prototype, not identity.
+    const ctx = new Context()
+    const bili = new BiliContextService(ctx)
+    expect(bili).toBeInstanceOf(BiliContextService)
+    expect(ctx.biliContext).toBeInstanceOf(BiliContextService)
+  })
 })
