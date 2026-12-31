@@ -552,6 +552,27 @@ export type Config = LocalConfig
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-bash-sandbox -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-bili-session -->
+<a id="deepseek-aidsh-bili-session"></a>
+
+## `@deepseek-ai/dsh-bili-session`
+
+- `inject`: `sessionProjections`
+- `source`: [`packages/session/bili-session/src/index.ts`](../packages/session/bili-session/src/index.ts)
+
+```ts config-catalog
+/** Service configuration. */
+export interface Config {
+  /**
+   * Default bili selection for new Sessions. An ON default is recorded in the
+   * log when the Agent is created, so it survives a later config change;
+   * Sessions that started without a recorded selection stay off.
+   */
+  defaultEnabled?: boolean
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-bili-session -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-cli-account -->
 <a id="deepseek-aidsh-cli-account"></a>
 
@@ -6838,7 +6859,6 @@ export interface Config {
 | `@deepseek-ai/dsh-api-remote-access` | — | [`packages/api/remote-access/src/index.ts`](../packages/api/remote-access/src/index.ts) |
 | `@deepseek-ai/dsh-api-remotes` | `typertGateway` | [`packages/api/remotes/src/index.ts`](../packages/api/remotes/src/index.ts) |
 | `@deepseek-ai/dsh-authorization` | `credentials` | [`packages/credentials/authorization/src/index.ts`](../packages/credentials/authorization/src/index.ts) |
-| `@deepseek-ai/dsh-bili-session` | `sessionProjections` | [`packages/session/bili-session/src/index.ts`](../packages/session/bili-session/src/index.ts) |
 | `@deepseek-ai/dsh-browser-use` | — | [`packages/browser-use/browser-use/src/index.ts`](../packages/browser-use/browser-use/src/index.ts) |
 | `@deepseek-ai/dsh-client-commands` | — | [`packages/client/commands/src/index.ts`](../packages/client/commands/src/index.ts) |
 | `@deepseek-ai/dsh-client-config` | — | [`packages/client/config/src/index.ts`](../packages/client/config/src/index.ts) |
