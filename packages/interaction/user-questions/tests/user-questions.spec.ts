@@ -692,6 +692,30 @@ describe('late replies', () => {
     await ctx.fiber.dispose()
   })
 
+  it('reports active questions via hasActiveQuestion with and without session projections', async () => {
+    const plainCtx = new Context()
+    await plainCtx.plugin(UserQuestionService)
+    const plainAgent = await liveAgent('no-projections')
+    expect(plainCtx.userQuestions.hasActiveQuestion(plainAgent)).toBe(false)
+    await plainCtx.fiber.dispose()
+
+    const ctx = await timedContext()
+    const agent = await liveAgent('active-question-check')
+    ctx.agents.enter(agent)
+    expect(ctx.userQuestions.hasActiveQuestion(agent)).toBe(false)
+    askInLog(agent, timedCallId)
+    expect(ctx.userQuestions.hasActiveQuestion(agent)).toBe(true)
+    continueInLog(agent, timedCallId)
+    expect(ctx.userQuestions.hasActiveQuestion(agent)).toBe(true)
+    const batch = { answers: [{ id: 'scope', selected: ['Tool only'] }] }
+    expect(ctx.userQuestions.answer(agent, timedCallId, batch)).toBe(true)
+    const steered = agent.steer.mock.calls[0]![0]
+    agent.session.append('agent/inbox/spliced', { target: 'next-step', start: 0, inserted: [steered] })
+    agent.session.append('user/message', steered, { surfaceOp: 'append' })
+    expect(ctx.userQuestions.hasActiveQuestion(agent)).toBe(false)
+    await ctx.fiber.dispose()
+  })
+
   it('accepts steers for different continued batches while both await the next step', async () => {
     const ctx = await timedContext()
     const agent = await liveAgent('late-out-of-order')

@@ -281,6 +281,10 @@ export interface Config {
   readonly nativeOpen?: never
   /** Positive integral milliseconds of list work before yielding between complete rows. */
   readonly listWorkSliceMs?: number
+  /** Positive integral milliseconds an idle Agent stays resident before disposal. */
+  readonly agentIdleTtlMs?: number
+  /** Positive integral resident-Agent cap; least-recently-used idle Agents are evicted first. */
+  readonly agentMaxActive?: number
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-api-session-controller -->

@@ -254,6 +254,13 @@ Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnp
 
 ```ts cordis-catalog
 /**
+ * Whether the session has any active (open or continued) user question.
+ * @param agent - Live root agent for the owning Session.
+ * @returns Whether at least one user question is still active.
+ */
+hasActiveQuestion(agent: Agent): boolean
+
+/**
  * Answer a continued question. The reply is steered into the agent as a
  * user message whose source names the call; that message is also the
  * record that closes the question in the projection.

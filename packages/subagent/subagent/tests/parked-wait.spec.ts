@@ -274,4 +274,38 @@ describe('completion around parked child inboxes', () => {
       await harness.dispose()
     }
   })
+
+  it('reports active subagent work via hasActiveWork during materialization and residency', async () => {
+    const harness = await setup()
+    const { ctx, parent, gate } = harness
+    try {
+      expect(ctx.subagents.hasActiveWork(parent)).toBe(false)
+      const creating = gate()
+      const releaseCreate = gate()
+      const agents = managerState(ctx).ownerCtx.agents
+      const create = agents.create.bind(agents)
+      const createSpy = vi.spyOn(agents, 'create').mockImplementation(async (options) => {
+        creating.resolve(undefined)
+        await releaseCreate.promise
+        return create(options)
+      })
+
+      const started = harness.start()
+      await creating.promise
+      expect(ctx.subagents.hasActiveWork(parent)).toBe(true)
+
+      releaseCreate.resolve(undefined)
+      const activation = await started
+      const childAgent = ctx.agents.get(activation.childId)
+      expect(childAgent).toBeDefined()
+      if (childAgent !== undefined) expect(ctx.subagents.hasActiveWork(childAgent)).toBe(false)
+      expect(ctx.subagents.hasActiveWork(parent)).toBe(true)
+
+      await activation.dispose()
+      expect(ctx.subagents.hasActiveWork(parent)).toBe(false)
+      createSpy.mockRestore()
+    } finally {
+      await harness.dispose()
+    }
+  })
 })

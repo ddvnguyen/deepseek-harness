@@ -265,6 +265,17 @@ export class SubagentManager {
   }
 
   /**
+   * Whether the root has live resident children or pending materializations.
+   * @param root - exact live subagent tree root.
+   * @returns whether active work remains for the root.
+   */
+  hasActiveWork(root: Agent): boolean {
+    if (this.rootOf(root) !== root) return false
+    return [...this.materializations].some(item => item.root === root)
+      || [...this.resident.values()].some(item => item.root === root)
+  }
+
+  /**
    * Join progressing subagent tree work for its root, leaving idle parked inboxes resident.
    * @param root - exact live subagent tree root; ordinary members return false.
    * @returns whether work was joined and the host must recheck root completion.

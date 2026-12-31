@@ -359,6 +359,15 @@ export class SubagentRuntime extends TypertRemoteService {
   }
 
   /**
+   * Whether the root has live resident children or pending materializations.
+   * @param root - exact live subagent tree root; ordinary members return false.
+   * @returns whether active subagent work remains for the root.
+   */
+  hasActiveWork(root: Agent): boolean {
+    return this.manager?.hasActiveWork(root) ?? false
+  }
+
+  /**
    * Join progressing subagent tree work for its root. Idle members with parked input
    * stay resident without delaying host completion. Ordinary members return false.
    * @param root - exact live subagent tree root whose member work is awaited.

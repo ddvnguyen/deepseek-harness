@@ -4,7 +4,7 @@ import type {} from '@deepseek-ai/dsh-fs'
 import { randomUUID } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
 import type { Context } from '@deepseek-ai/cordis'
-import type { Agent, AgentOptions, AgentSetup } from '@deepseek-ai/dsh-agent'
+import type { Agent, AgentHandle, AgentOptions, AgentSetup } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-agent-default-model'
 import { installModelSelection } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-agent-preset-registry'
@@ -12,8 +12,10 @@ import type {} from '@deepseek-ai/dsh-bili-session'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Session, SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
 import { SessionQueryError, type SessionObservation } from '@deepseek-ai/dsh-session-query'
+import type {} from '@deepseek-ai/dsh-subagent'
 import { RemoteError, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-typert-registry'
+import type {} from './types.ts'
 
 /** Cold Session identity absent from persistence. */
 export class ApiSessionNotFound extends Error {}
@@ -139,14 +141,58 @@ export function apiSessionSubagentOwnershipError(sessionId: SessionId): ApiSessi
   )
 }
 
+/** Configuration for idle Agent eviction in {@link ApiSessionAgentController}. */
+export interface ApiSessionAgentControllerOptions {
+  /** Milliseconds an idle non-running Agent may stay resident before disposal. */
+  readonly idleTtlMs?: number
+  /** Maximum number of resident Agents to keep; least-recently-used idle Agents are evicted first. */
+  readonly maxActiveAgents?: number
+}
+
+const DEFAULT_IDLE_TTL_MS = 10 * 60 * 1000
+const DEFAULT_MAX_ACTIVE_AGENTS = 64
+
+interface HeldAgent {
+  readonly handle: AgentHandle
+  lastUsed: number
+}
+
 /** Owns every operation that may create, resume, or configure a Web Agent. */
 export class ApiSessionAgentController {
+  private readonly ctx: Context
   private readonly resumes = new Map<SessionId, Promise<Agent>>()
   private readonly claims = new Map<SessionId, Promise<void>>()
   private readonly imageAdmissionChains = new WeakMap<Agent, Promise<void>>()
+  private readonly held = new Map<SessionId, HeldAgent>()
+  private readonly disposing = new Map<SessionId, Promise<void>>()
+  /** Idle TTL in ms after which a non-running resident Agent becomes evictable. */
+  readonly idleTtlMs: number
+  /** Maximum number of resident Agents held before LRU eviction. */
+  readonly maxActiveAgents: number
+  private sweepTimer: ReturnType<typeof setInterval> | undefined
 
-  /** @param ctx - Host context carrying Agent, model, persistence, and Typert services. */
-  constructor(private readonly ctx: Context) {}
+  /**
+   * @param ctx - Host context carrying Agent, model, persistence, and Typert services.
+   * @param options - Optional idle TTL and resident-Agent cap overrides.
+   */
+  constructor(ctx: Context, options: ApiSessionAgentControllerOptions = {}) {
+    this.ctx = ctx
+    this.idleTtlMs = options.idleTtlMs ?? DEFAULT_IDLE_TTL_MS
+    this.maxActiveAgents = options.maxActiveAgents ?? DEFAULT_MAX_ACTIVE_AGENTS
+    const intervalMs = Math.max(1000, Math.min(this.idleTtlMs, 60_000))
+    this.sweepTimer = setInterval(() => { void this.evictIdle() }, intervalMs)
+    this.sweepTimer.unref()
+    ctx.effect(() => () => { void this.dispose() }, 'api-session: agent eviction sweep')
+    ctx.on('agent/disposed', ({ agent }) => {
+      this.held.delete(agent.id)
+    })
+    ctx.on('api-session/activity', (sessionId) => {
+      this.touch(sessionId)
+    })
+    ctx.on('agent/status', ({ agent, status }) => {
+      if (status === 'idle') this.touch(agent.id)
+    })
+  }
 
   /**
    * Configure Session and Agent lookups for Typert.
@@ -192,6 +238,11 @@ export class ApiSessionAgentController {
     sessionId: SessionId,
     observation?: SessionObservation,
   ): Promise<ApiSessionAgentResult> {
+    // Wait for an in-flight disposal of this Session so a concurrent prompt
+    // does not race a resume against a dying Agent.
+    const disposing = this.disposing.get(sessionId)
+    if (disposing !== undefined) await disposing
+
     const live = this.liveAgent(sessionId)
     if (live !== undefined) return live
     const attached = this.ctx.sessions.get(sessionId)
@@ -308,7 +359,11 @@ export class ApiSessionAgentController {
 
   private liveAgent(sessionId: SessionId): ApiSessionAgentResult | undefined {
     const agent = this.ctx.agents.get(sessionId)
-    if (agent === undefined) return undefined
+    if (agent === undefined) {
+      this.held.delete(sessionId)
+      return undefined
+    }
+    this.touch(sessionId)
     return hasApiSessionSubagentOwner(agent.session)
       ? { error: apiSessionSubagentOwnershipError(sessionId) }
       : { agent }
@@ -343,11 +398,13 @@ export class ApiSessionAgentController {
     if (published !== undefined && hasApiSessionSubagentOwner(published)) {
       throw new ApiSessionSubagentOwnership(sessionId)
     }
-    return (await this.ctx.agents.resume({
+    const handle = await this.ctx.agents.resume({
       resumeSessionId: sessionId,
       agentOptions: this.agentOptions(),
       setup: composition.setup,
-    })).agent
+    })
+    this.hold(sessionId, handle)
+    return handle.agent
   }
 
   private async inOrder<Value>(sessionId: SessionId, operation: () => Promise<Value>): Promise<Value> {
@@ -363,6 +420,8 @@ export class ApiSessionAgentController {
 
   /** @returns the reused Session, a new Session under `sessionId` when none is stored, or a new Session under a minted identity. */
   private async claim(sessionId: SessionId, request: ApiSessionCreateRequest): Promise<Agent> {
+    const disposing = this.disposing.get(sessionId)
+    if (disposing !== undefined) await disposing
     const attached = this.ctx.sessions.get(sessionId)
     const live = this.ctx.agents.get(sessionId)
     if (attached !== undefined && hasApiSessionSubagentOwner(attached)) {
@@ -403,14 +462,16 @@ export class ApiSessionAgentController {
     if (!reusable) return this.createMinted(request.cwd, composition)
     this.assertPresetApplicable(sessionId, request.agentPreset)
     try {
-      return (await this.ctx.agents.resume({
+      const handle = await this.ctx.agents.resume({
         resumeSessionId: sessionId,
         agentOptions: this.agentOptions(),
         setup: this.reuseSetup(
           composition,
           request.agentPreset === undefined && request.biliContext !== undefined,
         ),
-      })).agent
+      })
+      this.hold(sessionId, handle)
+      return handle.agent
     } catch (error: unknown) {
       if (error instanceof ApiSessionStartedSinceObserved) return this.createMinted(request.cwd, composition)
       if (!(error instanceof Error) || error.name !== 'SessionAlreadyOwnedError') throw error
@@ -499,7 +560,7 @@ export class ApiSessionAgentController {
     } catch (error: unknown) {
       throw new Error(`failed to ensure project directory "${cwd}": ${String(error)}`, { cause: error })
     }
-    return (await this.ctx.agents.create({
+    const handle = await this.ctx.agents.create({
       sessionId,
       agentOptions: this.agentOptions(),
       meta: {
@@ -513,7 +574,9 @@ export class ApiSessionAgentController {
           this.applyBili(agent, composition.biliContext)
           return commit
         },
-    })).agent
+    })
+    this.hold(sessionId, handle)
+    return handle.agent
   }
 
   /** The canonical spelling of a project directory, which new headers record; see SessionHeader.cwd. */
@@ -588,6 +651,172 @@ export class ApiSessionAgentController {
       throw new Error('api-session: Agent activation requires a projected Session observation')
     }
     return observation.projections.values.agentPreset ?? undefined
+  }
+
+  /**
+   * Record a newly created or resumed handle and touch its activity timestamp.
+   * @param sessionId - Session identity of the resident Agent.
+   * @param handle - Handle wrapping the Agent and its dispose callback.
+   */
+  hold(sessionId: SessionId, handle: AgentHandle): void {
+    this.held.set(sessionId, { handle, lastUsed: Date.now() })
+    void this.evictIdle()
+  }
+
+  /**
+   * Mark one resident Agent as recently used.
+   * @param sessionId - Session identity of the resident Agent.
+   */
+  touch(sessionId: SessionId): void {
+    const held = this.held.get(sessionId)
+    if (held !== undefined) held.lastUsed = Date.now()
+  }
+
+  /**
+   * Whether one Session identity is currently resident.
+   * @param sessionId - Session identity to check.
+   * @returns True when the Agent handle is held in memory.
+   */
+  isHeld(sessionId: SessionId): boolean {
+    return this.held.has(sessionId)
+  }
+
+  /** Number of resident Agents currently held. */
+  get activeAgentCount(): number {
+    return this.held.size
+  }
+
+  /**
+   * Dispose one resident Agent by identity.
+   * @param sessionId - Session identity of the Agent to dispose.
+   */
+  async disposeAgent(sessionId: SessionId): Promise<void> {
+    const held = this.held.get(sessionId)
+    if (held === undefined) return
+    await this.evictOne(sessionId, held)
+  }
+
+  /** Whether one Agent is currently idle and has no active or pending work. */
+  private isEvictable(agent: Agent): boolean {
+    if (agent.status === 'running') return false
+    if (this.hasPendingInboxWork(agent)) return false
+    if (this.hasOpenTurnBoundary(agent)) return false
+    if (this.hasRunningJobs(agent)) return false
+    if (this.hasActiveSubagentWork(agent)) return false
+    if (this.hasPendingUserQuestion(agent)) return false
+    return true
+  }
+
+  /** Whether one Agent's inbox holds queued turn or step work. */
+  private hasPendingInboxWork(agent: Agent): boolean {
+    const inbox = (agent as { inbox?: { nextTurn?: readonly unknown[]; nextStep?: readonly unknown[] } }).inbox
+    return inbox !== undefined
+      && ((inbox.nextTurn?.length ?? 0) > 0 || (inbox.nextStep?.length ?? 0) > 0)
+  }
+
+  /** Whether one Agent's Session has an open turn boundary. */
+  private hasOpenTurnBoundary(agent: Agent): boolean {
+    return this.ctx.agents.turnBoundaryOf(agent.session).openTurnStartSeq !== null
+  }
+
+  /** Whether background jobs owned by this Agent's Session are still running or stopping. */
+  private hasRunningJobs(agent: Agent): boolean {
+    const jobs = this.ctx.get('jobs') as
+      { list(caller?: SessionId): readonly { owner?: SessionId; status: string }[] } | undefined
+    return jobs?.list(agent.session.id).some(
+      job => job.owner === agent.session.id && (job.status === 'running' || job.status === 'stopping'),
+    ) ?? false
+  }
+
+  /** Whether live subagent children are resident for this Agent. */
+  private hasActiveSubagentWork(agent: Agent): boolean {
+    return this.ctx.get('subagents')?.hasActiveWork(agent) ?? false
+  }
+
+  /** Whether an active user question waits on this Agent. */
+  private hasPendingUserQuestion(agent: Agent): boolean {
+    const uq = this.ctx.get('userQuestions') as
+      { hasActiveQuestion?(agent: Agent): boolean } | undefined
+    return uq?.hasActiveQuestion?.(agent) ?? false
+  }
+
+  /** Whether a held entry is eligible for eviction right now. */
+  private canEvict(sessionId: SessionId, held: HeldAgent): boolean {
+    return this.held.get(sessionId) === held
+      && !this.resumes.has(sessionId)
+      && !this.claims.has(sessionId)
+      && !this.disposing.has(sessionId)
+      && this.isEvictable(held.handle.agent)
+  }
+
+  /**
+   * Evict idle non-running Agents that are past the idle TTL or above the LRU cap.
+   * Running Agents and Agents with pending work are never evicted.
+   * @param now - Current timestamp used for TTL comparisons.
+   * @returns Number of Agents evicted.
+   */
+  async evictIdle(now: number = Date.now()): Promise<number> {
+    let evicted = 0
+    // TTL pass: oldest-first for deterministic eviction order.
+    const candidates = [...this.held.entries()].sort((a, b) => a[1].lastUsed - b[1].lastUsed)
+    for (const [sessionId, held] of candidates) {
+      if (now - held.lastUsed < this.idleTtlMs) continue
+      if (!this.canEvict(sessionId, held)) continue
+      await this.evictOne(sessionId, held)
+      evicted++
+    }
+    // LRU cap pass.
+    while (this.held.size > this.maxActiveAgents) {
+      const candidate = this.leastRecentlyUsedEvictable()
+      if (candidate === undefined) break
+      await this.evictOne(candidate[0], candidate[1])
+      evicted++
+    }
+    return evicted
+  }
+
+  private leastRecentlyUsedEvictable(): [SessionId, HeldAgent] | undefined {
+    let oldest: [SessionId, HeldAgent] | undefined
+    for (const [id, held] of this.held) {
+      if (!this.canEvict(id, held)) continue
+      if (oldest === undefined || held.lastUsed < oldest[1].lastUsed) {
+        oldest = [id, held]
+      }
+    }
+    return oldest
+  }
+
+  private async evictOne(sessionId: SessionId, held: HeldAgent): Promise<void> {
+    const existing = this.disposing.get(sessionId)
+    if (existing !== undefined) {
+      await existing
+      return
+    }
+    const disposal = (async () => {
+      this.held.delete(sessionId)
+      try {
+        await held.handle.dispose()
+      } catch (_disposeFailed) {
+        // Disposal is best-effort; the in-memory entry is already dropped.
+      }
+    })()
+    this.disposing.set(sessionId, disposal)
+    try {
+      await disposal
+    } finally {
+      this.disposing.delete(sessionId)
+    }
+  }
+
+  /** Stop the background eviction sweep and dispose all held Agents. */
+  async dispose(): Promise<void> {
+    if (this.sweepTimer !== undefined) {
+      clearInterval(this.sweepTimer)
+      this.sweepTimer = undefined
+    }
+    for (const [id, held] of [...this.held.entries()]) {
+      await this.evictOne(id, held)
+    }
   }
 }
 
