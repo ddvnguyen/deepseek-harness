@@ -1562,6 +1562,9 @@ describe('SessionStore', () => {
       { meta: { delegationDepth: 0.5 }, error: /delegationDepth must be a non-negative safe integer/ },
       { meta: { delegationDepth: -1 }, error: /delegationDepth must be a non-negative safe integer/ },
       { meta: { agentPreset: 1 }, error: /agentPreset must be a string/ },
+      { meta: { externalOwner: 1 }, error: /externalOwner must be a string/ },
+      { meta: { externalOwner: 'line\nbreak' }, error: /externalOwner must be a single line/ },
+      { meta: { externalOwner: 'carriage\rreturn' }, error: /externalOwner must be a single line/ },
     ]
 
     for (const [index, { meta, error }] of cases.entries()) {
