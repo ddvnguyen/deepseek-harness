@@ -1251,14 +1251,15 @@ Owner of the per-Session bili selection, its compaction veto, and its tool gatin
  * Whether bili owns the named Session, by Session id — the read face for
  * `bili-native`. Unknown or unloaded Sessions read as off (the default).
  * @param sessionId - Session whose selection is requested.
- * @returns `true` only when the Session's log selects bili on.
+ * @returns `true` when the Session's effective selection is on.
  */
 enabled(sessionId: SessionId): boolean
 
 /**
  * Whether bili owns the given Session, from its folded projection.
  * @param session - Session whose selection is requested.
- * @returns the Session's recorded selection, defaulting to off.
+ * @returns the Session's recorded selection; without one, the configured lane
+ * default while the Session is blank and off once it has started.
  */
 enabledFor(session: Session): boolean
 
@@ -1288,8 +1289,8 @@ select(session: Session, enabled: boolean): void
 
 /**
  * Apply the Session's selection to a newly created Agent: a subagent child
- * inherits its parent Session's explicit selection, and an OFF Session's
- * Agent loses every registered bili tool. Called from `agent/created`;
+ * inherits its parent Session's selection, a blank Session records an ON lane
+ * default, and an OFF Session's Agent loses every registered bili tool. Called from `agent/created`;
  * exported for compositions that create Agents without that announcement.
  * @param agent - Agent whose Session selection governs its tools.
  */
