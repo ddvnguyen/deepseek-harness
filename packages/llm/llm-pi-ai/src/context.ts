@@ -234,7 +234,9 @@ function textOnlyContext(
       messages.push(toolResultOf(message, toolNames, textBlocks(message.content)))
       continue
     }
-    messages.push({ role: 'user', content: textBlocks(message.content), timestamp: 0 })
+    const userText = textBlocks(message.content)
+    if (userText.length === 0) continue
+    messages.push({ role: 'user', content: userText, timestamp: 0 })
   }
   return piContext(split.systemPrompt, options, messages)
 }
@@ -373,6 +375,8 @@ async function toPiContextWithImages(
       continue
     }
     const content = userContent(message.content, requestImages, resolveImageAccess)
+    const hasContent = content.length > 0
+    if (!hasContent) continue
     messages.push({ role: 'user', content, timestamp: 0 })
   }
 

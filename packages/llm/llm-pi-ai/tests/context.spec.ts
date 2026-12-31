@@ -176,7 +176,6 @@ describe('pi-ai request context conversion', () => {
     ]), imageContext(attachments))
 
     expect(context.messages).toEqual([
-      { role: 'user', content: [], timestamp: 0 },
       expect.objectContaining({ role: 'assistant' }),
       {
         role: 'user',
@@ -490,7 +489,7 @@ describe('pi-ai request context conversion', () => {
     expect(replayed.messages).toEqual(expected)
     expect(readImageRequest).toHaveBeenCalledTimes(2)
   })
-  it('keeps empty text-only users while separating result-only messages', () => {
+  it('drops empty text-only users while separating result-only messages', () => {
     const callId = brandString<ToolCallId>('unknown-call')
     expect(toPiContext(request([
       user([]),
@@ -501,7 +500,6 @@ describe('pi-ai request context conversion', () => {
       createToolResultMessage({ callId, content: [{ type: 'text', text: 'result' }], isError: false }),
     ]))).toMatchObject({
       messages: [
-        { role: 'user', content: [] },
         { role: 'assistant' },
         { role: 'toolResult', toolName: 'unknown' },
       ],
