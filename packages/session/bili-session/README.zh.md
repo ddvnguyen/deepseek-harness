@@ -88,3 +88,8 @@ kind: "package-reference"
 ### 开发备注
 
 测试直接挂载 Session 存储、投影注册表、系统提示与工具运行时，并在真实 Session 上铸造作用域 Agent 界面；以 `corepack pnpm exec vitest run packages/session/bili-session/tests/bili-session.spec.ts` 运行。
+
+
+## 配置
+
+`BiliContextService` 接受布尔配置 `defaultEnabled`（默认 `false`）。希望新会话默认开启 billion-context 的线路在其 overlay 的 `bili-session` 条目配置中设置 `defaultEnabled: true`；每会话开关、日志持久性、继承、压缩否决与工具门控均保持不变，其他线路仍保持关闭。

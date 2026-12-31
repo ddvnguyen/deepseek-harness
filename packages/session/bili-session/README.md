@@ -84,7 +84,6 @@ The selection adds no prompt-prefix text, so flipping it does not by itself dist
 
 Tests mount the session store, projection registry, system prompt, and tool runtime directly and mint scoped Agent faces over real Sessions; run them with `corepack pnpm exec vitest run packages/session/bili-session/tests/bili-session.spec.ts`.
 
-
 ## Configuration
 
 `BiliContextService` accepts a `defaultEnabled` boolean (default `false`). A lane that wants billion-context on by default for new sessions sets `defaultEnabled: true` in its overlay (`bili-session` entry config); the per-session toggle, log durability, inheritance, veto, and tool gating remain unchanged, and other lanes stay off.
