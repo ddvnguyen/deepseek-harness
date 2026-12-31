@@ -73,6 +73,11 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`text-to-speech-deepseek`](text-to-speech-deepseek/README.md) | DeepSeek cloud speech synthesis | — |
 | [`read-aloud`](read-aloud/README.md) | Segment planning and paced synthesis Remote for assistant replies | `ctx.readAloud` |
 | [`client-ui-read-aloud`](client-ui-read-aloud/README.md) | Read aloud control in the message action row | — |
+| [`a2ui-bundle`](a2ui-bundle/README.md) | Default-disabled interactive A2UI surfaces | — |
+| [`client-ui-a2ui`](client-ui-a2ui/README.md) | Trusted-catalog A2UI renderer in Markdown fences and tool rows | — |
+| [`tool-a2ui-render`](tool-a2ui-render/README.md) | The `a2ui_render` tool and its bundled skill | — |
+| [`browser-use-obscura`](browser-use-obscura/README.md) | Per-Session headless Chromium tools through the Obscura engine | — |
+| [`rsi`](rsi/README.md) | Offline evaluation harness over isolated dsh worktrees | — |
 | [`read-aloud-bundle`](read-aloud-bundle/README.md) | Default-disabled optional read-aloud composition | — |
 | [`client-ui-stats`](client-ui-stats/README.md) | Per-turn and per-step context, timing, cache, and tool cost for Web | — |
 | [`client-ui-sidechat`](client-ui-sidechat/README.md) | `/side` forks the conversation into a side conversation in the right Sidebar | — |

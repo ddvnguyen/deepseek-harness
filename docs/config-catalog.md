@@ -549,6 +549,53 @@ export type Config = LocalConfig
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-bash-sandbox -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-browser-use-obscura -->
+<a id="deepseek-aidsh-browser-use-obscura"></a>
+
+## `@deepseek-ai/dsh-browser-use-obscura`
+
+- `inject`: `browserUse` · `agents` · `tools` · `systemPrompt` · `workingDirectory`
+- `source`: [`packages/experimental/browser-use-obscura/src/index.ts`](../packages/experimental/browser-use-obscura/src/index.ts)
+
+```ts config-catalog
+/** Fixed launch or attachment choice for the Obscura provider. */
+export type Config = ObscuraLaunchConfig | ObscuraAttachConfig
+
+/** Launch one Obscura engine per live Session and bridge it to MCP. */
+export interface ObscuraLaunchConfig extends ObscuraCommonConfig {
+  /** Launch a new isolated engine for each live Session. */
+  mode: 'launch'
+}
+
+/** Attach one live Session to an externally owned Obscura browser. */
+export interface ObscuraAttachConfig extends Omit<ObscuraCommonConfig, 'bridge' | 'stealth' | 'allowPrivateNetwork' | 'executablePath'> {
+  /** Exclusively attach one live Session to an existing browser. */
+  mode: 'attach'
+  /** HTTP(S) debugging URL or WS(S) browser debugging endpoint. */
+  endpoint: string
+}
+
+/** Engine and bridge settings shared by both browser modes. */
+interface ObscuraCommonConfig {
+  /** MCP bridge; `playwright` drives a launched engine through `@playwright/mcp`. */
+  bridge?: ObscuraBridge
+  /** Enable the engine's stealth identity. */
+  stealth?: boolean
+  /** Permit browser fetches to loopback and private addresses; off by default. */
+  allowPrivateNetwork?: boolean
+  /** Obscura executable; omission searches `OBSCURA_PATH`, then `PATH`. */
+  executablePath?: string
+  /** Bun executable that runs the per-Session supervisor; omission searches `BUN_PATH`, then `PATH`. */
+  bunPath?: string
+  /** Per-call timeout override in milliseconds; omission uses the MCP client default. */
+  toolCallTimeoutMs?: number
+}
+
+/** MCP server that exposes the engine's browser to the model. */
+export type ObscuraBridge = 'playwright' | 'native'
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-browser-use-obscura -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-cli-account -->
 <a id="deepseek-aidsh-cli-account"></a>
 
@@ -6730,6 +6777,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@deepseek-ai/dsh-client-resources` | — | [`packages/client/resources/src/index.ts`](../packages/client/resources/src/index.ts) |
 | `@deepseek-ai/dsh-client-script-realm` | — | [`packages/client/script-realm/src/index.ts`](../packages/client/script-realm/src/index.ts) |
 | `@deepseek-ai/dsh-client-script-realm-iframe` | — | [`packages/client/script-realm-iframe/src/index.ts`](../packages/client/script-realm-iframe/src/index.ts) |
+| `@deepseek-ai/dsh-client-ui-a2ui` | — | [`packages/experimental/client-ui-a2ui/src/index.ts`](../packages/experimental/client-ui-a2ui/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-action-cards` | — | [`packages/client/ui-action-cards/src/index.ts`](../packages/client/ui-action-cards/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-agent-preset` | — | [`packages/client/ui-agent-preset/src/index.ts`](../packages/client/ui-agent-preset/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-agent-team` | — | [`packages/client/ui-agent-team/src/index.ts`](../packages/client/ui-agent-team/src/index.ts) |
@@ -6848,6 +6896,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@deepseek-ai/dsh-subprocess-local` | — | [`packages/subprocess/subprocess-local/src/index.ts`](../packages/subprocess/subprocess-local/src/index.ts) |
 | `@deepseek-ai/dsh-subprocess-ssh` | `ssh` | [`packages/ssh/subprocess-ssh/src/index.ts`](../packages/ssh/subprocess-ssh/src/index.ts) |
 | `@deepseek-ai/dsh-terminal` | — | [`packages/terminal/terminal/src/index.ts`](../packages/terminal/terminal/src/index.ts) |
+| `@deepseek-ai/dsh-tool-a2ui-render` | `tools` · `skills` | [`packages/experimental/tool-a2ui-render/src/index.ts`](../packages/experimental/tool-a2ui-render/src/index.ts) |
 | `@deepseek-ai/dsh-tool-call-timeout-policy` | `tools` | [`packages/guard/timeout-policy/src/index.ts`](../packages/guard/timeout-policy/src/index.ts) |
 | `@deepseek-ai/dsh-tool-cordis` | `tools` · `cordisInspect` | [`packages/extensions/tool-cordis/src/index.ts`](../packages/extensions/tool-cordis/src/index.ts) |
 | `@deepseek-ai/dsh-tool-schedule` | `tools` · `systemPrompt` | [`packages/schedule/tool-schedule/src/index.ts`](../packages/schedule/tool-schedule/src/index.ts) |
@@ -6889,6 +6938,7 @@ Imported as libraries by other packages; a `cordis.yml` cannot load them.
 <!-- BEGIN GENERATED config-catalog:library -->
 | `package` | `inject` | `source` |
 | --- | --- | --- |
+| `@deepseek-ai/dsh-a2ui-bundle` | — | [`packages/experimental/a2ui-bundle/src/index.ts`](../packages/experimental/a2ui-bundle/src/index.ts) |
 | `@deepseek-ai/dsh-agent-loop-testkit` | — | [`packages/test-support/agent-loop-testkit/src/index.ts`](../packages/test-support/agent-loop-testkit/src/index.ts) |
 | `@deepseek-ai/dsh-anonymous-user-id` | — | [`packages/identity/anonymous-user-id/src/index.ts`](../packages/identity/anonymous-user-id/src/index.ts) |
 | `@deepseek-ai/dsh-app-boot` | — | [`packages/boot/app-boot/src/index.ts`](../packages/boot/app-boot/src/index.ts) |
@@ -6938,6 +6988,7 @@ Imported as libraries by other packages; a `cordis.yml` cannot load them.
 | `@deepseek-ai/dsh-plugin-market-index` | — | [`packages/util/plugin-market-index/src/index.ts`](../packages/util/plugin-market-index/src/index.ts) |
 | `@deepseek-ai/dsh-read-aloud-bundle` | — | [`packages/experimental/read-aloud-bundle/src/index.ts`](../packages/experimental/read-aloud-bundle/src/index.ts) |
 | `@deepseek-ai/dsh-remote-mock` | — | [`packages/test-support/remote-mock/src/index.ts`](../packages/test-support/remote-mock/src/index.ts) |
+| `@deepseek-ai/dsh-rsi` | — | [`packages/experimental/rsi/src/index.ts`](../packages/experimental/rsi/src/index.ts) |
 | `@deepseek-ai/dsh-sandbox-windows-acl` | — | [`packages/sandbox/sandbox-windows-acl/src/index.ts`](../packages/sandbox/sandbox-windows-acl/src/index.ts) |
 | `@deepseek-ai/dsh-scope` | — | [`packages/core/scope/src/index.ts`](../packages/core/scope/src/index.ts) |
 | `@deepseek-ai/dsh-sdk-client` | — | [`packages/sdk/client/src/index.ts`](../packages/sdk/client/src/index.ts) |

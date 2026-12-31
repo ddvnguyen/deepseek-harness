@@ -92,10 +92,12 @@ interface HeaderLine {
   origin?: SessionOrigin
   delegationDepth: number
   agentPreset?: string
+  /** Opaque external-producer label (additive metadata; see lease.ts's SESSION_OWNER_ENV). */
+  externalOwner?: string
 }
 
 const HEADER_REQUIRED_KEYS = ['type', 'version', 'id', 'createdAt', 'isSeeded', 'delegationDepth'] as const
-const HEADER_OPTIONAL_KEYS = ['cwd', 'parentSession', 'origin', 'agentPreset'] as const
+const HEADER_OPTIONAL_KEYS = ['cwd', 'parentSession', 'origin', 'agentPreset', 'externalOwner'] as const
 const HEADER_KEYS = new Set<string>([...HEADER_REQUIRED_KEYS, ...HEADER_OPTIONAL_KEYS])
 
 /**
@@ -151,6 +153,7 @@ function fromHeaderLine(line: HeaderLine): SessionStorageMetadata {
       ...line.origin !== undefined ? { origin: line.origin } : {},
       delegationDepth: line.delegationDepth,
       ...line.agentPreset !== undefined ? { agentPreset: line.agentPreset } : {},
+      ...line.externalOwner !== undefined ? { externalOwner: line.externalOwner } : {},
     },
     inheritedEventCount: SessionLogOffset(0),
   }
@@ -185,6 +188,8 @@ function isHeaderLine(value: unknown): value is HeaderLine {
       || (value as { origin?: unknown }).origin === 'rewind')
     && ((value as { agentPreset?: unknown }).agentPreset === undefined
       || typeof (value as { agentPreset?: unknown }).agentPreset === 'string')
+    && ((value as { externalOwner?: unknown }).externalOwner === undefined
+      || typeof (value as { externalOwner?: unknown }).externalOwner === 'string')
   )
 }
 

@@ -88,6 +88,16 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
      */
     'sidebar.footer.action': { kind: 'list'; scope: 'root'; owner: SidebarFooterActionOwnerProps }
     /**
+     * Additive extra sections rendered inside the browsing region, above the
+     * `sidebar.workspaces` browser: a root-scoped ordered list seat any plugin
+     * may contribute rows to without displacing the shipped Workspace/Session
+     * browser that owns the single `sidebar.workspaces` seat. Declared by this
+     * package's 'sidebar' entry, which registers no entry of its own — an
+     * unclaimed seat renders nothing. Each occupant receives only the column
+     * state, exactly like the foot actions.
+     */
+    'sidebar.sections': { kind: 'list'; scope: 'root'; owner: SidebarSectionsOwnerProps }
+    /**
      * HOC layer around the inner content of the New-session row — the Tooltip
      * and button the shell passes as `children`, rendered only while the Peer
      * may create Sessions. Each occupant can render `children` with its own
@@ -221,6 +231,12 @@ export interface SidebarFooterActionOwnerProps {
   wide: boolean
 }
 
+/** Owner share of one extra section rendered in the browsing region. */
+export interface SidebarSectionsOwnerProps {
+  /** Whether the sidebar renders wide content (false = 56px rail). */
+  wide: boolean
+}
+
 /** Owner share of the New-session row's HOC layer. */
 export interface SidebarSessionActionOwnerProps {
   /** Whether the sidebar renders wide content (false = 56px rail). */
@@ -274,6 +290,7 @@ export type SidebarRootComponentProps =
     | 'sidebar.toggle.badge'
     | 'sidebar.panellist.actions'
     | 'sidebar.workspaces'
+    | 'sidebar.sections'
     | 'sidebar.settings'
     | 'sidebar.footer.action'
     | 'sidebar.session.action'

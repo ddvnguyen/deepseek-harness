@@ -73,6 +73,11 @@ kind: "package-group"
 | [`text-to-speech-deepseek`](text-to-speech-deepseek/README.zh.md) | DeepSeek 云端语音合成 | — |
 | [`read-aloud`](read-aloud/README.zh.md) | 为助手回复规划分段并控速合成的 Remote | `ctx.readAloud` |
 | [`client-ui-read-aloud`](client-ui-read-aloud/README.zh.md) | 消息操作栏中的朗读按钮 | — |
+| [`a2ui-bundle`](a2ui-bundle/README.zh.md) | 默认关闭的交互式 A2UI 界面 | — |
+| [`client-ui-a2ui`](client-ui-a2ui/README.zh.md) | Markdown 代码块与工具行中的受信目录 A2UI 渲染器 | — |
+| [`tool-a2ui-render`](tool-a2ui-render/README.zh.md) | `a2ui_render` 工具及其内置 skill | — |
+| [`browser-use-obscura`](browser-use-obscura/README.zh.md) | 通过 Obscura 引擎提供按会话隔离的无头 Chromium 工具 | — |
+| [`rsi`](rsi/README.zh.md) | 在隔离的 dsh worktree 上进行离线评测的框架 | — |
 | [`read-aloud-bundle`](read-aloud-bundle/README.zh.md) | 默认禁用的可选朗读组合 | — |
 | [`client-ui-stats`](client-ui-stats/README.zh.md) | Web 端按轮次与步骤展示上下文、耗时、缓存与工具成本 | — |
 | [`client-ui-sidechat`](client-ui-sidechat/README.zh.md) | `/side` 把对话分出为右侧栏中的侧栏对话 | — |

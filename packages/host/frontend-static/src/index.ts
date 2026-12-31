@@ -133,19 +133,24 @@ export function apply(ctx: Context, config: Config): void {
   ctx.effect(() => ctx.webServer.registerFallback({
     auth: (request) => {
       const target = resolve(normalize(join(distRoot, decodeURIComponent(request.url.pathname))))
-      return target === distRoot || target === distIndex ? 'required' : 'anonymous'
+      const taskEntry = /^\/task\/[^/]+\/?$/.test(decodeURIComponent(request.url.pathname))
+      return target === distRoot || target === distIndex || taskEntry ? 'required' : 'anonymous'
     },
     resource: (request, peer) => {
       request.signal.throwIfAborted()
       const target = resolve(normalize(join(distRoot, decodeURIComponent(new URL(request.url).pathname))))
-      if (target !== distRoot && target !== distIndex) return serveStatic(request, distRoot, distIndex)
+      const requestPathname = decodeURIComponent(new URL(request.url).pathname)
+      const taskEntry = /^\/task\/[^/]+\/?$/.test(requestPathname)
+      if (target !== distRoot && target !== distIndex && !taskEntry) return serveStatic(request, distRoot, distIndex)
+      let base = './'
+      if (taskEntry) base = requestPathname.endsWith('/') ? '../../' : '../'
       // WebServer admits every index request before invoking this resource.
       const pagePeer = peer as PeerScope
       const render = (html: string): string => {
         request.signal.throwIfAborted()
         pagePeer.signal.throwIfAborted()
         return ctx.webServer.renderIndex(html, pagePeer)
-          .replace(/<head(?:\s[^>]*)?>/i, open => `${open}<base href="./">`)
+          .replace(/<head(?:\s[^>]*)?>/i, open => `${open}<base href="${base}">`)
       }
       return serveStatic(request, distRoot, distIndex, render)
     },

@@ -426,6 +426,14 @@ export class ClientSessions implements ISessions {
   }
 
   /**
+   * Apply one remotely forwarded external-writer liveness change.
+   * @param args - Session identity and external writer state.
+   */
+  handleExternalWriterStatus(...args: Parameters<SessionManager['handleExternalWriterStatus']>): void {
+    this.manager.handleExternalWriterStatus(...args)
+  }
+
+  /**
    * Apply one remotely forwarded list-activity change.
    * @param args - Session identity and durable activity timestamp.
    */
@@ -679,6 +687,7 @@ export class ClientSessions implements ISessions {
         ...(entry.cwd !== undefined ? { cwd: entry.cwd } : {}),
         ...(entry.parentSessionId !== undefined ? { parentId: entry.parentSessionId } : {}),
         ...(entry.origin !== undefined ? { origin: entry.origin } : {}),
+        ...(entry.externalOwner !== undefined ? { externalOwner: entry.externalOwner } : {}),
       }
     }
     for (const [parentId, projection] of Object.entries(projectionsBySession)) {

@@ -131,32 +131,6 @@ export function apply(ctx: ClientContext): void {
       closeWithFocus: (sessionId, paneId, close) => { closeWithPaneFocus(document, sessionId, paneId, close) },
     },
   )
-  ctx.effect(() => ctx.slots.inject('contextMenu.icon', () => ctx.slots.register({
-    name: 'contextMenu.icon', key: 'sidebar.close',
-  }, IconCloseOutlineRegular)), 'sidebar: menu icon')
-  ctx.effect(() => ctx.contextMenus.register({
-    id: 'sidebar.close', target: 'tab', order: 100,
-    resolve: ({ sessionId, paneId, tab }) => {
-      const tabId = tab.id
-      const tabs = controller.menuTabs(sessionId, paneId, tabId)
-      if (!tabs.close && tabs.all.length === 0) return []
-      const closeMany = (ids: readonly TabId[]) => {
-        for (const id of ids) {
-          if (controller.menuTabs(sessionId, paneId, tabId).all.includes(id)) controller.closeIn(sessionId, id)
-        }
-      }
-      return [
-        { id: 'close', commandId: 'page.close' as ShortcutCommandId, icon: { key: 'sidebar.close' }, label: t('menu.close'), disabled: !tabs.close, run: () => { if (controller.menuTabs(sessionId, paneId, tabId).close) controller.closeIn(sessionId, tabId) } },
-        { id: 'others', label: t('menu.closeOthers'), disabled: tabs.all.length === 0, run: () => { closeMany(tabs.all) } },
-        ...tabs.right.length === 0 ? [] : [{ id: 'right', label: t('menu.closeRight'), run: () => { closeMany(tabs.right) } }],
-      ]
-    },
-  }), 'sidebar: menu actions')
-  ctx.effect(() => ctx.slots.inject('contextMenu.content', () => ctx.slots.register({
-    name: 'contextMenu.content', key: 'tab',
-    children: { 'sidebar.right.tab.menu.item': { kind: 'list', scope: 'session' } },
-    inject: () => ({ hooks: { views: views.source } }),
-  }, TabMenuContent)), 'sidebar: menu extensions')
   // Which Session the column shows: the selected one while the Conversation
   // fills the main column, and the Session a plugin named for it while its own
   // panel does. Both are read together so a panel switch, a host, and a new
@@ -185,6 +159,32 @@ export function apply(ctx: ClientContext): void {
       views.dispose()
     }
   }, 'ui-sidebar-right: retained Session views')
+  ctx.effect(() => ctx.slots.inject('contextMenu.icon', () => ctx.slots.register({
+    name: 'contextMenu.icon', key: 'sidebar.close',
+  }, IconCloseOutlineRegular)), 'sidebar: menu icon')
+  ctx.effect(() => ctx.contextMenus.register({
+    id: 'sidebar.close', target: 'tab', order: 100,
+    resolve: ({ sessionId, paneId, tab }) => {
+      const tabId = tab.id
+      const tabs = controller.menuTabs(sessionId, paneId, tabId)
+      if (!tabs.close && tabs.all.length === 0) return []
+      const closeMany = (ids: readonly TabId[]) => {
+        for (const id of ids) {
+          if (controller.menuTabs(sessionId, paneId, tabId).all.includes(id)) controller.closeIn(sessionId, id)
+        }
+      }
+      return [
+        { id: 'close', commandId: 'page.close' as ShortcutCommandId, icon: { key: 'sidebar.close' }, label: t('menu.close'), disabled: !tabs.close, run: () => { if (controller.menuTabs(sessionId, paneId, tabId).close) controller.closeIn(sessionId, tabId) } },
+        { id: 'others', label: t('menu.closeOthers'), disabled: tabs.all.length === 0, run: () => { closeMany(tabs.all) } },
+        ...tabs.right.length === 0 ? [] : [{ id: 'right', label: t('menu.closeRight'), run: () => { closeMany(tabs.right) } }],
+      ]
+    },
+  }), 'sidebar: menu actions')
+  ctx.effect(() => ctx.slots.inject('contextMenu.content', () => ctx.slots.register({
+    name: 'contextMenu.content', key: 'tab',
+    children: { 'sidebar.right.tab.menu.item': { kind: 'list', scope: 'session' } },
+    inject: () => ({ hooks: { views: views.source } }),
+  }, TabMenuContent)), 'sidebar: menu extensions')
   // The Session on screen: the selected one while the Conversation fills the
   // main column, or while a global panel that hosts the column fills it. Both
   // sources notify before React renders their change, so the service names the

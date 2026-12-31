@@ -189,7 +189,7 @@ async function assertMaskFade(frame: Locator, from: number, to: number): Promise
  * Returns only after this sample's transitions can no longer dispatch an end event, so
  * the caller's next posture change starts from a window that no pending event settles.
  */
-async function assertFoldResize(toggle: Locator, from: number, to: number): Promise<void> {
+async function sampleFoldResize(toggle: Locator, to: number) {
   await expect.poll(() => toggle.evaluate((button, target) => {
     const frame = button.closest<HTMLElement>('[data-animating]')
     return frame !== null && parseFloat(frame.style.gridTemplateColumns) === target && frame.getAnimations().some(animation =>
@@ -222,7 +222,24 @@ async function assertFoldResize(toggle: Locator, from: number, to: number): Prom
     for (const transition of transitions) transition.cancel()
     frame.style.removeProperty('--ds-transition-duration-slow')
     return { endpoints: [start.width, end.width], start, middle }
-  })
+  }, to)
+  return sample
+}
+
+/**
+ * Run the trigger that resizes the tracks and assert the fold resize it starts.
+ *
+ * @param toggle - collapse control whose frame carries the track transitions.
+ * @param from - leading-column width the frame starts at.
+ * @param to - leading-column width the resize must settle at.
+ * @param trigger - action that produces the resize; it runs after sampling is armed.
+ */
+async function assertFoldResize(toggle: Locator, from: number, to: number, trigger: () => Promise<void>): Promise<void> {
+  const sampling = sampleFoldResize(toggle, to)
+  // The sample outlives a failed trigger, so keep its rejection from surfacing as unhandled.
+  sampling.catch(() => undefined)
+  await trigger()
+  const sample = await sampling
   expect(sample.endpoints).toEqual([from, to])
   expect(sample.middle.width).toBeGreaterThan(Math.min(from, to))
   expect(sample.middle.width).toBeLessThan(Math.max(from, to))
@@ -507,15 +524,15 @@ it('overlays the conversation and closes after navigation without losing its sid
         const wideFrame = page.locator('[data-rightbar-collapsed]')
         const collapseSidebar = page.getByRole('button', { name: 'Collapse sidebar', exact: true })
         await wideFrame.evaluate((el) => { el.style.setProperty('--ds-transition-duration-slow', '100s') })
-        await posture.send('Emulation.clearDevicePostureOverride')
-        await assertFoldResize(collapseSidebar, 475.5, 280)
+        await assertFoldResize(collapseSidebar, 475.5, 280,
+          async () => { await posture.send('Emulation.clearDevicePostureOverride') })
         await expect.poll(() => main.boundingBox()).toEqual({ x: 280, y: 0, width: 671, height: 669 })
         expect(await page.locator('[data-side="sidebar"]').count()).toBe(1)
         expect(await foldSearch.evaluate(el => el === document.activeElement)).toBe(true)
         expect(await foldSearch.inputValue()).toBe('fold search')
         await wideFrame.evaluate((el) => { el.style.setProperty('--ds-transition-duration-slow', '100s') })
-        await posture.send('Emulation.setDevicePostureOverride', { posture: { type: 'folded' } })
-        await assertFoldResize(collapseSidebar, 280, 475.5)
+        await assertFoldResize(collapseSidebar, 280, 475.5,
+          async () => { await posture.send('Emulation.setDevicePostureOverride', { posture: { type: 'folded' } }) })
         await expect.poll(async () => (await main.boundingBox())?.x).toBe(475.5)
         expect(await foldSearch.evaluate(el => el === document.activeElement)).toBe(true)
         await page.emulateMedia({ reducedMotion: 'reduce' })

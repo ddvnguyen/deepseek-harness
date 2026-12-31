@@ -124,9 +124,10 @@ for (const [file, jobIds] of [['release.yml', ['dependencies', 'pack']], ['relea
           const pnpmIndex = job.steps.findIndex(step => step.uses?.startsWith('pnpm/') || /\bpnpm\b/.test(step.run ?? ''))
           expect(cacheIndex).toBeGreaterThan(0)
           expect(cacheIndex).toBeLessThan(pnpmIndex)
-          expect(job.steps[cacheIndex]?.run).toContain('echo "NODE_COMPILE_CACHE=${{ runner.temp }}/node-compile-cache" >> "$GITHUB_ENV"')
-          expect(job.steps[cacheIndex]?.run).toContain('echo "npm_config_devdir=${{ runner.temp }}/node-gyp" >> "$GITHUB_ENV"')
-          expect(job.steps[cacheIndex]?.run).toContain('echo "TMPDIR=${{ runner.temp }}" >> "$GITHUB_ENV"')
+          expect(job.steps[cacheIndex]?.run).toContain('private_tmp="${{ runner.temp }}/dsh-tmp-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}"')
+          expect(job.steps[cacheIndex]?.run).toContain('mkdir -p "$private_tmp"')
+          expect(job.steps[cacheIndex]?.run).toContain('chmod 700 "$private_tmp"')
+          expect(job.steps[cacheIndex]?.run).toContain('echo "TMPDIR=$private_tmp" >> "$GITHUB_ENV"')
           expect(job.steps.find(step => step.uses === 'pnpm/action-setup@v5.0.0')?.with?.dest)
             .toBe('${{ runner.temp }}/setup-pnpm-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}')
           expect(job.steps.find(step => step.name === 'Install (immutable)')?.run).toBe('pnpm install --frozen-lockfile')
@@ -183,7 +184,11 @@ for (const [file, jobIds] of [['release.yml', ['dependencies', 'pack']], ['relea
 it('keeps vendor publication manual and entirely hosted', () => {
   const publish = workflow('release-vendor-publish.yml')
   expect(Object.keys(publish.on)).toEqual(['workflow_dispatch'])
-  for (const job of Object.values(publish.jobs)) expect(job['runs-on']).toBe(hosted)
+  // The pack job routes through the failover expression; with the failover variable unset it is hosted.
+  for (const job of Object.values(publish.jobs)) {
+    const runsOn = job['runs-on']
+    expect(runsOn.startsWith('${{') ? evaluate(runsOn, {}) : runsOn).toBe(hosted)
+  }
 })
 it('keeps DSH publication manual, selects the macOS and signed Windows helpers', () => {
   const publish = workflow('release-publish.yml')

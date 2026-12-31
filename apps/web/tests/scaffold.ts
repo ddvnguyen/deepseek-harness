@@ -1669,7 +1669,7 @@ export async function readPersistedEvents(scaffold: WebScaffold, id: SessionId):
  * (26333 tok/s for a 3 ms stream).
  */
 /**
- * Relative-time buckets rendered by a dated row, in both dictionaries.
+ * Relative-time buckets rendered by a dated row, in every dictionary.
  *
  * Opt-in per capture: a session-tree golden asserts its own literal age (a
  * fresh row reads `now`, an older one does not), so collapsing the vocabulary
@@ -1678,7 +1678,7 @@ export async function readPersistedEvents(scaffold: WebScaffold, id: SessionId):
  * closing quote or line end, where the bucket is always last.
  */
 const ARIA_AGE =
-  /(?:\b(?:now|\d+min|\d+m ago|\d+h(?: ago)?|\d+d(?: ago)?|\d+mo(?: ago)?|\d+y(?: ago)?)|刚刚|\d+分钟前?|\d+小时前?|\d+天前?|\d+个月前?|\d+年前?)(?="|$)/gm
+  /(?:\b(?:now|\d+min|\d+m ago|\d+h(?: ago)?|\d+d(?: ago)?|\d+mo(?: ago)?|\d+y(?: ago)?)|刚刚|\d+ ?(?:分钟前?|小时前?|天前?|个月前?|年前?))(?="|$)/gm
 
 function normalizeAria(snapshot: string, workspaceCwd: string, age: boolean): string {
   // The session heading renders the workspace's basename, not the full

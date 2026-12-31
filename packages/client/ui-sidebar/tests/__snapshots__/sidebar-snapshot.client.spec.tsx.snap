@@ -77,6 +77,11 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
         >
           <div
             data-plugin=""
+            data-slot="sidebar.sections"
+            style="display: contents;"
+          />
+          <div
+            data-plugin=""
             data-slot="sidebar.workspaces"
             style="display: contents;"
           />
@@ -250,6 +255,11 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
         >
           <div
             data-plugin=""
+            data-slot="sidebar.sections"
+            style="display: contents;"
+          />
+          <div
+            data-plugin=""
             data-slot="sidebar.workspaces"
             style="display: contents;"
           />
@@ -380,6 +390,11 @@ exports[`sidebar shell snapshots > renders the collapsed rail after the crossfad
         <div
           class="regionArea"
         >
+          <div
+            data-plugin=""
+            data-slot="sidebar.sections"
+            style="display: contents;"
+          />
           <div
             data-plugin=""
             data-slot="sidebar.workspaces"
@@ -555,6 +570,11 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, capsul
         >
           <div
             data-plugin=""
+            data-slot="sidebar.sections"
+            style="display: contents;"
+          />
+          <div
+            data-plugin=""
             data-slot="sidebar.workspaces"
             style="display: contents;"
           />
@@ -726,6 +746,11 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
         <div
           class="regionArea"
         >
+          <div
+            data-plugin=""
+            data-slot="sidebar.sections"
+            style="display: contents;"
+          />
           <div
             data-plugin=""
             data-slot="sidebar.workspaces"

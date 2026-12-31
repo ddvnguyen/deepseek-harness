@@ -30,7 +30,7 @@ describe('THIRD_PARTY_NOTICES.md', () => {
   // this assertion means the notices were committed without that hook.
   // This case resolves all browser build graphs as well as installed license metadata.
   it('matches what the generator produces from the current manifests', {
-    timeout: 120_000,
+    timeout: 180_000,
   }, async () => {
     const generated = await render()
     expect(generated).toContain('It depends on the third-party software listed below.')

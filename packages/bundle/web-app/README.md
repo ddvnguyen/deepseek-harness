@@ -169,8 +169,6 @@ Read these pages when you want to go deeper into the shared core, the browser re
       allowWildcardHost: true
 ```
 
------
-
 <a id="model-experience"></a>
 ## Model Experience
 

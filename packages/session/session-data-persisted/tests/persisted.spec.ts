@@ -285,6 +285,26 @@ describe('open for reading', () => {
     expect(handle.close).toHaveBeenCalledOnce()
   })
 
+  it('forwards an aborted write-lease probe and reads as no live writer when the probe fails', async () => {
+    const header = buildSessionHeader(id('cold-probe'))
+    const abort = Object.assign(new Error('cancelled'), { name: 'AbortError' })
+    const handle = stubHandle(header, () => Promise.resolve({ eventState: 'detached', events: turn(0, false) }))
+    const { data } = await service({ open: () => Promise.resolve(handle), writeLease: vi.fn(() => Promise.reject(abort)) })
+    const signal = new AbortController().signal
+    await expect(data.open(id('cold-probe'), { mode: 'read', signal })).rejects.toBe(abort)
+    expect(handle.close).toHaveBeenCalledOnce()
+
+    const nonError: unknown = 'probe failed'
+    const other = stubHandle(header, () => Promise.resolve({ eventState: 'detached', events: turn(0, false) }))
+    const { data: otherData } = await service({
+      open: () => Promise.resolve(other),
+      writeLease: vi.fn(() => Promise.resolve().then(() => { throw nonError })),
+    })
+    const opened = await otherData.open(id('cold-probe'), { mode: 'read' })
+    expect(opened).toBeInstanceOf(ReadonlyPersistedSessionData)
+    expect(opened.persistedEventCount).toBe(1)
+  })
+
   it('seeds the opened data from the rows the projection cache accepts for it, and only on a read open', async () => {
     const header = buildSessionHeader(id('cold-seeded'))
     const events = [...turn(0), ...turn(2)]

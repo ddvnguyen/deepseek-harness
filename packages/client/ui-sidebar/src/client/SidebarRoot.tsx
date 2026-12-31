@@ -424,6 +424,7 @@ export function SidebarRoot({
             </nav>
           )}
           <div className={css.regionArea}>
+            {renderSlot('sidebar.sections', { wide })}
             {renderSlot('sidebar.workspaces', {
               wide,
               expandSidebar: () => { if (collapsed) toggleSidebar() },

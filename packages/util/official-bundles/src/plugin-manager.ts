@@ -69,6 +69,7 @@ export const MORE_BUNDLES: readonly string[] = [
   '@deepseek-ai/dsh-session-auto-resume',
   '@deepseek-ai/dsh-subagent-codex',
   '@deepseek-ai/dsh-subagent-claude-code',
+  '@deepseek-ai/dsh-a2ui-bundle',
 ]
 
 /** Official bundles the plugin manager marks with the Experimental badge. */
@@ -92,4 +93,5 @@ export const EXPERIMENTAL_BUNDLES: ReadonlySet<string> = new Set([
   '@deepseek-ai/dsh-client-ui-connectors',
   '@deepseek-ai/dsh-client-ui-exec-host',
   '@deepseek-ai/dsh-office-frame-forwarding-bundle',
+  '@deepseek-ai/dsh-a2ui-bundle',
 ])

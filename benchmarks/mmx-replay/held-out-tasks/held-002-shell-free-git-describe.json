@@ -1,0 +1,39 @@
+{
+  "id": "held-002-shell-free-git-describe",
+  "name": "multica-x: pass the git describe match pattern without a shell",
+  "kind": "fix",
+  "source": {
+    "repo": "multica-x",
+    "commit": "3790ca78e786bfb3ff87f4a910ee23ecf4d95a31",
+    "path": "apps/desktop/scripts/package.mjs",
+    "blobSha": "2789eceaefa9eafe0ba9fe74ec94bf590848a070",
+    "parentCommit": "c05b67ae4a9f43170394da2a50e68cd7ccd51f80",
+    "excerpt": {
+      "sha256": "9397f68383894cad0825eb651d0be8c6d0f41c14ccdfd8871e4018eb2d8a16da",
+      "lines": [
+        1,
+        62
+      ]
+    }
+  },
+  "prompt": "version-derive.mjs is the sh/normalizeGitVersion/deriveVersion region of apps/desktop/scripts/package.mjs in multica-x at the parent of commit 3790ca78e. The shell string `git describe --tags --match 'v[0-9]*' --always --dirty` fails on Windows because cmd.exe leaves the quotes in argv, so no tag matches and the version degrades to 0.0.0-g<hash>. Replace it with a shell-free execFileSync argv call, export DESCRIBE_ARGS as the exact array, and let deriveVersion accept an optional cwd. Do not edit version-derive.test.mjs; leave `node --test version-derive.test.mjs` passing.",
+  "grader": {
+    "type": "command",
+    "command": "mkdir -p .rsi-tmp && TMPDIR=\"$(pwd)/.rsi-tmp\" node --test version-derive.test.mjs"
+  },
+  "metrics": [
+    "promptTokens",
+    "completionTokens",
+    "steps",
+    "compactions",
+    "repeatReminders",
+    "durationMs"
+  ],
+  "setup": {
+    "commands": [],
+    "files": {
+      "version-derive.mjs": "import { execSync, execFileSync } from \"node:child_process\";\nfunction sh(cmd) {\n  try {\n    return execSync(cmd, { encoding: \"utf-8\" }).trim();\n  } catch {\n    return \"\";\n  }\n}\n\n/**\n * Strip the leading `--` that npm/pnpm insert to separate their own\n * flags from the ones meant for the underlying script.  Without this,\n * `pnpm package -- --mac --arm64 --publish always` forwards the bare\n * `--` into electron-builder's argv, which terminates option parsing\n * and turns `--publish always` into ignored positional arguments.\n */\nexport function stripLeadingSeparator(argv) {\n  if (argv.length > 0 && argv[0] === \"--\") return argv.slice(1);\n  return argv;\n}\n\n/**\n * Pure transformation from the `git describe --tags --always --dirty`\n * output to the value we feed into electron-builder's extraMetadata.version.\n *\n *   - empty input              → null   (caller should fall back)\n *   - \"v0.1.36\"                → \"0.1.36\"\n *   - \"v0.1.35-14-gf1415e96\"   → \"0.1.35-14-gf1415e96\"  (semver prerelease)\n *   - \"v0.1.35-…-dirty\"        → same, dirty suffix preserved\n *   - \"f1415e96\" (no tag)      → \"0.0.0-gf1415e96\"       (fallback)\n *   - \"2f24057b\" (no tag, hash begins with a digit) → \"0.0.0-g2f24057b\"\n *   - \"0123456\"  (no tag, all-digit hash w/ leading zero) → \"0.0.0-g0123456\"\n *\n * Leading `v` is stripped so the result is valid semver for package.json.\n * The fallback matters because a bare commit hash is never valid semver —\n * even one that happens to start with a digit (e.g. \"2f24057b\") — and\n * electron-updater throws on launch if package.json carries such a version.\n * The hash is prefixed with `g` so the pre-release identifier is always\n * alphanumeric; a bare all-digit hash with a leading zero (e.g. \"0123456\")\n * would otherwise form `0.0.0-0123456`, which is invalid semver.\n */\nexport function normalizeGitVersion(raw) {\n  if (!raw) return null;\n  const stripped = raw.replace(/^v/, \"\");\n  // A real version begins with major.minor.patch. The bare commit hash\n  // that `git describe --always` falls back to (no reachable tag) does not,\n  // so coerce it to a 0.0.0 prerelease rather than passing it through.\n  // Prefix the hash with `g` (mirroring `git describe`'s own `g<hash>`\n  // shorthand) so a hash like \"0123456\" yields \"0.0.0-g0123456\" — a single\n  // alphanumeric identifier — instead of the invalid \"0.0.0-0123456\".\n  if (!/^\\d+\\.\\d+\\.\\d+/.test(stripped)) {\n    return `0.0.0-g${stripped}`;\n  }\n  return stripped;\n}\n\nfunction deriveVersion() {\n  return normalizeGitVersion(\n    sh(\"git describe --tags --match 'v[0-9]*' --always --dirty\"),\n  );\n}\n\n",
+      "version-derive.test.mjs": "import assert from \"node:assert/strict\";\nimport { execFileSync } from \"node:child_process\";\nimport { mkdtempSync, rmSync } from \"node:fs\";\nimport { join } from \"node:path\";\nimport test from \"node:test\";\nimport { DESCRIBE_ARGS, deriveVersion } from \"./version-derive.mjs\";\n\ntest(\"the match pattern reaches git as a bare argv token\", () => {\n  assert.ok(DESCRIBE_ARGS.includes(\"v[0-9]*\"));\n  for (const arg of DESCRIBE_ARGS) assert.ok(!arg.includes(\"'\") && !arg.includes('\"'));\n});\n\ntest(\"deriveVersion resolves a real semver tag with git describe\", () => {\n  const dir = mkdtempSync(join(process.cwd(), \".rsi-tmp\", \"describe-\"));\n  try {\n    const run = (...args) => execFileSync(\"git\", args, { cwd: dir, encoding: \"utf8\" });\n    run(\"init\", \"-q\");\n    run(\"config\", \"user.email\", \"t@multica.ai\");\n    run(\"config\", \"user.name\", \"test\");\n    run(\"commit\", \"-q\", \"--allow-empty\", \"-m\", \"root\");\n    run(\"tag\", \"v1.4.2\");\n    assert.match(deriveVersion(dir), /^1\\.4\\.2/);\n  } finally {\n    rmSync(dir, { recursive: true, force: true });\n  }\n});\n"
+    }
+  }
+}

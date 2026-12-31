@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Superfícies A2UI",
+    "description": "Permite que agentes exibam cartões, formulários e tabelas de evidências interativas no chat; envios de botões e formulários retornam à sessão ativa.",
+    "detail": "docs/DETAIL.md"
+  }
+}

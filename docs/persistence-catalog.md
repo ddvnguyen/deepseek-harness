@@ -19,8 +19,8 @@ The [format references](persistence-changes/historical-formats/README.md) cover 
 
 | Root | Kind | SHA-256 | Resolved type |
 |---|---|---|---|
-| `SessionHeader` | header | `41f2693ae216fdad8259fc0752d88d462a2d2de6f445fcf3694f6f8596d9b2c3` | [`SessionHeader`](#persistence-type-sha256-41f2693ae216fdad8259fc0752d88d462a2d2de6f445fcf3694f6f8596d9b2c3) |
-| `JsonlHeaderLine` | header | `4fe7052c7eb901c4ea3ac607088bba874a6521c73150e59666aa78ee14246f62` | [`HeaderLine`](#persistence-type-sha256-4fe7052c7eb901c4ea3ac607088bba874a6521c73150e59666aa78ee14246f62) |
+| `SessionHeader` | header | `25d7a2fca70877edf45a550a369003a51d8fa37503db1705da4db56664ae80aa` | [`SessionHeader`](#persistence-type-sha256-25d7a2fca70877edf45a550a369003a51d8fa37503db1705da4db56664ae80aa) |
+| `JsonlHeaderLine` | header | `a1a11bf229e64271a733c15b7d70441426a4451eef5cf041b4fa3e9cfbb3ac4d` | [`HeaderLine`](#persistence-type-sha256-a1a11bf229e64271a733c15b7d70441426a4451eef5cf041b4fa3e9cfbb3ac4d) |
 | `SessionEventEnvelope` | envelope | `5776e5553ff2dfe3f5bc202dbb1e7c9f93e35a531aebb7764c23b2b6153b2ccc` | [`union (3 variants)`](#persistence-type-sha256-5776e5553ff2dfe3f5bc202dbb1e7c9f93e35a531aebb7764c23b2b6153b2ccc) |
 | `event:action-cards/decision` | event | `492fa1aa4c50b0476e236570fe9865de7959d2a4eeffc044ec47dcedf02909ec` | [`{ type: "action-cards/decision" }`](#persistence-type-sha256-492fa1aa4c50b0476e236570fe9865de7959d2a4eeffc044ec47dcedf02909ec) |
 | `event:agent-preset/selected` | event | `a10c17474eaf2ddab7095a099e0fe3d046fc18e56c3e344fc8894c05ff9ef97b` | [`{ type: "agent-preset/selected" }`](#persistence-type-sha256-a10c17474eaf2ddab7095a099e0fe3d046fc18e56c3e344fc8894c05ff9ef97b) |
@@ -3935,7 +3935,7 @@ Sources: [`packages/goal/goal/src/domain.ts`](../packages/goal/goal/src/domain.t
 | `updatedAt` | required | `number` |
 | `version` | required | `1` |
 
-<a id="persistence-type-sha256-4fe7052c7eb901c4ea3ac607088bba874a6521c73150e59666aa78ee14246f62"></a>
+<a id="persistence-type-sha256-a1a11bf229e64271a733c15b7d70441426a4451eef5cf041b4fa3e9cfbb3ac4d"></a>
 
 <a id="persistence-type-headerline"></a>
 
@@ -3945,7 +3945,7 @@ Sources: [`packages/goal/goal/src/domain.ts`](../packages/goal/goal/src/domain.t
 
 ### `HeaderLine`
 
-SHA-256: `4fe7052c7eb901c4ea3ac607088bba874a6521c73150e59666aa78ee14246f62`
+SHA-256: `a1a11bf229e64271a733c15b7d70441426a4451eef5cf041b4fa3e9cfbb3ac4d`
 
 Sources: [`packages/session/session-persistence-jsonl/src/format.ts`](../packages/session/session-persistence-jsonl/src/format.ts)
 
@@ -3955,6 +3955,7 @@ Sources: [`packages/session/session-persistence-jsonl/src/format.ts`](../package
 | `createdAt` | required | `number` |
 | `cwd` | optional | `string` |
 | `delegationDepth` | required | `number` |
+| `externalOwner` | optional | `string` |
 | `id` | required | `string` |
 | `isSeeded` | required | `boolean` |
 | `origin` | optional | [`union (3 variants)`](#persistence-type-sha256-be75ae801bb73baf313336a1854275a80211d495ca5af9f39798bb9f8b4d1f00) |
@@ -4953,7 +4954,7 @@ Sources: [`packages/schedule/schedule/src/types.ts`](../packages/schedule/schedu
 | `operation` | required | `"delete"` |
 | `version` | required | `1` |
 
-<a id="persistence-type-sha256-41f2693ae216fdad8259fc0752d88d462a2d2de6f445fcf3694f6f8596d9b2c3"></a>
+<a id="persistence-type-sha256-25d7a2fca70877edf45a550a369003a51d8fa37503db1705da4db56664ae80aa"></a>
 
 <a id="persistence-type-packagescoresessionsrctypestssessionheader"></a>
 
@@ -4961,7 +4962,7 @@ Sources: [`packages/schedule/schedule/src/types.ts`](../packages/schedule/schedu
 
 ### `SessionHeader`
 
-SHA-256: `41f2693ae216fdad8259fc0752d88d462a2d2de6f445fcf3694f6f8596d9b2c3`
+SHA-256: `25d7a2fca70877edf45a550a369003a51d8fa37503db1705da4db56664ae80aa`
 
 Sources: [`packages/core/session/src/types.ts`](../packages/core/session/src/types.ts)
 
@@ -4971,6 +4972,7 @@ Sources: [`packages/core/session/src/types.ts`](../packages/core/session/src/typ
 | `createdAt` | required | `number` |
 | `cwd` | optional | `string` |
 | `delegationDepth` | optional | `number` |
+| `externalOwner` | optional | `string` |
 | `id` | required | `string` |
 | `isSeeded` | required | `boolean` |
 | `origin` | optional | [`union (3 variants)`](#persistence-type-sha256-be75ae801bb73baf313336a1854275a80211d495ca5af9f39798bb9f8b4d1f00) |
