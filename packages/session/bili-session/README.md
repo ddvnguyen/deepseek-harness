@@ -86,4 +86,4 @@ Tests mount the session store, projection registry, system prompt, and tool runt
 
 ## Configuration
 
-`BiliContextService` accepts a `defaultEnabled` boolean (default `false`). A lane that wants billion-context on by default for new sessions sets `defaultEnabled: true` in its overlay (`bili-session` entry config); the per-session toggle, log durability, inheritance, veto, and tool gating remain unchanged, and other lanes stay off.
+`BiliContextService` accepts a `defaultEnabled` boolean (default `false`). A lane that wants billion-context on by default for new sessions sets `defaultEnabled: true` in its overlay (`bili-session` entry config). The ON default is recorded in the Session log when the Agent is created; Sessions that started without a recorded selection stay off. The per-session toggle, log durability, inheritance, veto, and tool gating remain unchanged, and other lanes stay off.

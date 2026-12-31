@@ -55,7 +55,7 @@ declare module '@deepseek-ai/dsh-session/types' {
 
 declare module '@deepseek-ai/dsh-session-projection/types' {
   interface SessionProjectionMap {
-    /** Effective bili selection for Session observations: the recorded choice, or the lane default when none was recorded. */
+    /** Effective bili selection for Session observations: the recorded choice, or the lane default while the Session is blank. */
     biliContext: boolean
   }
 }
@@ -77,7 +77,7 @@ function createBiliContextProjectionDefinition(defaultEnabled: boolean) {
       if (event.type === 'turn/start') return state.locked ? state : { ...state, locked: true }
       return state
     },
-    wire: { viewSchema: z.boolean(), view: (state: BiliContextState) => state.selected ?? defaultEnabled },
+    wire: { viewSchema: z.boolean(), view: (state: BiliContextState) => state.selected ?? (!state.locked && defaultEnabled) },
   } satisfies ProjectionDefinition<'biliContext', BiliContextState>
 }
 
@@ -104,8 +104,9 @@ const biliContextGateDefinition = {
 /** Service configuration. */
 export interface Config {
   /**
-   * Default bili selection for sessions with no recorded `bili-context/selected` event.
-   * Keeps the per-session toggle and log durability intact; lanes opt in explicitly.
+   * Default bili selection for new Sessions. An ON default is recorded in the
+   * log when the Agent is created, so it survives a later config change;
+   * Sessions that started without a recorded selection stay off.
    */
   defaultEnabled?: boolean
 }
@@ -190,10 +191,12 @@ export class BiliContextService extends Service {
   /**
    * Whether bili owns the given Session, from its folded projection.
    * @param session - Session whose selection is requested.
-   * @returns the Session's recorded selection, or the configured lane default.
+   * @returns the Session's recorded selection; without one, the configured lane
+   * default while the Session is blank and off once it has started.
    */
   enabledFor(session: Session): boolean {
-    return this.gateHandle.stateOf(session).selected ?? this.defaultEnabled
+    const { selected, locked } = this.gateHandle.stateOf(session)
+    return selected ?? (!locked && this.defaultEnabled)
   }
 
   /**
@@ -238,14 +241,15 @@ export class BiliContextService extends Service {
 
   /**
    * Apply the Session's selection to a newly created Agent: a subagent child
-   * inherits its parent Session's explicit selection, and an OFF Session's
-   * Agent loses every registered bili tool. Called from `agent/created`;
+   * inherits its parent Session's selection, a blank Session records an ON lane
+   * default, and an OFF Session's Agent loses every registered bili tool. Called from `agent/created`;
    * exported for compositions that create Agents without that announcement.
    * @param agent - Agent whose Session selection governs its tools.
    */
   applyToAgent(agent: Agent): void {
     this.trackAgent(agent)
     this.inheritFromParent(agent)
+    this.recordDefault(agent.session)
     // Lift any restriction from an earlier application first: re-selection
     // (OFF→ON) must make the bili tools usable again, and ON→OFF must deny
     // them anew. The stored disposer is the exact restriction to lift.
@@ -302,8 +306,18 @@ export class BiliContextService extends Service {
     if (parentId === undefined || this.isLocked(child) || this.hasSelection(child)) return
     const parent = this.ctx.get('sessions')?.get(parentId)
     if (parent === undefined) return
-    if (!this.hasSelection(parent) && !this.enabledFor(parent)) return
+    if (!this.defaultEnabled && !this.hasSelection(parent) && !this.enabledFor(parent)) return
     child.append('bili-context/selected', { enabled: this.enabledFor(parent) })
+  }
+
+  /**
+   * Make an ON lane default durable on a blank Session with no selection, so the
+   * first turn does not change what the Session runs with.
+   * @param session - Session whose Agent was just created.
+   */
+  private recordDefault(session: Session): void {
+    if (!this.defaultEnabled || this.isLocked(session) || this.hasSelection(session)) return
+    session.append('bili-context/selected', { enabled: true })
   }
 
   /**

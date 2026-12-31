@@ -92,4 +92,4 @@ kind: "package-reference"
 
 ## 配置
 
-`BiliContextService` 接受布尔配置 `defaultEnabled`（默认 `false`）。希望新会话默认开启 billion-context 的线路在其 overlay 的 `bili-session` 条目配置中设置 `defaultEnabled: true`；每会话开关、日志持久性、继承、压缩否决与工具门控均保持不变，其他线路仍保持关闭。
+`BiliContextService` 接受布尔配置 `defaultEnabled`（默认 `false`）。希望新会话默认开启 billion-context 的线路在其 overlay 的 `bili-session` 条目配置中设置 `defaultEnabled: true`。开启的默认值会在创建 Agent 时写入会话日志；未记录选择便已开始的会话保持关闭。每会话开关、日志持久性、继承、压缩否决与工具门控均保持不变，其他线路仍保持关闭。
