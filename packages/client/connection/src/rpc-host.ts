@@ -70,12 +70,10 @@ export class HostConnectionService extends Service implements HostConnectionHand
    * Provide the Host half over the active HTTP server.
    * @param ctx - owning Connection plugin context.
    * @param trustedHosts - deployment authorities accepted by the Host/Origin fence.
-   * @param noAuth - allow a trusted request to use the owner peer without credentials.
    */
   constructor(
     ctx: Context,
     private readonly trustedHosts: readonly string[],
-    private readonly noAuth = false,
   ) {
     super(ctx, 'connection')
     this.owner = ctx
@@ -90,12 +88,6 @@ export class HostConnectionService extends Service implements HostConnectionHand
       const facts = { ...request, url: request.url.href }
       if (!this.isTrustedRequest(facts)) return { kind: 'deny', status: 403 }
       if (policy === 'anonymous') return { kind: 'allow' }
-      if (this.noAuth) {
-        if (this.disposed || facts.signal?.aborted || facts.socket?.destroyed || this.browserPeer.signal.aborted) {
-          return { kind: 'deny', status: 401 }
-        }
-        return { kind: 'allow', peer: this.browserPeer }
-      }
       const admission = this.authentication.authenticate(facts)
       return 'rejection' in admission
         ? { kind: 'deny', status: admission.rejection }
@@ -125,11 +117,6 @@ export class HostConnectionService extends Service implements HostConnectionHand
   admit(request: ConnectionTrustRequest): PeerAdmission {
     if (!this.isTrustedRequest(request)) return { rejection: 403 }
     if (this.disposed) return { rejection: 401 }
-    if (this.noAuth) {
-      return request.signal?.aborted || request.socket?.destroyed || this.browserPeer.signal.aborted
-        ? { rejection: 401 }
-        : { peer: this.browserPeer }
-    }
     return this.authentication.authenticate(request)
   }
 

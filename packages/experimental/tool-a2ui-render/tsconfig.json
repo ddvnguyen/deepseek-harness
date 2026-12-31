@@ -9,6 +9,6 @@
     { "path": "../../../vendor/cordis" },
     { "path": "../../core/tools" },
     { "path": "../../skill/skill" },
-    { "path": "../client-ui-a2ui" }
+    { "path": "../client-ui-a2ui/tsconfig.host.json" }
   ]
 }

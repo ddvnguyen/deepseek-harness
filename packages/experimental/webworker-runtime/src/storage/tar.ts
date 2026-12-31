@@ -210,10 +210,10 @@ function readPaxPath(data: Uint8Array): string {
   let path: string | undefined
   while (offset < data.length) {
     const space = data.indexOf(0x20, offset)
-    if (space === -1) throw new Error('vfs tar: malformed pax record length')
+    if (space === -1) throw /* plain-error: malformed archive invariant. */ new Error('vfs tar: malformed pax record length')
     const length = Number.parseInt(decoder.decode(data.subarray(offset, space)), 10)
     if (!Number.isInteger(length) || length <= 0 || offset + length > data.length) {
-      throw new Error('vfs tar: malformed pax record')
+      throw /* plain-error: malformed archive invariant. */ new Error('vfs tar: malformed pax record')
     }
     const record = decoder.decode(data.subarray(space + 1, offset + length))
     if (record.startsWith('path=')) {
@@ -222,6 +222,6 @@ function readPaxPath(data: Uint8Array): string {
     }
     offset += length
   }
-  if (path === undefined) throw new Error('vfs tar: pax extended header without a path record')
+  if (path === undefined) throw /* plain-error: malformed archive invariant. */ new Error('vfs tar: pax extended header without a path record')
   return path
 }

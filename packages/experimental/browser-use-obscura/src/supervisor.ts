@@ -36,7 +36,7 @@ async function waitReady(path: string): Promise<ReadyInfo> {
     if (isReadyInfo(parsed)) return parsed
     await new Promise<void>(resolve => setTimeout(resolve, READY_POLL_MS))
   }
-  throw new Error(`obscura did not publish a ready file at ${path} within ${READY_TIMEOUT_MS} ms`)
+  throw /* plain-error: supervisor process startup failure. */ new Error(`obscura did not publish a ready file at ${path} within ${READY_TIMEOUT_MS} ms`)
 }
 
 /**
@@ -153,7 +153,7 @@ async function main(): Promise<number> {
     const ready = await Promise.race([
       waitReady(readyFile),
       engineExit.then((code) => {
-        throw new Error(`obscura serve exited with code ${String(code)} before publishing a ready file`)
+        throw /* plain-error: supervisor process startup failure. */ new Error(`obscura serve exited with code ${String(code)} before publishing a ready file`)
       }),
     ])
     const endpoint = `ws://${ready.host}:${String(ready.port)}${ready.websocket_path}`

@@ -1,6 +1,7 @@
 - banner:
   - navigation "Session hierarchy": Use the bash tool to
   - text: Minimal mode bili off
+  - button "Session panel"
   - button "More actions"
   - button "Open right sidebar"
   - tablist:

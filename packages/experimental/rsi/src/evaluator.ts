@@ -505,7 +505,7 @@ function escapeCodeUnitForEval(code: number): string {
  * @returns Escaped single path segment.
  */
 export function encodeSegmentForEval(raw: string): string {
-  if (raw.length === 0) throw new Error('cannot encode an empty path segment')
+  if (raw.length === 0) throw /* plain-error: offline evaluation input validation. */ new Error('cannot encode an empty path segment')
   if (raw === '.') return '~002E'
   if (raw === '..') return '~002E~002E'
   const chars = Array.from({ length: raw.length }, (_, index) => {
@@ -525,7 +525,7 @@ export function encodeSegmentForEval(raw: string): string {
  * @returns Single filesystem-safe project directory name.
  */
 export function projectKeyForEval(cwd: string): string {
-  if (cwd.length === 0) throw new Error('cannot encode an empty project path')
+  if (cwd.length === 0) throw /* plain-error: offline evaluation input validation. */ new Error('cannot encode an empty project path')
   let readable = ''
   let separatorRun = false
   for (let index = 0; index < cwd.length; index += 1) {
@@ -784,6 +784,7 @@ async function runTask(
     // Run the grader: pass/fail follows the grader's own exit code.
     const verdict = runGrader(task, worktreePath)
     const dshFailed = exitCode === null || exitCode !== 0
+    const stderrNote = stderr === '' ? '' : ` stderr=${stderr.slice(0, 2000)}`
 
     const result: EvaluateResult = {
       taskId: task.id,
@@ -792,7 +793,7 @@ async function runTask(
       telemetryPath,
       sessionPath,
       graderOutput: verdict.output,
-      ...(dshFailed || stderr !== '' ? { error: `dsh exit=${String(exitCode)}${stderr !== '' ? ` stderr=${stderr.slice(0, 2000)}` : ''}` } : {}),
+      ...(dshFailed || stderr !== '' ? { error: `dsh exit=${String(exitCode)}${stderrNote}` } : {}),
     }
 
     return { result, telemetry }
@@ -822,7 +823,7 @@ export async function evaluate(
   const spec: unknown = JSON.parse(specContent)
   const specResult = validateSurfaceSpec(spec)
   if (!specResult.valid || !specResult.value) {
-    throw new Error(`Invalid SurfaceSpec: ${specResult.errors.join(', ')}`)
+    throw /* plain-error: offline evaluation input validation. */ new Error(`Invalid SurfaceSpec: ${specResult.errors.join(', ')}`)
   }
 
   // Load and validate task
@@ -830,7 +831,7 @@ export async function evaluate(
   const rawTask: unknown = JSON.parse(taskContent)
   const taskResult = validateReplayTask(rawTask)
   if (!taskResult.valid || !taskResult.value) {
-    throw new Error(`Invalid ReplayTask: ${taskResult.errors.join(', ')}`)
+    throw /* plain-error: offline evaluation input validation. */ new Error(`Invalid ReplayTask: ${taskResult.errors.join(', ')}`)
   }
   const task = taskResult.value
 

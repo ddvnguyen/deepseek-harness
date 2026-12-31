@@ -103,7 +103,7 @@ export async function runBenchmark(
   const suiteJson = readFileSync(suitePath, 'utf-8')
   const suiteResult = validateBenchmarkSuite(JSON.parse(suiteJson))
   if (!suiteResult.valid || !suiteResult.value) {
-    throw new Error(`Invalid BenchmarkSuite: ${suiteResult.errors.join(', ')}`)
+    throw /* plain-error: offline evaluation input validation. */ new Error(`Invalid BenchmarkSuite: ${suiteResult.errors.join(', ')}`)
   }
 
   const suite = suiteResult.value
@@ -141,14 +141,14 @@ export async function runTask(
   const suiteJson = readFileSync(suitePath, 'utf-8')
   const suiteResult = validateBenchmarkSuite(JSON.parse(suiteJson))
   if (!suiteResult.valid || !suiteResult.value) {
-    throw new Error(`Invalid BenchmarkSuite: ${suiteResult.errors.join(', ')}`)
+    throw /* plain-error: offline evaluation input validation. */ new Error(`Invalid BenchmarkSuite: ${suiteResult.errors.join(', ')}`)
   }
 
   const suite = suiteResult.value
   const task = [...suite.tasks, ...suite.heldOut].find(t => t.id === taskId)
 
   if (!task) {
-    throw new Error(`Task not found: ${taskId}`)
+    throw /* plain-error: offline evaluation input validation. */ new Error(`Task not found: ${taskId}`)
   }
 
   const tmpRoot = resolveTmpRoot(options)

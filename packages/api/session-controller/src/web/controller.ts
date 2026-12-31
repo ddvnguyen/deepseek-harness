@@ -189,5 +189,5 @@ function waitForPoll(signal: AbortSignal): Promise<void> {
 function abortError(signal: AbortSignal): Error {
   return signal.reason instanceof Error
     ? signal.reason
-    : new Error('Session follow was aborted', { cause: signal.reason })
+    : /* plain-error: abort rejection carrying the signal reason. */ new Error('Session follow was aborted', { cause: signal.reason })
 }
