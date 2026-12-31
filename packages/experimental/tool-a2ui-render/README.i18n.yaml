@@ -1,0 +1,43 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/tool-a2ui-render/README.md
+/:
+  en: 85bc816cab0e502e
+  zh: fc53da7b3e0e19e0
+/deepseek-ai-dsh-tool-a2ui-render:
+  en: 9f7e9842f5b24a39
+  zh: 2fbc7346f0c6515f
+/deepseek-ai-dsh-tool-a2ui-render/summary:
+  en: 07be5b755009d0ed
+  zh: 2531434c1afd1aef
+/deepseek-ai-dsh-tool-a2ui-render/table-of-contents:
+  en: cbfb676bb9a7a2de
+  zh: e0d742d7f8aa7701
+/deepseek-ai-dsh-tool-a2ui-render/use-this-package:
+  en: c365ffe77c2e2e05
+  zh: ec5a2dbd964fa905
+/deepseek-ai-dsh-tool-a2ui-render/understand-the-implementation:
+  en: 1aebb28fdadbd3c7
+  zh: cd287176c2190119
+/deepseek-ai-dsh-tool-a2ui-render/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-tool-a2ui-render/model-experience/a2ui-render-tool-and-skill:
+  en: 02fb769dc07b7cab
+  zh: 980e3e7d89171423
+/deepseek-ai-dsh-tool-a2ui-render/model-experience/a2ui-render-tool-and-skill/what-the-model-sees:
+  en: 7edb4f84142d58d9
+  zh: 6a56c1c8d237e5a2
+/deepseek-ai-dsh-tool-a2ui-render/model-experience/a2ui-render-tool-and-skill/token-effect:
+  en: cdc5a2ba0c4e5083
+  zh: 2d49459bf560f1f4
+/deepseek-ai-dsh-tool-a2ui-render/model-experience/a2ui-render-tool-and-skill/kv-cache-effect:
+  en: 841bdc2af9677a78
+  zh: ae2e92bee8c3494a
+/deepseek-ai-dsh-tool-a2ui-render/known-limitations-and-deferred-work:
+  en: c0deff5de6fbaf78
+  zh: 93d624da50a66236
+/deepseek-ai-dsh-tool-a2ui-render/known-limitations-and-deferred-work/dev-note:
+  en: 279d01435256cd2a
+  zh: 83780964e5de2f54

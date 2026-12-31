@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "A2UI-Oberflächen",
+    "description": "Erlaubt Agenten, interaktive Karten, Formulare und Nachweistabellen im Chat anzuzeigen; Button- und Formularübermittlungen gehen an die aktive Sitzung zurück.",
+    "detail": "docs/DETAIL.md"
+  }
+}

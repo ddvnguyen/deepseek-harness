@@ -113,16 +113,16 @@ Repair therefore writes only under write ownership: a live session's write handl
 
 Read-only observation is `open(id, 'read')`: the handle serves validated contiguous prefix slices, never a torn tail, and repeated reads on one handle never observe an older state than a prior read. There is no persistence-side prepared-Session cache: session-query owns its cold-read cache, keying one balanced cold Session per id on the `stat().revision` change token and re-reading only when the token changes. The [handle-based persistence Agent Note](../../.agents/notes/implemented/architecture/2026-08-27-handle-based-session-persistence.md) owns this lifecycle; the archived [Session preparation record](../../.agents/notes/archived/architecture/2026-08-05-session-preparation.md) documents the original publication-boundary `SessionPreparation` decision.
 
-## `SessionLocation` — refusal-diagnostics artifact target
+## `SessionLocation` — per-Session artifact metadata
 
-`SessionLocation` is not a consumer-facing query: log access goes through a session handle's `read`. It survives only as refusal diagnostics, letting a `SessionFormatUnsupportedError` name the raw log a build refused to interpret. JSONL supplies the absolute transcript path inside its project/session directory; a backend without one artifact per session supplies nothing.
+`SessionLocation` is observational metadata for diagnostics and export; log access still goes through a session handle's `read`. Materialized persistence snapshots carry the selected artifact path, and a `SessionFormatUnsupportedError` can name the raw log a build refused to interpret. JSONL supplies the absolute transcript path inside its project/session directory; a backend without one artifact per session supplies nothing.
 
 ```ts type-equiv
 /**
- * A backend-resolved, per-session local artifact location. Carried only by
- * refusal diagnostics ({@link SessionFormatUnsupportedError}) so a user can
- * find the raw log a build refused to interpret; it is not a consumer-facing
- * query — log access goes through a session handle's `read`.
+ * A backend-resolved, per-Session local artifact path used by observational
+ * snapshots and refusal diagnostics. It names a backend target for the Session
+ * and does not authorize reads; log access still goes through a session
+ * handle's `read`. It is not persisted Session content.
  */
 interface SessionLocation {
   /** Backend-specific artifact kind, for example `jsonl`. */
@@ -156,7 +156,11 @@ interface SessionHeader {
   readonly createdAt: number
   /** Absolute working directory the session was created in (if any). */
   readonly cwd?: string
-  /** The session this one was forked from (seed lineage), if any. */
+  /**
+   * Direct creator of a subagent Session. Ordinary forks omit this field;
+   * historical ordinary forks may retain their source id here. Presence alone
+   * does not classify a Session as a subagent; use `origin` for that distinction.
+   */
   readonly parentSession?: SessionId
   /**
    * Whether this Session contains a fork-inherited event prefix. The exact prefix
@@ -181,6 +185,14 @@ interface SessionHeader {
    * would replay history the model can no longer act on.
    */
   readonly agentPreset?: string
+  /**
+   * Opaque label of the external producer that owns this session's write
+   * side (for example an external run bridge: "Multica run M-142"), stamped
+   * at create from the process environment. Presentation metadata only: the
+   * write lease — not this label — decides who may write, and a resumed
+   * session keeps its original header unchanged.
+   */
+  readonly externalOwner?: string
 }
 ```
 
@@ -219,6 +231,7 @@ interface CreateSessionOptions {
     readonly origin?: 'subagent'
     readonly delegationDepth?: number
     readonly agentPreset?: string
+    readonly externalOwner?: string
   }
 }
 ```
@@ -319,6 +332,20 @@ interface SessionPersistenceSnapshot {
   readonly eventCount?: number
   /** Physical artifact byte size, when the backend can provide it cheaply (JSONL); otherwise absent. */
   readonly sizeBytes?: number
+  /**
+   * Backend-resolved location of the selected materialized per-Session
+   * artifact, for diagnostics and export. Absent when the backend has no
+   * materialized per-Session file, including an unmaterialized pending Session.
+   */
+  readonly location?: SessionLocation
+  /**
+   * The session's write-lease probe ({@link SessionExternalWriterProbe}), when
+   * the backend can derive it from the artifact it just resolved without an
+   * extra id-resolution pass; absent otherwise, including routinely on
+   * unmaterialized sessions. Cheap listings read external liveness from here
+   * instead of one {@link SessionPersistence.writeLease} resolution per row.
+   */
+  readonly lease?: SessionExternalWriterProbe
 }
 ```
 
@@ -337,6 +364,25 @@ The shipped provider implements the abstract `SessionPersistence` contract (`cre
 ## Cordis API
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+
+<a id="ctxdeepseekchatimport--deepseekchatimportservice"></a>
+
+### `ctx.deepseekChatImport` — `DeepseekChatImportService`
+
+Serves the owner-only export upload route and the limits the browser checks first.
+
+```ts cordis-catalog
+/**
+ * Report the limits the browser checks before uploading. Only the owner may
+ * import, so every other principal is refused.
+ * @param signal - Client cancellation or Remote withdrawal.
+ * @returns the largest accepted archive size.
+ * @throws {RemoteError} `deepseekChatImport/owner-only` for a caller that is not the owner.
+ */
+@Remote limits(signal: AbortSignal): DeepseekChatImportLimits
+```
+
+Source: [`packages/experimental/deepseek-chat-import/src/index.ts`](../../packages/experimental/deepseek-chat-import/src/index.ts)
 
 <a id="ctxsessionpersistence--sessionpersistence-abstract-seam"></a>
 
@@ -410,9 +456,40 @@ abstract stat(id: SessionId, options?: SessionPersistenceStatOptions): Promise<S
  * @returns one snapshot per stored session.
  */
 abstract list(options?: SessionPersistenceListOptions): Promise<readonly SessionPersistenceSnapshot[]>
+
+/**
+ * Probe whether an external process plausibly still holds this session's
+ * cross-process write lease. Backends that can answer (a kernel lock with a
+ * durable holder record) report liveness from the holder's pid when one is
+ * recorded, and from a bounded lock-file mtime grace when the record is
+ * missing or torn; a released or never-acquired lease reports `undefined`.
+ * Backends that cannot distinguish external holders return `undefined`,
+ * which means "no live external writer" for every consumer: the same
+ * read-only assumption every read has always made.
+ *
+ * The probe is best-effort by design: it never wakes, waits for, or
+ * expropriates a holder, and a live-but-recordless holder can read as
+ * stopped after the grace window. Readers use it to distinguish an active
+ * external writer from a crashed one; it is never proof of exit.
+ * @param id - the stored session to probe.
+ * @param options - optional cancellation.
+ * @returns the live external-writer probe, or `undefined` when no live
+ *   external writer is proven.
+ * @throws backend failures that make liveness unanswerable, minus routine
+ *   I/O refusals which report `undefined` (an unreadable lease proves nothing).
+ */
+writeLease( id: SessionId, options?: SessionPersistenceWriteLeaseOptions, ): Promise<SessionExternalWriterProbe | undefined>
 ```
 
 Types: [SessionId](core.md)
 
 Source: [`packages/session/session-persistence/src/index.ts`](../../packages/session/session-persistence/src/index.ts)
 <!-- END GENERATED cordis-surface -->
+## External-writer probe limits
+
+`writeLease` answers from the holder's pid when the lock record names one (pid-primary). Two limits follow from that rule, both the same `packages/util/atomic-write` lock contract accepts:
+
+- **A recycled pid reads as running for as long as that pid lives.** After an unclean writer death (`kill -9`), the surviving lock record keeps the dead pid; a later unrelated process that happens to receive the same pid makes the probe report "running" until that pid exits or releases the lease (a clean close overwrites the record with the `0` release marker). The lease itself stays sound: a new writer cannot acquire the lock while the flock is held, and a successor cannot erase a live holder's record mid-acquisition, so the wrong answer is bounded to that one pid's lifetime and is presentation-only (a held view may show "running" it cannot actually see).
+- **A different pid namespace reads a live owner as exited.** The probe's `kill(pid, 0)` runs against the viewer's own namespace: an owner in another (non-shared) namespace resolves to `ESRCH`, which the probe reads as "not running", and such a viewer falls back to the mtime grace window. dsh-z and the Multica daemon share one host pid namespace today, so the lane answers pid-true liveness; a namespaced viewer is only right for the grace window after each append.
+
+Both limits are presentation-only: they never change who may write, and every consumer keeps its prior assumption on a failed probe.

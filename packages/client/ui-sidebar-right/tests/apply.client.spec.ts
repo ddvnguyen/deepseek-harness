@@ -10,10 +10,13 @@
  */
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
+import { MenuRegistry } from '@deepseek-ai/dsh-client-ui-context-menu/src/client/registry.ts'
+import { IconCloseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { Shortcuts, ShortcutCommand } from '@deepseek-ai/dsh-client-shortcuts/client'
+import { TabMenuContent } from '../src/client/shell/TabMenuContent.tsx'
 import { apply, inject } from '../src/client/index.ts'
 import type { GuideInjected, SidebarRightInjected } from '../src/client/index.ts'
 import { apply as hostApply } from '../src/index.ts'
@@ -27,7 +30,7 @@ import { ExpandButton } from '../src/client/shell/ExpandButton.tsx'
 import { GuideBody } from '../src/client/tabs/guide/GuideBody.tsx'
 import { GuideTitle } from '../src/client/tabs/guide/GuideTitle.tsx'
 import { GUIDE_ID } from '../src/client/tabs/guide/definition.ts'
-import { en, zh } from '../src/client/locales.ts'
+import { en, ja, zh, es, fr, de, ru, pt } from '../src/client/locales.ts'
 
 const SHORTCUT_CATALOG: readonly never[] = []
 
@@ -53,6 +56,8 @@ async function boot(shortcuts: Partial<Shortcuts> = {}) {
       registered.push(entry)
       return () => { registered.splice(registered.indexOf(entry), 1) }
     }),
+    entriesOfSlot: vi.fn((name: string) => registered.filter(entry => entry.name === name)),
+    subscribe: vi.fn((_name: string, _listener: () => void) => () => {}),
   }
   const dictionaries = new Map<string, unknown>()
   const locale = {
@@ -69,13 +74,17 @@ async function boot(shortcuts: Partial<Shortcuts> = {}) {
   }
   const current = createSnapshotStore<{ key: SessionId | undefined }>({ key: undefined })
   const resources = { pin: vi.fn<(address: string, signal: AbortSignal) => void>() }
+  const menus = new MenuRegistry(vi.fn())
+  onTestFinished(() => { menus.dispose() })
+  ctx.provide('contextMenus', { register: menus.register.bind(menus), open: vi.fn() } as never)
   ctx.provide('slots', slots as never)
   ctx.provide('locale', locale as never)
   ctx.provide('shortcuts', { runtime: 'web', register: () => () => {},
     catalog: { getSnapshot: () => SHORTCUT_CATALOG, subscribe: () => () => {} }, ...shortcuts } as never)
   ctx.provide('layout', layout as never)
   ctx.provide('resources', resources as never)
-  ctx.provide('sessions', { retain: vi.fn(() => ({ ready: Promise.resolve(), release: vi.fn() })) } as never)
+  const sessions = { retain: vi.fn(() => ({ ready: Promise.resolve(), release: vi.fn() })) }
+  ctx.provide('sessions', sessions as never)
   ctx.provide('uiSession', { adapter: { current } } as never)
   const fiber = ctx.plugin({ inject: [...inject], apply })
   await fiber.await()
@@ -88,7 +97,7 @@ async function boot(shortcuts: Partial<Shortcuts> = {}) {
     if (entry.inject === undefined) throw new Error(`expected ${entry.name} to inject`)
     return entry.inject(SESSION)
   }
-  return { ctx, registered, dictionaries, layout, current, resources, fiber, seat, injectedOf }
+  return { ctx, menus, slots, registered, dictionaries, layout, current, resources, sessions, fiber, seat, injectedOf }
 }
 
 describe('ui-sidebar-right apply', () => {
@@ -122,24 +131,24 @@ describe('ui-sidebar-right apply', () => {
     expect(ctx.sidebarRightTabs).toBeInstanceOf(SidebarRightTabRegistry)
     expect(ctx.sidebarRight).toBeInstanceOf(SidebarRightController)
     expect('adopt' in ctx.sidebarRight).toBe(false)
-    expect(dictionaries.get('sidebarRight')).toEqual({ zh, en })
+    expect(dictionaries.get('sidebarRight')).toEqual({ zh, en, ja, es, fr, de, ru, pt })
     const guide = ctx.sidebarRightTabs.get('guide')
     expect(guide?.id).toBe(GUIDE_ID)
     expect(guide?.priority).toBe('builtin')
     expect(guide?.title('sidebar://guide')).toBe('tab.guide.title')
-    // Five registrations: the root and panel seats, the header's corner seat,
-    // and the guide body and chip title under the guide implementation's id.
-    // The guide draws no product copy of its own, so neither guide seat binds the dictionary.
+    // The guide body binds the dictionary for its More card; the chip title draws no product copy.
     expect(registered.map(entry => [entry.name, entry.key, entry.locale, entry.component])).toEqual([
+      ['contextMenu.icon', 'sidebar.close', undefined, IconCloseOutlineRegular],
+      ['contextMenu.content', 'tab', undefined, TabMenuContent],
       ['rightbar', undefined, undefined, RightbarRoot],
       ['rightbar.session', undefined, 'sidebarRight', RightbarSeat],
       ['conversation.session.header.corner', undefined, 'sidebarRight', ExpandButton],
-      ['sidebar.right.pane.tab', GUIDE_ID, undefined, GuideBody],
+      ['sidebar.right.pane.tab', GUIDE_ID, 'sidebarRight', GuideBody],
       ['sidebar.right.pane.tab.title', GUIDE_ID, undefined, GuideTitle],
     ])
     // The panel declares the extension seats; the guide declares its chain child.
     expect(Object.keys(seat('rightbar.session').children as object)).toEqual([
-      'sidebar.right.pane.tab', 'sidebar.right.pane.tab.title', 'sidebar.right.tab.menu.item',
+      'sidebar.right.pane.tab', 'sidebar.right.pane.tab.title',
     ])
     expect(seat('sidebar.right.pane.tab').children).toMatchObject({ 'sidebar.right.tab.guide': { kind: 'chain', scope: 'session' } })
     // Both seats read one store: the button only needs to know whether the panel is expanded.
@@ -158,6 +167,93 @@ describe('ui-sidebar-right apply', () => {
     expect(ctx.sidebarRight.mounted.getSnapshot()).toBe(SESSION)
     current.set({ key: undefined })
     expect(ctx.sidebarRight.mounted.getSnapshot()).toBeUndefined()
+  })
+
+  it('hosts a main panel so the column stays beside it until the last claim is released', async () => {
+    const { ctx, layout, current } = await boot()
+    current.set({ key: SESSION })
+    layout.panelInfo.set({ activePanelId: 'mmx' })
+    // A panel nobody hosts behaves exactly as before, commands included.
+    expect(ctx.sidebarRight.mounted.getSnapshot()).toBeUndefined()
+    expect(() => { ctx.sidebarRight.toggleExpanded() }).toThrow('no session surface is mounted')
+    const release = ctx.sidebarRight.hostPanel('mmx')
+    expect(ctx.sidebarRight.mounted.getSnapshot()).toBe(SESSION)
+    // A second host of the same panel outlives the first one's disposer.
+    const second = ctx.sidebarRight.hostPanel('mmx')
+    release()
+    expect(ctx.sidebarRight.mounted.getSnapshot()).toBe(SESSION)
+    second()
+    expect(ctx.sidebarRight.mounted.getSnapshot()).toBeUndefined()
+    // A claim on another panel leaves this one unhosted.
+    const elsewhere = ctx.sidebarRight.hostPanel('other')
+    expect(ctx.sidebarRight.mounted.getSnapshot()).toBeUndefined()
+    layout.panelInfo.set({ activePanelId: 'other' })
+    expect(ctx.sidebarRight.mounted.getSnapshot()).toBe(SESSION)
+    elsewhere()
+    expect(ctx.sidebarRight.mounted.getSnapshot()).toBeUndefined()
+    // The Conversation is unchanged by any claim.
+    layout.panelInfo.set({ activePanelId: null })
+    expect(ctx.sidebarRight.mounted.getSnapshot()).toBe(SESSION)
+  })
+
+  it('shows the Session a plugin named while its panel hosts the column', async () => {
+    const { ctx, layout, current, sessions } = await boot()
+    const OTHER = 's-other' as SessionId
+    current.set({ key: SESSION })
+    const releaseHost = ctx.sidebarRight.hostPanel('mmx')
+    const releaseName = ctx.sidebarRight.selectHostedSession(OTHER)
+    // Naming a Session does not move the column while the Conversation is on screen.
+    expect(ctx.sidebarRight.mounted.getSnapshot()).toBe(SESSION)
+    layout.panelInfo.set({ activePanelId: 'mmx' })
+    expect(ctx.sidebarRight.mounted.getSnapshot()).toBe(OTHER)
+    // The render targets follow the name, so the column has the Session to draw.
+    expect(sessions.retain).toHaveBeenCalledWith(OTHER, { source: 'sidebarView' })
+    // Withdrawing the name returns the column to the selection.
+    releaseName()
+    expect(ctx.sidebarRight.hostedSession.getSnapshot()).toBeUndefined()
+    expect(ctx.sidebarRight.mounted.getSnapshot()).toBe(SESSION)
+    // The last name wins, and withdrawing an older one leaves the newer
+    // standing — a plugin that re-targets does not have to order its teardown.
+    const older = ctx.sidebarRight.selectHostedSession(OTHER)
+    const SECOND = 's-second' as SessionId
+    const newer = ctx.sidebarRight.selectHostedSession(SECOND)
+    older()
+    expect(ctx.sidebarRight.hostedSession.getSnapshot()).toBe(SECOND)
+    expect(ctx.sidebarRight.mounted.getSnapshot()).toBe(SECOND)
+    // A disposer that runs twice withdraws nothing twice, and a released host
+    // withdraws the column whatever the name said.
+    newer()
+    newer()
+    expect(ctx.sidebarRight.hostedSession.getSnapshot()).toBeUndefined()
+    expect(ctx.sidebarRight.mounted.getSnapshot()).toBe(SESSION)
+    releaseHost()
+    expect(ctx.sidebarRight.mounted.getSnapshot()).toBeUndefined()
+    // The Conversation's own selection never changed.
+    layout.panelInfo.set({ activePanelId: null })
+    expect(ctx.sidebarRight.mounted.getSnapshot()).toBe(SESSION)
+  })
+
+  it('publishes whether the on-screen column is expanded', async () => {
+    const { ctx, layout, current, seat } = await boot()
+    const handle = seat('rightbar.session').store as ReturnType<typeof createSidebarRightStore>
+    const instance = handle.create(SESSION)
+    // No Session on screen, nothing to read.
+    expect(ctx.sidebarRight.expanded.getSnapshot()).toBe(false)
+    current.set({ key: SESSION })
+    instance.actions.setExpanded(SESSION, true)
+    expect(ctx.sidebarRight.expanded.getSnapshot()).toBe(true)
+    expect(ctx.sidebarRight.isExpanded()).toBe(true)
+    // A hosted panel keeps the Session on screen, so the reading holds.
+    const release = ctx.sidebarRight.hostPanel('mmx')
+    layout.panelInfo.set({ activePanelId: 'mmx' })
+    expect(ctx.sidebarRight.expanded.getSnapshot()).toBe(true)
+    // Losing the last claim withdraws the Session without touching its state.
+    release()
+    expect(ctx.sidebarRight.expanded.getSnapshot()).toBe(false)
+    layout.panelInfo.set({ activePanelId: null })
+    expect(ctx.sidebarRight.expanded.getSnapshot()).toBe(true)
+    instance.actions.setExpanded(SESSION, false)
+    expect(ctx.sidebarRight.expanded.getSnapshot()).toBe(false)
   })
 
   it('hands the panel seat the frame report, the room rule, the opens, the observable registry, and the Tab domain', async () => {
@@ -301,6 +397,20 @@ describe('ui-sidebar-right apply', () => {
     expect(guideEntries.getSnapshot().map(entry => entry.kind)).toEqual(['files'])
   })
 
+  it('hands the guide body its pin list, pin mutation, and the actions registration state', async () => {
+    const { slots, seat, injectedOf } = await boot()
+    const { hooks: { entryPins, entryActions }, setPinned } = injectedOf(seat('sidebar.right.pane.tab')) as GuideInjected
+    expect(entryPins.getSnapshot()).toEqual([])
+    setPinned('terminal:shell', false)
+    expect(entryPins.getSnapshot()).toEqual(['terminal:shell'])
+    const listener = vi.fn()
+    entryActions.subscribe(listener)
+    expect(slots.subscribe).toHaveBeenCalledWith('sidebar.right.tab.guide.actions', listener)
+    expect(entryActions.getSnapshot()).toBe(false)
+    slots.register({ name: 'sidebar.right.tab.guide.actions' }, () => null)
+    expect(entryActions.getSnapshot()).toBe(true)
+  })
+
   it('takes every registration and both faces back when disposed, aborting the open records, so a reload registers again', async () => {
     const { ctx, registered, dictionaries, current, fiber, seat, injectedOf } = await boot()
     const injected = injectedOf(seat('rightbar.session')) as SidebarRightInjected
@@ -324,6 +434,60 @@ describe('ui-sidebar-right apply', () => {
     expect(dictionaries.size).toBe(0)
     await ctx.plugin({ inject: [...inject], apply }).await()
     expect(ctx.sidebarRightTabs.get('guide')?.id).toBe(GUIDE_ID)
-    expect(registered).toHaveLength(5)
+    expect(registered).toHaveLength(7)
   })
+})
+
+it('closes captured pane tabs and rechecks tabs moved or closed while their menu was open', async () => {
+  const h = await boot()
+  onTestFinished(async () => { await h.ctx.fiber.dispose() })
+  vi.stubGlobal('document', { activeElement: null, querySelectorAll: () => [] })
+  onTestFinished(() => { vi.unstubAllGlobals() })
+  const handle = h.seat('rightbar.session').store as ReturnType<typeof createSidebarRightStore>
+  const instance = handle.create(SESSION)
+  instance.clearPersisted()
+  instance.actions.open(SESSION)
+  instance.actions.setExpanded(SESSION, true)
+  const surface = instance.getSnapshot().bySession[SESSION]!
+  const guide = Object.values(surface.layout.tabs)[0]!
+  const guideTarget = { kind: 'tab', value: { sessionId: SESSION, paneId: surface.layout.activePaneId, tab: guide } } as const
+  const empty = h.menus.resolve(guideTarget)
+  expect(empty.source.getSnapshot()).toEqual([])
+  empty.dispose()
+  const run = vi.fn()
+  const remove = h.menus.register({ id: 'plugin.guide', target: 'tab', order: 200,
+    resolve: () => [{ id: 'inspect', label: 'Inspect', run }],
+  })
+  const extended = h.menus.resolve(guideTarget)
+  expect(extended.source.getSnapshot().map(action => action.id)).toEqual(['plugin.guide/inspect'])
+  extended.select('plugin.guide/inspect')
+  expect(run).toHaveBeenCalledOnce()
+  remove()
+  const add = (name: string) => {
+    instance.actions.openContent(SESSION, { kind: 'text', contentId: `dsh-resource://file/session/s/${name}`, title: name }, () => {})
+    return Object.values(instance.getSnapshot().bySession[SESSION]!.layout.tabs).find(tab => tab.title === name)!
+  }
+  const first = add('first'), second = add('second'), third = add('third')
+  const paneId = instance.getSnapshot().bySession[SESSION]!.layout.activePaneId
+  const target = (tab: typeof first) => ({ kind: 'tab', value: { sessionId: SESSION, paneId, tab } }) as const
+  const right = h.menus.resolve(target(first))
+  expect(right.source.getSnapshot().map(action => [action.id, action.icon !== undefined])).toEqual([
+    ['sidebar.close/close', true], ['sidebar.close/others', false], ['sidebar.close/right', false],
+  ])
+  h.ctx.sidebarRight.closeIn(SESSION, second.id)
+  right.select('sidebar.close/right')
+  expect(instance.getSnapshot().bySession[SESSION]!.layout.tabs[third.id]).toBeUndefined()
+  expect(instance.getSnapshot().bySession[SESSION]!.layout.tabs[first.id]).toBeDefined()
+  const others = h.menus.resolve(target(first))
+  others.select('sidebar.close/others')
+  expect(Object.keys(instance.getSnapshot().bySession[SESSION]!.layout.tabs)).toEqual([first.id])
+  const close = h.menus.resolve(target(first))
+  close.select('sidebar.close/close')
+  expect(instance.getSnapshot().bySession[SESSION]!.layout.tabs[first.id]).toBeUndefined()
+  const fresh = add('fresh')
+  const stale = h.menus.resolve(target(fresh))
+  h.ctx.sidebarRight.closeIn(SESSION, fresh.id)
+  stale.select('sidebar.close/close')
+  expect(instance.getSnapshot().bySession[SESSION]!.layout.tabs[fresh.id]).toBeUndefined()
+  instance.clearPersisted()
 })

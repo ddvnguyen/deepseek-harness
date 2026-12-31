@@ -1,15 +1,18 @@
+import { z } from 'zod'
+import { brandString } from '@deepseek-ai/dsh-brand'
 import { Context } from '@deepseek-ai/cordis'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
-import SessionStore, { SessionLogOffset, SessionSeq, SESSION_FORMAT_VERSION, SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore, { SessionLogOffset, SessionSeq, SESSION_FORMAT_VERSION, type SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionEvent, SessionHeader, SessionId as SessionIdType } from '@deepseek-ai/dsh-session'
 import SessionPersistence, {
   SessionPersistenceCorruptionError,
   SessionPersistenceNotFoundError,
-  SessionPersistenceRevision,
+  type SessionPersistenceRevision,
   SessionReadOnlyError,
 } from '@deepseek-ai/dsh-session-persistence'
 import type {
   SessionAccess,
+  SessionExternalWriterProbe,
   SessionHandle,
   SessionHandleReadOptions,
   SessionHandleReadResult,
@@ -19,9 +22,10 @@ import type {
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { describe, expect, it, vi } from 'vitest'
 import { SessionObservationReader } from '../src/observation.ts'
+import { readColdSessionLog } from '../src/cold-read.ts'
 
 function header(id: string): SessionHeader {
-  return { version: SESSION_FORMAT_VERSION, id: SessionId(id), createdAt: 1, isSeeded: false, cwd: '/workspace' }
+  return { version: SESSION_FORMAT_VERSION, id: brandString<SessionId>(id), createdAt: 1, isSeeded: false, cwd: '/workspace' }
 }
 
 function messageEvent(seq: number, text: string): SessionEvent {
@@ -67,6 +71,10 @@ interface StubHooks {
   readFailure?: unknown
   /** Replaces the stat result. */
   statFailure?: unknown
+  /** The live-writer result of every `writeLease` probe (uncounted). */
+  liveWriter?: boolean
+  /** Replaces the writeLease result (tests the probe's failure containment). */
+  leaseFailure?: unknown
 }
 
 /** Object-stub persistence: only the members the observation reader touches. */
@@ -91,7 +99,7 @@ function stubPersistence(
     if (entry === undefined) return Promise.resolve(undefined)
     return Promise.resolve({
       header: structuredClone(entry.header),
-      revision: SessionPersistenceRevision(entry.revision),
+      revision: brandString<SessionPersistenceRevision>(entry.revision),
     })
   }
   const open = (id: SessionIdType, access: SessionAccess): Promise<SessionHandle> => {
@@ -126,7 +134,21 @@ function stubPersistence(
     }
     return Promise.resolve(handle)
   }
-  return { stat, open } as never
+  const writeLease = (
+    id: SessionIdType,
+    options?: SessionPersistenceStatOptions,
+  ): Promise<SessionExternalWriterProbe | undefined> => {
+    void id
+    void options
+    if (hooks.leaseFailure !== undefined) {
+      // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+      return Promise.reject(hooks.leaseFailure)
+    }
+    return hooks.liveWriter === true
+      ? Promise.resolve({ running: true })
+      : Promise.resolve(undefined)
+  }
+  return { stat, open, writeLease } as never
 }
 
 async function readerContext(): Promise<Context> {
@@ -138,7 +160,7 @@ async function readerContext(): Promise<Context> {
 describe('SessionObservationReader live path', () => {
   it('creates independent live leases and rejects retention after disposal', async () => {
     const ctx = await readerContext()
-    const session = ctx.sessions.create(SessionId('live-leases'), { meta: { cwd: '/workspace' } })
+    const session = ctx.sessions.create(brandString<SessionId>('live-leases'), { meta: { cwd: '/workspace' } })
     const reader = new SessionObservationReader(ctx)
     const observed = await reader.read(session.id, { projectionMode: 'none' })
     const retained = observed.retain()
@@ -153,7 +175,7 @@ describe('SessionObservationReader live path', () => {
   it('computes live projections and wraps projection failures as corrupt-session errors', async () => {
     const ctx = await readerContext()
     await ctx.plugin(SessionProjectionRegistry)
-    const session = ctx.sessions.create(SessionId('live-projections'))
+    const session = ctx.sessions.create(brandString<SessionId>('live-projections'))
     const reader = new SessionObservationReader(ctx)
 
     using observed = await reader.read(session.id)
@@ -171,7 +193,7 @@ describe('SessionObservationReader live path', () => {
 
   it('materializes live events only on first read and shares them across leases', async () => {
     const ctx = await readerContext()
-    const session = ctx.sessions.create(SessionId('live-lazy-events'))
+    const session = ctx.sessions.create(brandString<SessionId>('live-lazy-events'))
     session.append('turn/start', { turn: 1 })
     const snapshotEvents = vi.spyOn(session, 'snapshotEvents')
     const reader = new SessionObservationReader(ctx)
@@ -189,7 +211,7 @@ describe('SessionObservationReader live path', () => {
 
   it('keeps a live cut fixed when the log grows before events are first read', async () => {
     const ctx = await readerContext()
-    const session = ctx.sessions.create(SessionId('live-fixed-cut'))
+    const session = ctx.sessions.create(brandString<SessionId>('live-fixed-cut'))
     session.append('turn/start', { turn: 1 })
     const reader = new SessionObservationReader(ctx)
 
@@ -206,7 +228,7 @@ describe('SessionObservationReader live path', () => {
 
   it('reports a missing session when no persistence service is mounted', async () => {
     const ctx = await readerContext()
-    await expect(new SessionObservationReader(ctx).read(SessionId('absent'))).rejects.toMatchObject({
+    await expect(new SessionObservationReader(ctx).read(brandString<SessionId>('absent'))).rejects.toMatchObject({
       code: 'SESSION_QUERY_SESSION_NOT_FOUND',
     })
     await ctx.fiber.dispose()
@@ -214,6 +236,20 @@ describe('SessionObservationReader live path', () => {
 })
 
 describe('SessionObservationReader cold path', () => {
+  it('balances a cold log on probe failure but propagates cancellation', async () => {
+    const meta = header('cold-probe-failure')
+    const store = new Map([[meta.id, { header: meta, events: interruptedLog('in-flight'), revision: 'r1' }]])
+    const counters = { stat: 0, open: 0, read: 0 }
+    const failure = new Error('probe unavailable')
+    const persistence = stubPersistence(store, counters, { leaseFailure: failure })
+    const result = await readColdSessionLog(persistence, meta.id)
+    expect(result.liveWriter).toBe(false)
+    expect(result.events.map(event => event.type)).toEqual(['turn/start', 'user/message', 'turn/end'])
+    const abort = Object.assign(new Error('cancelled'), { name: 'AbortError' })
+    vi.spyOn(persistence, 'writeLease').mockRejectedValueOnce(abort)
+    await expect(readColdSessionLog(persistence, meta.id)).rejects.toBe(abort)
+  })
+
   it('balances an interrupted stored turn in memory and exposes the durable revision', async () => {
     const ctx = await readerContext()
     const meta = header('interrupted-cold')
@@ -229,7 +265,7 @@ describe('SessionObservationReader cold path', () => {
 
     expect(observed.source).toBe('prepared')
     expect(observed.header).toMatchObject({ id: meta.id, cwd: '/workspace' })
-    expect(observed.revision).toBe(SessionPersistenceRevision('r1'))
+    expect(observed.revision).toBe(brandString<SessionPersistenceRevision>('r1'))
     expect(observed.events.map(event => event.type)).toEqual(['turn/start', 'user/message', 'turn/end'])
     expect(observed.events[0]).toBe(restoredSource?.[0])
     expect(Object.isFrozen(restoredSource?.[0]?.data)).toBe(false)
@@ -271,6 +307,99 @@ describe('SessionObservationReader cold path', () => {
     await ctx.fiber.dispose()
   })
 
+  it('keeps an open final turn unbalanced while a live external writer holds the lease', async () => {
+    const ctx = await readerContext()
+    const meta = header('interrupted-live')
+    const store = new Map([[meta.id, { header: meta, events: interruptedLog('in-flight'), revision: 'r1' }]])
+    const counters = { stat: 0, open: 0, read: 0 }
+    ctx.provide('sessionPersistence', stubPersistence(store, counters, { liveWriter: true }))
+    const reader = new SessionObservationReader(ctx)
+
+    using observed = await reader.read(meta.id)
+
+    // The open turn belongs to the live writer: no synthetic closers, and
+    // the revision still keys a legitimate reuse.
+    expect(observed.events.map(event => event.type)).toEqual(['turn/start', 'user/message'])
+    expect(observed.cursor).toBe(1)
+    // The live read's reuse is gated on the probe, not on a pure cache hit.
+    const cached = await reader.read(meta.id, { projectionMode: 'none' })
+    expect(cached.events.map(event => event.type)).toEqual(['turn/start', 'user/message'])
+    await ctx.fiber.dispose()
+  })
+
+  it('balances again once a live writer lease settles a death at an unchanged revision', async () => {
+    const ctx = await readerContext()
+    const meta = header('interrupted-settle')
+    const store = new Map([[meta.id, { header: meta, events: interruptedLog('crashed'), revision: 'r1' }]])
+    const counters = { stat: 0, open: 0, read: 0 }
+    let live = true
+    const persistence = stubPersistence(store, counters, { liveWriter: true })
+    ctx.provide('sessionPersistence', persistence)
+    // The probe flips after the live read survived into the cache with the
+    // same revision: the reader must not replay an unbalanced seed for a
+    // settled writer, so revalidation reloads through the fresh read.
+    vi.spyOn(persistence, 'writeLease').mockImplementation(
+      () => Promise.resolve(live ? { running: true } : undefined),
+    )
+    const reader = new SessionObservationReader(ctx, 1)
+
+    using liveObservation = await reader.read(meta.id)
+    expect(liveObservation.events.map(event => event.type)).toEqual(['turn/start', 'user/message'])
+    live = false
+
+    using settled = await reader.read(meta.id, { projectionMode: 'none' })
+
+    expect(settled.events.map(event => event.type)).toEqual(['turn/start', 'user/message', 'turn/end'])
+    expect((settled.events[2] as { data: unknown }).data).toMatchObject({ turn: 1, reason: { kind: 'interrupted' } })
+    await ctx.fiber.dispose()
+  })
+
+  it('keeps the live-read assumption when the reuse probe fails, and reloads only on a proven settle', async () => {
+    const ctx = await readerContext()
+    const meta = header('interrupted-probe-unknown')
+    const store = new Map([[meta.id, { header: meta, events: interruptedLog('in-flight'), revision: 'r1' }]])
+    const counters = { stat: 0, open: 0, read: 0 }
+    const persistence = stubPersistence(store, counters, { liveWriter: true })
+    ctx.provide('sessionPersistence', persistence)
+    // First probe: live (the seed is read unbalanced). Every later probe:
+    // refused — unknown, not settled.
+    let probeCalls = 0
+    vi.spyOn(persistence, 'writeLease').mockImplementation(() => {
+      probeCalls += 1
+      if (probeCalls === 1) return Promise.resolve({ running: true })
+      return Promise.reject(new Error('probe refused'))
+    })
+    const reader = new SessionObservationReader(ctx)
+
+    using liveObservation = await reader.read(meta.id)
+    expect(liveObservation.events.map(event => event.type)).toEqual(['turn/start', 'user/message'])
+
+    // The reuse probe refuses: unknown, not settled. The prior (live-read)
+    // assumption stands and the unbalanced seed stays cached.
+    const unknown = await reader.read(meta.id, { projectionMode: 'none' })
+    expect(unknown.events.map(event => event.type)).toEqual(['turn/start', 'user/message'])
+    // One read cycle only: no reload churn behind the same revision.
+    expect(counters.read).toBe(1)
+    expect(probeCalls).toBe(2)
+    await ctx.fiber.dispose()
+  })
+
+  it('propagates cancellation of a cached live-writer probe', async () => {
+    const ctx = await readerContext()
+    const meta = header('cached-probe-aborted')
+    const store = new Map([[meta.id, { header: meta, events: interruptedLog('in-flight'), revision: 'r1' }]])
+    const counters = { stat: 0, open: 0, read: 0 }
+    const persistence = stubPersistence(store, counters, { liveWriter: true })
+    ctx.provide('sessionPersistence', persistence)
+    const reader = new SessionObservationReader(ctx)
+    using first = await reader.read(meta.id, { projectionMode: 'none' })
+    expect(first.events.map(event => event.type)).toEqual(['turn/start', 'user/message'])
+    const aborted = Object.assign(new Error('probe cancelled'), { name: 'AbortError' })
+    vi.spyOn(persistence, 'writeLease').mockRejectedValueOnce(aborted)
+    await expect(reader.read(meta.id, { projectionMode: 'none', signal: new AbortController().signal })).rejects.toBe(aborted)
+    await ctx.fiber.dispose()
+  })
+
   it('serves an unchanged revision from its cache without re-reading the log', async () => {
     const ctx = await readerContext()
     const meta = header('cache-hit')
@@ -304,7 +433,7 @@ describe('SessionObservationReader cold path', () => {
     expect(counters).toEqual({ stat: 2, open: 2, read: 2 })
     expect(first.cursor).toBe(0)
     expect(second.cursor).toBe(1)
-    expect(second.revision).toBe(SessionPersistenceRevision('r2'))
+    expect(second.revision).toBe(brandString<SessionPersistenceRevision>('r2'))
     await ctx.fiber.dispose()
   })
 
@@ -505,7 +634,7 @@ describe('SessionObservationReader cold path', () => {
       stat(): Promise<SessionPersistenceSnapshot | undefined> {
         return Promise.resolve({
           header: structuredClone(meta),
-          revision: SessionPersistenceRevision('constant'),
+          revision: brandString<SessionPersistenceRevision>('constant'),
         })
       }
 
@@ -656,7 +785,7 @@ describe('SessionObservationReader cold path', () => {
     const ctx = await readerContext()
     const meta = header('expected-id')
     const store = new Map([[meta.id, {
-      header: { ...meta, id: SessionId('other-id') },
+      header: { ...meta, id: brandString<SessionId>('other-id') },
       events: [messageEvent(0, 'other')],
       revision: 'r1',
     }]])
@@ -787,5 +916,72 @@ describe('SessionObservationReader cold projections', () => {
       message: expect.stringContaining('failed to project') as string,
     })
     await ctx.fiber.dispose()
+  })
+})
+
+describe('domain inspection', () => {
+  it('reads a cold Session through its projection without attaching it', async () => {
+    const ctx = await readerContext()
+    try {
+      await ctx.plugin(SessionProjectionRegistry)
+      const count = await ctx.sessionProjections.register({
+        key: 'testInspectMessages', stateVersion: 1, stateSchema: z.number(), init: () => 0,
+        apply: (state, event) => event.type === 'user/message' ? state + 1 : state,
+      })
+      const meta = header('inspect-cold')
+      const store = new Map([[meta.id, { header: meta, events: [messageEvent(0, 'first')], revision: 'r1' }]])
+      const counters = { stat: 0, open: 0, read: 0 }
+      ctx.provide('sessionPersistence', stubPersistence(store, counters))
+      const reader = new SessionObservationReader(ctx, 1)
+      expect(await reader.inspect(meta.id, session => ({ id: session.id, count: count.stateOf(session) })))
+        .toEqual({ id: meta.id, count: 1 })
+      expect(ctx.sessions.get(meta.id)).toBeUndefined()
+      await expect(reader.inspect(meta.id, () => { throw new Error('getter failed') })).rejects.toThrow('getter failed')
+      store.set(meta.id, { header: meta, events: [messageEvent(0, 'first'), messageEvent(1, 'second')], revision: 'r2' })
+      expect(await reader.inspect(meta.id, session => count.stateOf(session))).toBe(2)
+      expect(ctx.sessions.get(meta.id)).toBeUndefined()
+      const abort = new AbortController()
+      abort.abort(new Error('cancelled inspection'))
+      await expect(reader.inspect(meta.id, session => session.id, abort.signal)).rejects.toMatchObject({ code: 'SESSION_QUERY_ABORTED' })
+    } finally { await ctx.fiber.dispose() }
+  })
+
+  it.each(['return', 'throw'] as const)('releases a cold inspection after the getter completes with %s', async (outcome) => {
+    const ctx = await readerContext()
+    try {
+      const first = header('inspect-first')
+      const second = header('inspect-second')
+      const store = new Map([first, second].map(meta => [meta.id, { header: meta, events: [], revision: 'r1' }]))
+      const counters = { stat: 0, open: 0, read: 0 }
+      ctx.provide('sessionPersistence', stubPersistence(store, counters))
+      const reader = new SessionObservationReader(ctx, 1)
+      const result = reader.inspect(first.id, (session) => {
+        if (outcome === 'throw') throw new Error('getter failed')
+        return session.id
+      })
+      if (outcome === 'throw') await expect(result).rejects.toThrow('getter failed')
+      else expect(await result).toBe(first.id)
+
+      // With capacity one, an inspection that releases its lease can be evicted by the next read.
+      {
+        using observation = await reader.read(second.id, { projectionMode: 'none' })
+        expect(observation.header.id).toBe(second.id)
+      }
+      {
+        using observation = await reader.read(first.id, { projectionMode: 'none' })
+        expect(observation.header.id).toBe(first.id)
+      }
+      expect(counters.read).toBe(3)
+    } finally { await ctx.fiber.dispose() }
+  })
+
+  it('reads current live state without copying the event log', async () => {
+    const ctx = await readerContext()
+    try {
+      const session = ctx.sessions.create(brandString<SessionId>('inspect-live'))
+      const reader = new SessionObservationReader(ctx)
+      expect(await reader.inspect(session.id, current => current.id)).toBe(session.id)
+      expect(await reader.inspect(session.id, current => current.seq)).toBe(0)
+    } finally { await ctx.fiber.dispose() }
   })
 })

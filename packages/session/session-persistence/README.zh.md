@@ -60,9 +60,13 @@ await ctx.sessionPersistence.flush()                           // backend-wide d
 
 持久化返回物理上有效的日志；语义修复属于读方。中途崩溃的会话保留其未闭合的最终轮次——单个轮次可能很大，而这些事件在崩溃前已持久追加；只有从未确认的撕裂尾部中不完整的碎片会被丢弃——从中恢复的完整记录由写路径在句柄的第一次新 append 之前持久重写。恢复（agent-loop）通过其写句柄读取已存储日志，计算 `interruptedTurnClosers`——合成 `tool/result` 错误、任何未闭合的 `step/end`，以及 `turn/end {interrupted}`——并把它们作为普通批次通过同一句柄追加。只读观察方（session-query）仅在内存中用同样的 closer 配平被中断的冷日志。
 
+### 外部写入方
+
+已持久化的会话可能由另一进程（外部运行桥）负责写入，而本进程只读取。`writeLease(id)` 从写租约尽力探测这一存活状态：持久的持锁记录记录持有者 pid（以及按写入方 `DSH_SESSION_OWNER` 环境变量记录的可选不透明标签），已证实退出的 pid（或干净关闭时写入的释放标记）判定“未运行”，无记录的新鲜锁文件则受有限的 mtime 宽限。读取方用它区分正在写入的会话与已崩溃的会话：存活的外部写入方保持其未闭合的最终轮次开放（session-query 抑制其平衡 closer），消费者可以在租约被持有期间把会话呈现为只读。该探测证明的是存活而非退出：僵住的持有者会被读作运行中，pid 复用也可能在一个租约代内被读作运行中。
+
 ### 失败与恢复
 
-对于版本化产物，`stat` 与 `list` 通过 `formatStatus` 暴露 `current` 或 `migration-required`。独立的 `header` 仍是当前逻辑元数据。该状态描述存储，不描述内存准备或迁移任务；没有这项信息的提供方省略该字段。
+对于版本化产物，`stat` 与 `list` 通过 `formatStatus` 暴露 `current` 或 `migration-required`。独立的 `header` 仍是当前逻辑元数据。该状态描述存储，不描述内存准备或迁移任务；没有这项信息的提供方省略该字段。已物化快照还包含 `location`，在后端保留独立产物时给出后端解析的选中每 Session 产物路径；这项观察元数据用于诊断与导出，不是持久化 Session 内容，未物化的待定 Session 省略它。
 
 当前构建无法忠实解读的存储日志会被拒绝，并返回指明拒绝方向的错误，绝不会被误读。`SessionHandle` 只暴露由 `SESSION_FORMAT_VERSION` 标识的当前逻辑记录；提供方必须在返回句柄前转换任何受支持的历史存储，随产品交付的 JSONL 提供方会通过静态 catalog 迁移受支持的历史代际。更新的格式会要求操作者升级 harness。本构建不认识的事件类型会被拒绝，除非其信封标记为 `ignorable`；已提交前缀中的损坏以 `SessionPersistenceCorruptionError` 拒绝。
 

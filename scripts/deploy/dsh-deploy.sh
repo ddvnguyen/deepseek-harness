@@ -89,6 +89,12 @@ esac
 KEEP_RELEASES="${KEEP_RELEASES:-2}"
 KEEP_BACKUPS="${KEEP_BACKUPS:-3}"
 TRUSTED_HOST="${TRUSTED_HOST:-dsh-$TARGET.ddvnguyen.com}"
+# Ping cadence for the gateway mux WebSocket (packages/api/gateway). The portal
+# chain (browser -> tunnel -> Caddy -> portal-gw python relay -> DSH) can stall
+# pongs for seconds; the server terminates a peer after 2 missed heartbeats, so
+# the interval must exceed the worst expected stall. Raised from the 2 s
+# default; must stay >= 10000 (checked before the switch).
+GATEWAY_HEARTBEAT_MS="${GATEWAY_HEARTBEAT_MS:-15000}"
 
 # Scope guard: the PROD fleet (dsh-prod on :3080), the TEST fleet (:3081, :8110)
 # and MOCT-X (:8210) are out of scope for this script, and the personal DSH home
@@ -121,16 +127,37 @@ PROFILE_DIR="$STATE_HOME/profiles/web"
 BACKUPS="$CLOUDS_ROOT/$SERVICE/data/backups"
 SCRATCH="$CLOUDS_ROOT/$SERVICE/.scratch/$RELEASE_SHA"
 LOGDIR="$CLOUDS_ROOT/$SERVICE/logs"
+UNIT_FILE_EXPLICIT="${UNIT_FILE:-}"
 UNIT_FILE="${UNIT_FILE:-/home/ddv/.config/systemd/user/$SERVICE.service}"
 # The smoke asks the lane where the unit makes it listen: the harness refuses
-# a wildcard bind, so the lane binds one concrete address (the host's podman
-# bridge, which is where the Cloudflare tunnel dials), and a smoke on
-# 127.0.0.1 would never reach it.
-LANE_HOST="$(sed -n 's/^ExecStart=.*--host \([^ ]*\) .*/\1/p' "$UNIT_FILE" 2>/dev/null | head -1)"
+# a wildcard bind, so the lane binds one concrete address, and a smoke on the
+# wrong address never reaches it. Read the EFFECTIVE ExecStart as systemd will
+# run it: drop-ins under $SERVICE.service.d/ override the base unit (M-824
+# moved lane z to 127.0.0.1:3182 behind Caddy), and parsing only the base file
+# made the smoke wait for http://192.168.7.99:3180/?token=... while the unit
+# published http://127.0.0.1:3182/?token=... (M-882). `systemctl --user cat`
+# prints the base file first and each drop-in in override order, so the last
+# ExecStart= line is the one systemd runs. A caller that pins UNIT_FILE to a
+# custom file reads that file alone.
+unit_execstart() {
+  local line=""
+  if [ -z "$UNIT_FILE_EXPLICIT" ]; then
+    line="$(systemctl --user cat "$SERVICE" 2>/dev/null | sed -n 's/^ExecStart=//p' | grep -v '^[[:space:]]*$' | tail -1 || true)"
+  fi
+  if [ -z "$line" ]; then
+    line="$(sed -n 's/^ExecStart=//p' "$UNIT_FILE" 2>/dev/null | grep -v '^[[:space:]]*$' | tail -1 || true)"
+  fi
+  printf '%s\n' "$line"
+}
+UNIT_EXECSTART="$(unit_execstart)"
+LANE_HOST="$(printf '%s\n' "$UNIT_EXECSTART" | sed -n 's/.*--host \([^ ]*\).*/\1/p' | head -1)"
 [ -n "$LANE_HOST" ] || LANE_HOST="127.0.0.1"
-BASE_URL="http://$LANE_HOST:$PORT"
+LANE_PORT="$(printf '%s\n' "$UNIT_EXECSTART" | sed -n 's/.*--port \([^ ]*\).*/\1/p' | head -1)"
+[ -n "$LANE_PORT" ] || LANE_PORT="${PORT:-3180}"
+BASE_URL="http://$LANE_HOST:$LANE_PORT"
 PATCH_FILE="$CLOUDS_ROOT/$SERVICE/data/overlay.yml"
-NODE_BIN="/home/ddv/.nvm/versions/node/v24.15.0/bin/node"
+NODE_BIN="${NODE_BIN:-/home/ddv/.nvm/versions/node/v24.15.0/bin/node}"
+[ -x "$NODE_BIN" ] || NODE_BIN="$(command -v node)" || { echo "no node binary found; set NODE_BIN" >&2; exit 1; }
 
 # --- 0a. dry run: print the plan, change nothing -----------------------------
 # DRY_RUN=1 is a rehearsal that touches nothing: no directory is created, no
@@ -161,6 +188,7 @@ if [ "${DRY_RUN:-0}" = "1" ]; then
   printf '[deploy plan] %-22s %s\n' "unit file" "$UNIT_FILE"
   printf '[deploy plan] %-22s %s\n' "keep releases" "$KEEP_RELEASES"
   printf '[deploy plan] %-22s %s\n' "keep backups" "$KEEP_BACKUPS"
+  printf '[deploy plan] %-22s %s (typert-gateway websocketHeartbeatIntervalMs=%s, min 10000)\n' "boot patch" "$PATCH_FILE" "${GATEWAY_HEARTBEAT_MS:-15000}"
   _plan_item "unit file" "$UNIT_FILE"
   _plan_item "product checkout" "$REPO_ROOT"
   _plan_item "built cli" "$REPO_ROOT/apps/cli/lib/bin.js"
@@ -178,7 +206,19 @@ fi
 PREV_RELEASE=""
 if [ -L "$CURRENT" ]; then
   RESOLVED="$(readlink -f "$CURRENT" 2>/dev/null || true)"
-  case "$RESOLVED" in "$CLOUDS_ROOT/$SERVICE/releases/"*) PREV_RELEASE="$RESOLVED";; esac
+  case "$RESOLVED" in
+    "$CLOUDS_ROOT/$SERVICE/releases/"*) PREV_RELEASE="$RESOLVED";;
+    *)
+      # `current` may point at a release outside the lane tree (lane z serves
+      # /mnt/storage/dsh-z-releases/<sha>): any existing packaged release is a
+      # valid rollback target. The old prefix-only test missed it and the
+      # rollback took the "no previous release" branch, dropping current and
+      # leaving the lane stopped (M-882).
+      if [ -n "$RESOLVED" ] && [ -d "$RESOLVED" ] && [ -f "$RESOLVED/manifest.json" ]; then
+        PREV_RELEASE="$RESOLVED"
+      fi
+      ;;
+  esac
 fi
 HAD_PLACEHOLDER=0
 [ -d "$CURRENT" ] && [ ! -L "$CURRENT" ] && HAD_PLACEHOLDER=1
@@ -189,7 +229,7 @@ rollback() {
   log "ROLLBACK: stopping $SERVICE"
   systemctl --user stop "$SERVICE" 2>/dev/null || true
   if [ -n "$PREV_RELEASE" ] && [ -d "$PREV_RELEASE" ]; then
-    ln -sfn "releases/$(basename "$PREV_RELEASE")" "$CURRENT.new"
+    ln -sfn "$PREV_RELEASE" "$CURRENT.new"
     mv -T "$CURRENT.new" "$CURRENT"
     log "ROLLBACK: current -> $PREV_RELEASE"
   elif [ "$SWITCHED" = "1" ]; then
@@ -202,10 +242,28 @@ rollback() {
   if [ "$TOOK_BACKUP" = "1" ]; then
     LATEST="$(ls -1t "$BACKUPS"/dsh-state-*.tar.gz 2>/dev/null | head -1 || true)"
     if [ -n "$LATEST" ]; then
-      rm -rf "$STATE_HOME"
-      mkdir -p "$(dirname "$STATE_HOME")"
-      tar -xzf "$LATEST" -C "$(dirname "$STATE_HOME")"
-      log "ROLLBACK: restored state from $LATEST"
+      # Extract into a fresh directory first: the live state home holds
+      # root-owned podman overlay dirs that `rm -rf` cannot remove, and the
+      # sessions/storages symlinks already exist, so extracting in place hit
+      # "File exists" / "Permission denied" and left a half-restored home
+      # (M-882). A rename swaps the whole tree; removing the old copy is
+      # best-effort because root-owned subtrees may survive.
+      RESTORE_TMP="$(dirname "$STATE_HOME")/.restore-$$"
+      rm -rf "$RESTORE_TMP" 2>/dev/null || true
+      mkdir -p "$RESTORE_TMP"
+      if tar -xzf "$LATEST" -C "$RESTORE_TMP" 2>/dev/null \
+        && [ -d "$RESTORE_TMP/$(basename "$STATE_HOME")" ]; then
+        OLD_STATE="$STATE_HOME.pre-rollback-$$"
+        mv "$STATE_HOME" "$OLD_STATE" 2>/dev/null || true
+        mv "$RESTORE_TMP/$(basename "$STATE_HOME")" "$STATE_HOME" 2>/dev/null \
+          || { rm -rf "$STATE_HOME" 2>/dev/null || true; mv "$RESTORE_TMP/$(basename "$STATE_HOME")" "$STATE_HOME" || true; }
+        rm -rf "$OLD_STATE" 2>/dev/null || true
+        rm -rf "$RESTORE_TMP" 2>/dev/null || true
+        log "ROLLBACK: restored state from $LATEST"
+      else
+        rm -rf "$RESTORE_TMP" 2>/dev/null || true
+        log "ROLLBACK: WARNING could not restore state from $LATEST; live state left in place"
+      fi
     fi
   fi
   # Bring the unit back ONLY when there is a release to serve. Restarting on a
@@ -276,13 +334,21 @@ check_host_codes() { # $1 = the host_codes line, $2 = accepted trusted code(s) (
 
 # --- 0. preflight -----------------------------------------------------------
 [ -f "$UNIT_FILE" ] || die "unit file missing: $UNIT_FILE (create it first)"
-# The listen address lives only in the unit. A unit that drifted back to
-# 127.0.0.1 deploys "successfully" and is then unreachable from the LAN, which
-# is exactly how dsh-x looked healthy on localhost while the public hostname
-# refused every request. The lane is meant to be reachable from the internet
-# (behind the perimeter), so the wildcard bind is the contract.
-grep -q -- '--host 0\.0\.0\.0' "$UNIT_FILE" \
-  || die "unit $UNIT_FILE does not bind 0.0.0.0; add --host 0.0.0.0 to ExecStart"
+# The listen address lives only in the unit. Lane x is meant to be reachable
+# from the internet (behind the perimeter), so the wildcard bind is its
+# contract: a unit that drifted back to 127.0.0.1 deploys "successfully" and
+# is then unreachable from the LAN, which is exactly how dsh-x looked healthy
+# on localhost while the public hostname refused every request. Lane z sits
+# behind 127.0.0.1 by design, so for z the preflight only requires that the
+# unit states its bind address. Only ExecStart= lines count: a comment that
+# mentions --host 0.0.0.0 must not satisfy this check.
+if [ "$TARGET" = "x" ]; then
+  printf '%s\n' "$UNIT_EXECSTART" | grep -q -- '--host 0\.0\.0\.0' \
+    || die "unit $UNIT_FILE (effective ExecStart) does not bind 0.0.0.0; add --host 0.0.0.0 to ExecStart"
+else
+  printf '%s\n' "$UNIT_EXECSTART" | grep -q -- '--host\( \|$\)' \
+    || die "unit $UNIT_FILE (effective ExecStart) states no --host"
+fi
 [ -f "$REPO_ROOT/apps/cli/lib/bin.js" ] || die "no built apps/cli/lib/bin.js in $REPO_ROOT — run the build step first"
 [ -d "$HARNESS_ROOT/.git" ] || die "harness checkout missing: $HARNESS_ROOT"
 case "$PORT" in 3080|3081|8099|8110|18081|18789|4097|8210) die "refusing to use protected port $PORT";;
@@ -295,18 +361,14 @@ esac
 [ -d "$PROFILE_DIR" ] || die "lane profile missing: $PROFILE_DIR (install the lane customizations before deploying)"
 [ -f "$PROFILE_DIR/package.json" ] || die "lane profile is not a DSH profile (no package.json): $PROFILE_DIR"
 mkdir -p "$CLOUDS_ROOT/$SERVICE/releases" "$CLOUDS_ROOT/$SERVICE/data" "$STATE_HOME" "$BACKUPS" "$LOGDIR"
-# The boot patch is written from the script itself so it can never drift
-# from what the smoke tests: trustedHosts stays wired to the webStartup ctx.
-#
-# It is refreshed, not only created. A stale overlay is how the live lane
-# crash-looped once: the harness refuses an unspecified (wildcard) bind
-# address unless the patch grants allowWildcardHost, and a unit that binds
-# 0.0.0.0 with an overlay that does not grant it makes the process exit 1 on
-# every start — the lane then answers nothing and the public hostname is down
-# until someone notices. The patch is therefore rewritten whenever it does
-# not carry the key, and the unit/overlay pair is checked before the switch.
-if [ ! -f "$PATCH_FILE" ] || ! grep -q 'allowWildcardHost: true' "$PATCH_FILE"; then
-  cat > "$PATCH_FILE" <<'YAML'
+# Portal relay note: browser -> Cloudflare tunnel -> Caddy -> portal-gw python
+# relay (autoping=False, pongs forwarded through the browser round-trip) -> DSH.
+# A few-second stall there misses the 2 s default pings, and 2 missed pings
+# terminate the socket ("connection lost, retry #1"; only flaky via portal).
+# 15 s x 2 = ~30 s tolerance; dead sockets are detected up to ~30 s later.
+if [ ! -f "$PATCH_FILE" ] || ! grep -q 'allowWildcardHost: true' "$PATCH_FILE" \
+  || ! grep -q 'websocketHeartbeatIntervalMs' "$PATCH_FILE"; then
+  cat > "$PATCH_FILE" <<YAML
 - id: web-startup
   config:
     fork:
@@ -316,6 +378,10 @@ if [ ! -f "$PATCH_FILE" ] || ! grep -q 'allowWildcardHost: true' "$PATCH_FILE"; 
     trustedHosts: !!js ctx.webStartup.trustedHosts
     fork:
       noAuth: true
+# Gateway mux heartbeat: see GATEWAY_HEARTBEAT_MS above.
+- id: typert-gateway
+  config:
+    websocketHeartbeatIntervalMs: ${GATEWAY_HEARTBEAT_MS:-15000}
 YAML
   log "wrote the boot patch $PATCH_FILE"
 fi
@@ -323,7 +389,7 @@ fi
 # address needs the patch's allowWildcardHost, a concrete address does not.
 # The rehearsal binds 127.0.0.1, so it cannot catch a wildcard refusal; this
 # check does, and it fails with the live lane untouched.
-UNIT_HOST="$(sed -n 's/^ExecStart=.*--host \([^ ]*\) .*/\1/p' "$UNIT_FILE" 2>/dev/null | head -1)"
+UNIT_HOST="$(printf '%s\n' "$UNIT_EXECSTART" | sed -n 's/.*--host \([^ ]*\).*/\1/p' | head -1)"
 case "$UNIT_HOST" in
   0.0.0.0|::|'[::]'|'')
     grep -q 'allowWildcardHost: true' "$PATCH_FILE" \
@@ -334,6 +400,14 @@ case "$UNIT_HOST" in
     log "unit binds the concrete address $UNIT_HOST"
     ;;
 esac
+# The portal relay stalls pongs for seconds and 2 missed pings terminate the
+# socket, so an overlay without the raised heartbeat reintroduces the flaky
+# portal disconnects. Refuse before the switch; the rehearsal boots with this
+# overlay, so a bad value also fails the boot before anything live changes.
+_HB_MS="$(sed -n 's/^ *websocketHeartbeatIntervalMs: *\([0-9][0-9]*\).*/\1/p' "$PATCH_FILE" | head -1)"
+[ -n "${_HB_MS:-}" ] || die "$PATCH_FILE has no websocketHeartbeatIntervalMs for typert-gateway - the portal relay would drop idle sockets (regenerate the overlay)"
+[ "$_HB_MS" -ge 10000 ] 2>/dev/null || die "$PATCH_FILE heartbeat ${_HB_MS}ms is below 10000ms - portal relay stalls would terminate idle sockets"
+log "boot patch grants the gateway heartbeat ${_HB_MS}ms"
 log "deploying fork sha $RELEASE_SHA with harness sha $HARNESS_SHA in the manifest"
 
 # --- 1. package the release -------------------------------------------------
@@ -374,7 +448,11 @@ fi
 log "rehearsal boot on a random free port with a scratch DSH_HOME"
 rm -rf "$SCRATCH"; mkdir -p "$SCRATCH/home/profiles/web" "$SCRATCH/state"
 if [ -f "$STATE_HOME/state.json" ] || [ -d "$STATE_HOME/profiles" ]; then
-  cp -a "$STATE_HOME"/. "$SCRATCH/home"/ 2>/dev/null || true
+  # The lane HOME carries root-owned podman storage (.local/share/containers)
+  # that can neither be copied faithfully nor removed by this script (M-377:
+  # run 43736917312 died here under set -e). The rehearsal boots the lane's
+  # profile tree, not its containers, so exclude that subtree at copy time.
+  tar -cf - --exclude='./.local/share/containers' -C "$STATE_HOME" . 2>/dev/null | tar -xf - -C "$SCRATCH/home"/ 2>/dev/null || true
 fi
 rm -rf "$SCRATCH/home/profiles/web/node_modules"
 # The rehearsal boots the lane's own profile tree, so the profile's node_modules
@@ -455,19 +533,28 @@ log "restarting $SERVICE"
 # The session URL is read from the journal, and only the lines of THIS boot
 # count: the launch token changes on every process start, so a URL published by
 # an earlier boot answers 401 and would fail the smoke for the wrong reason.
-JOURNAL_CURSOR="$(journalctl --user -u "$SERVICE" -n 1 --no-pager --show-cursor 2>/dev/null | sed -n 's/^-- cursor: //p')"
+# The lane is a USER unit, and journald may keep its lines in the user journal
+# (`journalctl --user`) or in the system journal tagged with the user unit
+# (`journalctl --user-unit`): a host whose user journal was rotated away still
+# has the live lines only in the second view. Read both, from the restart
+# timestamp on, so the URL of this boot is found either way.
+RESTART_TS="$(date '+%Y-%m-%d %H:%M:%S')"
+lane_journal() {
+  journalctl --user -u "$SERVICE" --since "$RESTART_TS" --no-pager "$@" 2>/dev/null || true
+  journalctl --user-unit "$SERVICE" --since "$RESTART_TS" --no-pager "$@" 2>/dev/null || true
+}
 # restart falls back to start for a unit that has never been started
 # (first deploy on a unit the first-deploy approval only just installed).
 systemctl --user restart "$SERVICE" 2>/dev/null || systemctl --user start "$SERVICE" \
-  || { journalctl --user -u "$SERVICE" -n 40 --no-pager >&2 || true; die "unit $SERVICE failed to start (journal above)"; }
+  || { lane_journal -n 40 >&2; die "unit $SERVICE failed to start (journal above)"; }
 for _ in 1 2 3 4 5 6; do
   systemctl --user is-active --quiet "$SERVICE" && break
   sleep 0.5
 done
 systemctl --user is-active --quiet "$SERVICE" \
-  || { journalctl --user -u "$SERVICE" -n 40 --no-pager >&2 || true; die "unit $SERVICE is not running (journal above)"; }
+  || { lane_journal -n 40 >&2; die "unit $SERVICE is not running (journal above)"; }
 if ! wait_http "$BASE_URL/" "200|303|401" 90; then
-  journalctl --user -u "$SERVICE" -n 40 --no-pager >&2 || true
+  lane_journal -n 40 >&2
   die "service did not serve $BASE_URL after the start (journal above; logs in $LOGDIR)"
 fi
 # The harness authenticates the browser with a session token: an anonymous
@@ -476,22 +563,21 @@ fi
 # URL - it answers the app (303 into "./") or the boot page (200).
 SESSION_URL=""
 for _ in $(seq 1 120); do
-  if [ -n "$JOURNAL_CURSOR" ]; then
-    SESSION_URL="$(journalctl --user -u "$SERVICE" --after-cursor "$JOURNAL_CURSOR" --no-pager 2>/dev/null \
-      | grep -o "http://$LANE_HOST:$PORT/?token=[A-Za-z0-9_-]*" | tail -1 || true)"
-  else
-    SESSION_URL="$(journalctl --user -u "$SERVICE" --since '-2 min' --no-pager 2>/dev/null \
-      | grep -o "http://$LANE_HOST:$PORT/?token=[A-Za-z0-9_-]*" | tail -1 || true)"
+  SESSION_URL="$(lane_journal | grep -o "http://$LANE_HOST:$LANE_PORT/?token=[A-Za-z0-9_-]*" | tail -1 || true)"
+  if [ -z "$SESSION_URL" ]; then
+    # Tolerate the unit printing the bind address in another spelling
+    # (localhost, hostname, [::1]) for the same port.
+    SESSION_URL="$(lane_journal | grep -o "http://[A-Za-z0-9.:_-]*:$LANE_PORT/?token=[A-Za-z0-9_-]*" | tail -1 || true)"
   fi
   [ -n "$SESSION_URL" ] && break
   sleep 0.5
 done
 if [ -z "$SESSION_URL" ]; then
-  journalctl --user -u "$SERVICE" -n 40 --no-pager >&2 || true
+  lane_journal -n 40 >&2
   die "the unit published no session URL (journal above; logs in $LOGDIR)"
 fi
 if ! wait_http "$SESSION_URL" "200|303" 60; then
-  journalctl --user -u "$SERVICE" -n 40 --no-pager >&2 || true
+  lane_journal -n 40 >&2
   die "the lane did not serve its session URL (journal above; logs in $LOGDIR)"
 fi
 log "smoke on $BASE_URL (session URL published and served)"

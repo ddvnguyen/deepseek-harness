@@ -4,6 +4,8 @@
 - navigation "Global panels":
   - button "Plugins"
   - button "Automation tasks"
+  - button "Unpin Automation tasks from sidebar"
+  - button "More"
 - text: Workspaces
 - button "Search sessions"
 - textbox "Search session names"
@@ -18,6 +20,7 @@
 - text: Into the Unknown Preview
 - button "Choose workspace": workspace
 - button "Standard mode"
+- button "bili off"
 - textbox "Describe what you want to build, / commands, @ files or sessions":
   - paragraph
 - button "Add files or run commands"

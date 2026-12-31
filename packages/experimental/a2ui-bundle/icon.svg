@@ -1,0 +1,12 @@
+<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect x="6" y="7" width="24" height="22" rx="3" fill="url(#a2ui-card)" />
+  <rect x="10" y="12" width="16" height="2" rx="1" fill="#FFFFFF" fill-opacity="0.95" />
+  <rect x="10" y="17" width="10" height="2" rx="1" fill="#FFFFFF" fill-opacity="0.85" />
+  <rect x="10" y="22" width="6" height="3" rx="1.5" fill="#FFFFFF" />
+  <defs>
+    <linearGradient id="a2ui-card" x1="18" y1="7" x2="18" y2="29" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6FB2EE" />
+      <stop offset="1" stop-color="#3E58D6" />
+    </linearGradient>
+  </defs>
+</svg>

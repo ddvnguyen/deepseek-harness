@@ -21,6 +21,7 @@ import {
 // Type-only: pulls the ui-conversation SlotMap merge (the hero seat).
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { AgentPresetSeatState } from './seat-store.ts'
+import type { BiliContextSeatState } from './bili-context-store.ts'
 import { presetDisplayText } from './locales.ts'
 import { requiresCodingTools } from './settings-store.ts'
 import css from './AgentPresetSeat.module.css'
@@ -32,11 +33,15 @@ export interface AgentPresetSeatInjected {
     developerTools: ObservableSnapshot<boolean>
     /** Seat snapshot bound by the renderer as useAgentPresetSeat. */
     agentPresetSeat: SnapshotStore<AgentPresetSeatState>
+    /** Bili selection snapshot bound by the renderer as useBiliContext. */
+    biliContext: SnapshotStore<BiliContextSeatState>
   }
   /** Read the roster when the chip first renders. */
   load: () => Promise<void>
   /** Stage one preset for the next session; resolves to a refusal, or undefined. */
   select: (id: string) => Promise<string | undefined>
+  /** Stage the next session's bili selection; resolves to a refusal, or undefined. */
+  selectBiliContext: (enabled: boolean) => Promise<string | undefined>
   /** Acknowledge the refusal whose Toast finished. */
   dismissRefusal: (error: AgentPresetSeatState['error']) => void
   /** Clear the one-shot introduce cue once the chip has played it. */
@@ -79,10 +84,12 @@ export type AgentPresetSeatProps =
  * @returns The chip and any pending selection refusal, or null outside the main view.
  */
 export function AgentPresetSeat({
-  sessionId, useSessionRetainInfo, load, select, dismissRefusal, introduced, useAgentPresetSeat, useDeveloperTools, t,
+  sessionId, useSessionRetainInfo, load, select, selectBiliContext, dismissRefusal, introduced,
+  useAgentPresetSeat, useBiliContext, useDeveloperTools, t,
 }: AgentPresetSeatProps) {
   const developerTools = useDeveloperTools(value => value)
   const state = useAgentPresetSeat(snapshot => snapshot)
+  const bili = useBiliContext(snapshot => snapshot)
   const main = useSessionRetainInfo(info => sessionId === undefined
     || (info?.retainedBy.mainView ?? 0) > 0)
   const [open, setOpen] = useState(false)
@@ -161,47 +168,60 @@ export function AgentPresetSeat({
 
   return (
     <>
-      {ready && <Menu
-        open={open && options.length > 0}
-        onClose={() => { setOpen(false) }}
-        items={options.map((option) => {
-          const text = presetDisplayText(option, t)
-          return {
-            id: option.id,
-            // Name and description together: the id alone never says what a
-            // preset does, which is why the roster carries display copy.
-            label: (
-              <span className={css.item}>
-                <span className={css.itemName}>{text.name}</span>
-                <span className={css.itemDesc}>{text.description ?? t('noDescription')}</span>
-              </span>
-            ),
-          }
-        })}
-        selectedId={state.current}
-        onSelect={(id) => {
-          setOpen(false)
-          void select(id)
-        }}
-        align="start"
-        portal
-        className={css.menuAnchor}
-        anchor={(
-          <button
-            type="button"
-            className={css.seat}
-            aria-haspopup="menu"
-            aria-expanded={open && options.length > 0}
-            title={(typeof state.error === 'object' ? state.error?.reason : state.error) ?? t('seatHint')}
-            disabled={state.busy || options.length === 0}
-            onClick={() => { setOpen(value => !value) }}
-          >
-            <IconAgentPresetOutlineRegular className={introducing ? `${css.seatIcon} ${css.introIcon}` : css.seatIcon} />
-            <span className={css.seatLabel}>{shownLabel}</span>
-            <IconChevronDownOutlineRegular className={css.chevron} />
-          </button>
-        )}
-      />}
+      <span className={css.heroRow}>
+        {ready && <Menu
+          open={open && options.length > 0}
+          onClose={() => { setOpen(false) }}
+          items={options.map((option) => {
+            const text = presetDisplayText(option, t)
+            return {
+              id: option.id,
+              // Name and description together: the id alone never says what a
+              // preset does, which is why the roster carries display copy.
+              label: (
+                <span className={css.item}>
+                  <span className={css.itemName}>{text.name}</span>
+                  <span className={css.itemDesc}>{text.description ?? t('noDescription')}</span>
+                </span>
+              ),
+            }
+          })}
+          selectedId={state.current}
+          onSelect={(id) => {
+            setOpen(false)
+            void select(id)
+          }}
+          align="start"
+          portal
+          className={css.menuAnchor}
+          anchor={(
+            <button
+              type="button"
+              className={css.seat}
+              aria-haspopup="menu"
+              aria-expanded={open && options.length > 0}
+              title={(typeof state.error === 'object' ? state.error?.reason : state.error) ?? t('seatHint')}
+              disabled={state.busy || options.length === 0}
+              onClick={() => { setOpen(value => !value) }}
+            >
+              <IconAgentPresetOutlineRegular className={introducing ? `${css.seatIcon} ${css.introIcon}` : css.seatIcon} />
+              <span className={css.seatLabel}>{shownLabel}</span>
+              <IconChevronDownOutlineRegular className={css.chevron} />
+            </button>
+          )}
+        />}
+        <button
+          type="button"
+          className={css.biliToggle}
+          aria-pressed={bili.enabled}
+          title={bili.error ?? t('biliToggleHint')}
+          disabled={bili.busy}
+          onClick={() => { void selectBiliContext(!bili.enabled) }}
+        >
+          <span className={css.biliDot} data-on={bili.enabled} aria-hidden="true" />
+          {bili.enabled ? t('biliOn') : t('biliOff')}
+        </button>
+      </span>
       {toast !== null && (
         <Toast
           key={toast.seq}

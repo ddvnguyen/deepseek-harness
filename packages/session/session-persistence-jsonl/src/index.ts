@@ -21,20 +21,23 @@ import { scheduler } from 'node:timers/promises'
 import { createHash, randomBytes } from 'node:crypto'
 import pLimit, { type LimitFunction } from 'p-limit'
 import {
-  SessionPersistence, SessionPersistenceRevision, SessionFormatUnsupportedError,
+  SessionPersistence, SessionFormatUnsupportedError,
   SessionPersistenceCorruptionError,
   SessionAlreadyExistsError, SessionPersistenceNotFoundError,
   assertStoredId, materializeCreateHeader, sessionFormatVersionRefusal, validateStoredEvents,
   type SessionAccess, type SessionHandle,
   type SessionHandleReadResult,
+  type SessionExternalWriterProbe,
   type SessionLocation, type SessionPersistenceCreateOptions,
   type SessionPersistenceListOptions, type SessionPersistenceOpenOptions,
   type SessionPersistenceSnapshot, type SessionPersistenceStatOptions,
+  type SessionPersistenceWriteLeaseOptions,
   type SessionPersistenceRevision as PersistenceRevision,
 } from '@deepseek-ai/dsh-session-persistence'
 import { JsonlBackendTracker, JsonlSessionHandle, type StorageHandleState } from './storage.ts'
-import { SessionWriteLease } from './lease.ts'
-import { SESSION_FORMAT_VERSION, SessionId as makeSessionId, SessionLogOffset } from '@deepseek-ai/dsh-session'
+import { SessionWriteLease, externalWriterLeaseProbe } from './lease.ts'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import { SESSION_FORMAT_VERSION, SessionLogOffset } from '@deepseek-ai/dsh-session'
 import type { SessionEvent, SessionId, SessionHeader, SessionLogOffset as SessionLogOffsetType } from '@deepseek-ai/dsh-session'
 import {
   assertNoRetiredHeaderFields, encodeSegment, eventLines, generationLogFilename, generationLogPath, logPath, logSuffix,
@@ -186,6 +189,13 @@ interface ResolvedJsonlGeneration {
   readonly currentPath: string
 }
 
+/** One listed generation header and the file revision it was read from. */
+interface ListedHeader {
+  readonly revision: PersistenceRevision
+  /** `undefined` when the log is unreadable as a listed Session. */
+  readonly metadata: GenerationHeader | undefined
+}
+
 /** One backend-owned historical preparation shared by its current callers. */
 interface MigrationPreparation {
   readonly sourcePath: string
@@ -198,13 +208,27 @@ interface MigrationPreparation {
 
 /** Build the stat-derived best-effort change token shared by full and lightweight reads. */
 function fileRevision(identity: JsonlPhysicalIdentity): PersistenceRevision {
-  return SessionPersistenceRevision([
+  return brandString<PersistenceRevision>([
     identity.dev,
     identity.ino,
     identity.size,
     identity.mtimeNs,
     identity.ctimeNs,
   ].join(':'))
+}
+
+/**
+ * Fingerprint a generation corpus independently of listing order.
+ * @param revisions - each generation path with its file revision or `missing`.
+ * @returns the hex digest.
+ */
+function corpusDigest(revisions: ReadonlyArray<readonly [string, string]>): string {
+  const hash = createHash('sha256')
+  const byPath = new Map(revisions)
+  for (const path of [...byPath.keys()].sort()) {
+    hash.update(JSON.stringify([path, byPath.get(path)]))
+  }
+  return hash.digest('hex')
 }
 
 /** Whether a filesystem error means absence; every non-ENOENT failure must surface. */
@@ -310,6 +334,19 @@ class JsonlSessionPersistence extends SessionPersistence {
    * revision guard.
    */
   private readonly coldLogMemo = new Map<SessionId, StoredLog>()
+  /**
+   * Generation headers observed by the latest complete listing, keyed by
+   * source path and guarded by the stat-derived revision, so a listing reads
+   * only the first frame of logs whose file changed. Each complete listing
+   * replaces the map, which drops deleted paths.
+   *
+   * Reuse relies on this backend never rewriting a generation's header line
+   * in place: publication creates a new file, append grows it, and repair
+   * truncates its tail, so every content change moves the revision. The
+   * revision is file metadata, not a byte checksum. A reused entry also
+   * reuses the path-identity check its first read passed.
+   */
+  private listedHeaders = new Map<string, ListedHeader>()
   /** One joinable decode/migration operation per selected historical Session file revision. */
   private readonly migrationPreparations = new Map<SessionId, MigrationPreparation>()
 
@@ -498,12 +535,15 @@ class JsonlSessionPersistence extends SessionPersistence {
     try {
       const identity = await stat(selected.sourcePath, { bigint: true })
       options?.signal?.throwIfAborted()
+      const writer = await externalWriterLeaseProbe(dirname(selected.currentPath))
       return {
         ...metadata,
         revision: selected.sourceVersion < SESSION_FORMAT_VERSION
-          ? SessionPersistenceRevision(`${fileRevision(identity)}:${await this.historicalCorpusRevision(options?.signal)}`)
+          ? brandString<PersistenceRevision>(`${fileRevision(identity)}:${await this.historicalCorpusRevision(options?.signal)}`)
           : fileRevision(identity),
         sizeBytes: Number(identity.size),
+        location: { kind: 'jsonl', path: selected.sourcePath },
+        ...(writer === undefined ? {} : { lease: writer }),
       }
     } catch (error: unknown) {
       options?.signal?.throwIfAborted()
@@ -526,15 +566,19 @@ class JsonlSessionPersistence extends SessionPersistence {
     // append lands mid-scan is then still in this snapshot (its artifact may
     // predate the scan), so create-to-list visibility never has a hole.
     const pending = [...this.tracker.pendingEntries()]
-    const artifacts = await this.listArtifacts(signal)
+    const { artifacts, revisions } = await this.listArtifacts(signal)
     const corpusRevision = artifacts.some(artifact => artifact.sourceVersion < SESSION_FORMAT_VERSION)
-      ? await this.historicalCorpusRevision(signal) : undefined
+      ? corpusDigest(revisions) : undefined
     const statted = settledValues(await settleLimited(this.listLimit, artifacts, async (artifact) => {
+      signal?.throwIfAborted()
+      // The lease record lives beside the resolved artifact, so the listing
+      // probe is one directed read here — never one id-resolution pass per row.
+      const writer = await externalWriterLeaseProbe(dirname(artifact.path))
       signal?.throwIfAborted()
       try {
         const identity = await stat(artifact.path, { bigint: true })
         signal?.throwIfAborted()
-        return { artifact, identity }
+        return { artifact, identity, writer }
       } catch (error: unknown) {
         signal?.throwIfAborted()
         if (!isENOENT(error)) throw error
@@ -543,15 +587,18 @@ class JsonlSessionPersistence extends SessionPersistence {
     }))
     for (const entry of statted) {
       if (entry === undefined) continue
-      const { artifact, identity } = entry
+      const { artifact, identity, writer } = entry
       listed.add(artifact.header.id)
       snapshots.push({
-        header: artifact.header,
+        // Detached from the header the listing cache retains.
+        header: { ...artifact.header },
         formatStatus: artifact.formatStatus,
         revision: artifact.sourceVersion < SESSION_FORMAT_VERSION
-          ? SessionPersistenceRevision(`${fileRevision(identity)}:${corpusRevision}`)
+          ? brandString<PersistenceRevision>(`${fileRevision(identity)}:${corpusRevision}`)
           : fileRevision(identity),
         sizeBytes: Number(identity.size),
+        location: { kind: 'jsonl', path: artifact.path },
+        ...(writer === undefined ? {} : { lease: writer }),
       })
     }
     for (const [id, entry] of pending) {
@@ -559,6 +606,31 @@ class JsonlSessionPersistence extends SessionPersistence {
     }
     signal?.throwIfAborted()
     return snapshots
+  }
+
+  /**
+   * Probe the session's cross-process write lease from its durable holder
+   * record; see the seam contract and `lease.ts` for the decision order. A
+   * this-process pending (created-but-unmaterialized) session has no lock
+   * file yet, so it reports `undefined` exactly like a foreign reader does.
+   * @param id - the stored session to probe.
+   * @param options - optional cancellation.
+   * @returns the live external-writer probe, or `undefined` when no live
+   *   external writer is proven (including on Windows, where the lease has
+   *   no file).
+   */
+  override async writeLease(
+    id: SessionId,
+    options?: SessionPersistenceWriteLeaseOptions,
+  ): Promise<SessionExternalWriterProbe | undefined> {
+    options?.signal?.throwIfAborted()
+    await this.ensureRootEncoding()
+    options?.signal?.throwIfAborted()
+    if (this.tracker.pendingOf(id) !== undefined) return undefined
+    const selected = await this.findLog(id, options?.signal)
+    if (selected === undefined) return undefined
+    options?.signal?.throwIfAborted()
+    return externalWriterLeaseProbe(dirname(selected.currentPath))
   }
 
   // --- handle-facing storage internals (package-private via the handle class below) ---
@@ -682,7 +754,7 @@ class JsonlSessionPersistence extends SessionPersistence {
     let prepared: Awaited<ReturnType<typeof prepareJsonlMigration>>
     let validateRelatedSources: () => Promise<void>
     try {
-      const children = async () => (await this.listArtifacts(signal))
+      const children = async () => (await this.listArtifacts(signal)).artifacts
         .filter(source => source.header.origin === 'subagent' && source.header.parentSession === id)
       const sources = await children()
       const related = await prepareCatalogFacts(id, sources, this.compression, signal)
@@ -1117,54 +1189,87 @@ class JsonlSessionPersistence extends SessionPersistence {
 
   /** Historical logical events depend on the corpus, including members with unreadable headers. */
   private async historicalCorpusRevision(signal?: AbortSignal): Promise<string> {
-    const paths = (await this.listGenerations(signal)).map(source => source.sourcePath).sort()
+    const paths = (await this.listGenerations(signal)).map(source => source.sourcePath)
     const entries = settledValues(await settleLimited(this.listLimit, paths, async (path) => {
       signal?.throwIfAborted()
       try {
-        return { path, revision: fileRevision(await stat(path, { bigint: true })) }
+        return [path, fileRevision(await stat(path, { bigint: true }))] as const
       } catch (error: unknown) {
         if (!isENOENT(error)) throw error
-        return { path, revision: 'missing' }
+        return [path, 'missing'] as const
       }
     }))
-    const hash = createHash('sha256')
-    for (const { path, revision } of entries) hash.update(JSON.stringify([path, revision]))
     signal?.throwIfAborted()
-    return hash.digest('hex')
+    return corpusDigest(entries)
   }
 
-  private async listArtifacts(
-    signal?: AbortSignal,
-  ): Promise<Array<GenerationHeader & { path: string; sourceVersion: number }>> {
+  /**
+   * Read every listed Session's generation header with one stat per generation.
+   * @param signal - optional cancellation.
+   * @returns the readable artifacts, and the revision of every generation
+   *   (`missing` when it vanished) for {@link corpusDigest}.
+   */
+  private async listArtifacts(signal?: AbortSignal): Promise<{
+    artifacts: Array<GenerationHeader & { path: string; sourceVersion: number; identity: JsonlPhysicalIdentity }>
+    revisions: Array<readonly [string, string]>
+  }> {
     signal?.throwIfAborted()
     await this.ensureRootEncoding()
     signal?.throwIfAborted()
     const generations = await this.listGenerations(signal)
+    const previous = this.listedHeaders
+    const listed = new Map<string, ListedHeader>()
     const headers = await settleLimited(this.listLimit, generations, async (selected) => {
       signal?.throwIfAborted()
+      let identity: JsonlPhysicalIdentity
       try {
-        return { selected, metadata: await this.readGenerationHeader(selected, undefined, signal) }
+        identity = await stat(selected.sourcePath, { bigint: true })
       } catch (error: unknown) {
-        if (error instanceof SessionFormatUnsupportedError || error instanceof SessionPersistenceCorruptionError) {
-          return { selected, metadata: undefined }
-        }
-        throw error
+        signal?.throwIfAborted()
+        if (!isENOENT(error)) throw error
+        return { selected, revision: 'missing', identity: undefined, metadata: undefined }
       }
+      signal?.throwIfAborted()
+      const revision = fileRevision(identity)
+      const memo = previous.get(selected.sourcePath)
+      const metadata = memo !== undefined && memo.revision === revision
+        ? memo.metadata
+        : await this.readListedHeader(selected, signal)
+      listed.set(selected.sourcePath, { revision, metadata })
+      return { selected, revision, identity, metadata }
     })
-    const artifacts: Array<GenerationHeader & { path: string; sourceVersion: number }> = []
+    const artifacts: Array<GenerationHeader & { path: string; sourceVersion: number; identity: JsonlPhysicalIdentity }> = []
+    const revisions: Array<readonly [string, string]> = []
     const ids = new Set<SessionId>()
     for (const outcome of headers) {
       if (outcome.status === 'rejected') throw outcome.reason
-      const { selected, metadata } = outcome.value
-      if (metadata === undefined) continue
+      const { selected, revision, identity, metadata } = outcome.value
+      revisions.push([selected.sourcePath, revision])
+      if (identity === undefined || metadata === undefined) continue
       if (ids.has(metadata.header.id)) {
         throw new Error(`duplicate JSONL session id "${metadata.header.id}" appears in multiple project directories`)
       }
       ids.add(metadata.header.id)
-      artifacts.push({ ...metadata, path: selected.sourcePath, sourceVersion: selected.sourceVersion })
+      artifacts.push({ ...metadata, path: selected.sourcePath, sourceVersion: selected.sourceVersion, identity })
     }
     signal?.throwIfAborted()
-    return artifacts
+    this.listedHeaders = listed
+    return { artifacts, revisions }
+  }
+
+  /** Read one listed generation header; an unsupported or corrupt log is not a listed Session. */
+  private async readListedHeader(
+    selected: ResolvedJsonlGeneration,
+    signal?: AbortSignal,
+  ): Promise<GenerationHeader | undefined> {
+    try {
+      return await this.readGenerationHeader(selected, undefined, signal)
+    } catch (error: unknown) {
+      if (error instanceof SessionFormatUnsupportedError || error instanceof SessionPersistenceCorruptionError) {
+        return undefined
+      }
+      throw error
+    }
   }
 
   /** Read and translate one selected generation header without inspecting its body. */
@@ -1226,7 +1331,11 @@ class JsonlSessionPersistence extends SessionPersistence {
     }
   }
 
-  /** Convert format-catalog string identities to current branded Session metadata. */
+  /**
+   * Convert format-catalog string identities to current branded Session metadata.
+   * Restores `externalOwner` when the catalog header records one, so cold
+   * `stat`/`list` rows keep the field that warm reads already carry.
+   */
   private currentHeader(header: {
     readonly version: number
     readonly id: string
@@ -1237,6 +1346,7 @@ class JsonlSessionPersistence extends SessionPersistence {
     readonly origin?: 'subagent'
     readonly delegationDepth: number
     readonly agentPreset?: string
+    readonly externalOwner?: string
   }): SessionHeader {
     /* v8 ignore next 3 -- readable catalog results are restored to its configured current version. */
     if (header.version !== SESSION_FORMAT_VERSION) {
@@ -1244,16 +1354,17 @@ class JsonlSessionPersistence extends SessionPersistence {
     }
     return {
       version: SESSION_FORMAT_VERSION,
-      id: makeSessionId(header.id),
+      id: brandString<SessionId>(header.id),
       createdAt: header.createdAt,
       ...(header.cwd === undefined ? {} : { cwd: header.cwd }),
       ...(header.parentSession === undefined
         ? {}
-        : { parentSession: makeSessionId(header.parentSession) }),
+        : { parentSession: brandString<SessionId>(header.parentSession) }),
       isSeeded: header.isSeeded,
       ...(header.origin === undefined ? {} : { origin: header.origin }),
       delegationDepth: header.delegationDepth,
       ...(header.agentPreset === undefined ? {} : { agentPreset: header.agentPreset }),
+      ...(header.externalOwner === undefined ? {} : { externalOwner: header.externalOwner }),
     }
   }
 

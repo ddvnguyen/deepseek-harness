@@ -1,0 +1,49 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/session/bili-session/README.md
+/:
+  en: b618e22d01fa814e
+  zh: 4f8c123d40e918a6
+/deepseek-ai-dsh-bili-session:
+  en: 3f7b1c644caf8a24
+  zh: b5c1fae854b84060
+/deepseek-ai-dsh-bili-session/summary:
+  en: 0cd87e1af909811a
+  zh: 85153da820a30920
+/deepseek-ai-dsh-bili-session/table-of-contents:
+  en: 76368b6b1da79c80
+  zh: 8c793959d1d9dd33
+/deepseek-ai-dsh-bili-session/use-this-package:
+  en: d798afd3629f2040
+  zh: 69b19d8d564a353e
+/deepseek-ai-dsh-bili-session/use-this-package/composition:
+  en: 4df0b8c01820ec8f
+  zh: df341417f3e51ff1
+/deepseek-ai-dsh-bili-session/use-this-package/failures-and-recovery:
+  en: babef6bd0f91d042
+  zh: 35a42eb00270f15a
+/deepseek-ai-dsh-bili-session/understand-the-implementation:
+  en: fc28679b2c4c8b92
+  zh: 7066de668807cd87
+/deepseek-ai-dsh-bili-session/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-bili-session/model-experience/tool-list-and-native-compaction:
+  en: 9432bf17ca032c96
+  zh: 43eab72aa6852ff7
+/deepseek-ai-dsh-bili-session/model-experience/tool-list-and-native-compaction/what-the-model-sees:
+  en: e420776f93e4934f
+  zh: 03573210d5e8e527
+/deepseek-ai-dsh-bili-session/model-experience/tool-list-and-native-compaction/token-effect:
+  en: 52b1ac4221740893
+  zh: 32ca013a960a63a5
+/deepseek-ai-dsh-bili-session/model-experience/tool-list-and-native-compaction/kv-cache-effect:
+  en: 2a59611d07947ec5
+  zh: fcc35621aa41a3a6
+/deepseek-ai-dsh-bili-session/known-limitations-and-deferred-work:
+  en: 10d7479f0f69a90c
+  zh: 3d3167e6a20b6623
+/deepseek-ai-dsh-bili-session/known-limitations-and-deferred-work/dev-note:
+  en: f51d91f28f7f662f
+  zh: 4ef8f52807179834
