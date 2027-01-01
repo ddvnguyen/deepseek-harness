@@ -2,6 +2,7 @@
   "id": "dev-005-restricted-renderer-port",
   "name": "multica-x: remap Chromium restricted worktree renderer port",
   "kind": "fix",
+  "complexity_tier": "C2",
   "source": {
     "repo": "multica-x",
     "commit": "b99b04bb8677caed539a22c68416e3285760bd3d",

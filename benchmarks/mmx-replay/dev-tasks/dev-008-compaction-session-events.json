@@ -2,6 +2,7 @@
   "id": "dev-008-compaction-session-events",
   "name": "deepseek-harness: count event types in a pinned session log (compaction pressure)",
   "kind": "compaction-pressure",
+  "complexity_tier": "C3",
   "source": {
     "repo": "deepseek-harness",
     "commit": "83d89f930d419c5ca780b1eec321958896be6ae4",

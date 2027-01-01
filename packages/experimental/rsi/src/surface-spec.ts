@@ -25,6 +25,9 @@ const REPLAY_REPOS: readonly ReplayTaskRepo[] = ['deepseek-harness', 'moct', 'mu
 /** Trigger categories used by the curated suite. */
 const REPLAY_KINDS: readonly ReplayTaskKind[] = ['fix', 'multi-step', 'tool-loop', 'compaction-pressure']
 
+/** Declared MMX complexity tiers (C1-C5) that drive run-score tier budgets. */
+const MMX_COMPLEXITY_TIERS: readonly string[] = ['C1', 'C2', 'C3', 'C4', 'C5']
+
 /**
  * Check a full lowercase git object id.
  *
@@ -478,6 +481,15 @@ function validateModelPin(input: unknown, errors: string[]): ModelPin | undefine
       pin[key] = value
     }
   }
+  if (input.model_quality !== undefined) {
+    const quality: unknown = input.model_quality
+    if (typeof quality !== 'number' || !Number.isFinite(quality) || quality < 0 || quality > 100) {
+      errors.push('model.model_quality: must be a finite number in [0, 100] if present')
+      ok = false
+    } else {
+      pin.model_quality = quality
+    }
+  }
   if (input.models !== undefined) {
     if (!Array.isArray(input.models)) {
       errors.push('model.models: must be an array if present')
@@ -679,6 +691,15 @@ export function validateReplayTask(input: unknown): ValidationResult<ReplayTask>
       kind = task.kind as ReplayTaskKind
     }
   }
+  let complexityTier: string | undefined
+  if (task.complexity_tier !== undefined) {
+    const tier: unknown = task.complexity_tier
+    if (typeof tier !== 'string' || !MMX_COMPLEXITY_TIERS.includes(tier)) {
+      errors.push(`complexity_tier: must be one of ${MMX_COMPLEXITY_TIERS.join(', ')} if present`)
+    } else {
+      complexityTier = tier
+    }
+  }
   const source = validateTaskSource(task.source, errors)
 
   if (errors.length > 0) {
@@ -694,6 +715,7 @@ export function validateReplayTask(input: unknown): ValidationResult<ReplayTask>
     metrics: task.metrics as string[],
   }
   if (kind !== undefined) value.kind = kind
+  if (complexityTier !== undefined) value.complexity_tier = complexityTier
   if (source !== undefined) value.source = source
   return { valid: true, value, errors: [] }
 }

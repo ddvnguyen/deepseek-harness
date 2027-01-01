@@ -157,6 +157,8 @@ export interface ModelPin {
    * user-level `.env` is not otherwise visible to the spawned `dsh` process.
    */
   envFile?: string
+  /** Quality score (0-100) for the pinned model; feeds the run-score record. */
+  model_quality?: number
 }
 
 /**
@@ -209,6 +211,8 @@ export interface EvaluateResult {
   sessionPath: string
   graderOutput?: string
   error?: string
+  /** Per-run MMX score record emitted with the evaluation result. */
+  runScore?: MmxRunScoreRecord
 }
 
 /**
@@ -316,6 +320,8 @@ export interface ReplayTask {
   source?: ReplayTaskSource
   /** Trigger category (tool-loop and compaction-pressure exercise guards). */
   kind?: ReplayTaskKind
+  /** Declared complexity tier (C1-C5); drives the MMX run-score tier budget. */
+  complexity_tier?: string
 }
 
 /**
@@ -386,4 +392,89 @@ export interface GraderConfig {
   expectExitCode?: number
   expectOutput?: string
   timeoutMs?: number
+}
+
+/**
+ * Resource budget for one MMX complexity tier, mirroring the Go tier table.
+ */
+export interface MmxTierBudget {
+  tier: string
+  number: number
+  weight: number
+  worktimeMin: number
+  turns: number
+  handoffsMax: number
+}
+
+/**
+ * Sourced measurements for one MMX run, mirroring the Go ScoreInput.
+ * Absent fields stay unsourced and drop out of scoring.
+ */
+export interface MmxScoreInput {
+  /** Every field is optional and may be explicitly undefined when unsourced. */
+  tier?: string | undefined
+  outcome?: string | undefined
+  infraFailure?: boolean | undefined
+  expectedWorktimeMin?: number | undefined
+  activeWorktimeSec?: number | undefined
+  expectedTurns?: number | undefined
+  expectedEffTokens?: number | undefined
+  effectiveTokens?: number | undefined
+  turnsCount?: number | undefined
+  toolErrorRate?: number | undefined
+  repeatToolLoops?: number | undefined
+  acEvidence?: number | undefined
+  ciFirstPass?: boolean | undefined
+  testsExecuted?: number | undefined
+  identity?: number | undefined
+  modelQuality?: number | undefined
+}
+
+/**
+ * Scoring result for one MMX run. Null score fields mean the run was
+ * excluded or the component was unsourced; modelFit is '' when no fit
+ * label applies.
+ */
+export interface MmxScoreOutput {
+  rawScore: number | null
+  expectedScore: number | null
+  lift: number | null
+  modelAdjScore: number | null
+  modelFit: string
+}
+
+/**
+ * One MMX run-score record emitted per replay run. Field names mirror the
+ * server `mmx_run_score` columns. Measurements offline replay cannot observe
+ * are null, never 0.
+ */
+export interface MmxRunScoreRecord {
+  /** Declared task complexity tier (C1-C5); null when the task declares none. */
+  complexity_tier: string | null
+  /** Model-pin quality score (0-100); null when the pin declares none. */
+  model_quality: number | null
+  /** Active worktime in seconds from telemetry; null when unobservable. */
+  active_worktime_sec: number | null
+  /** Estimated run cost in USD; not observable in offline replay, always null. */
+  cost_usd_est: number | null
+  /** Turn count from the session log; null when the session log is missing. */
+  turns_count: number | null
+  /** JSON-encoded map of tool name to call count; null when the session log is missing. */
+  tools_used_json: string | null
+  /** JSON-encoded list of loaded skills; not observable in offline replay, always null. */
+  skills_loaded: string | null
+  /** JSON-encoded identity behavior observations; not observable in offline replay, always null. */
+  identity_behavior_json: string | null
+  /** Identity score (0-100); not observable in offline replay, always null. */
+  identity_score: number | null
+  /** Raw composite score (0-100); null on infrastructure failure or missing outcome. */
+  raw_score: number | null
+  /** Expected score for the tier and model quality; null on infrastructure failure. */
+  expected_score: number | null
+  /** Harness lift (raw minus expected); null on infrastructure failure. */
+  harness_lift: number | null
+  /** Scoring formula version that produced this record. */
+  scoring_version: number
+  /** True when the run failed for infrastructure reasons; score fields stay null. */
+  infra_failure: boolean
 }

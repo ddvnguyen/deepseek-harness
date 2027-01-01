@@ -2,6 +2,7 @@
   "id": "dev-007-claude-cost-inject-split",
   "name": "moct: tighten inject-header run splitting in claude-cost",
   "kind": "multi-step",
+  "complexity_tier": "C3",
   "source": {
     "repo": "moct",
     "commit": "3bd9e12562e502c4fd1175f4cf347bce505db36a",

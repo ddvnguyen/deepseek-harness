@@ -2,6 +2,7 @@
   "id": "dev-002-semver-hash-fallback",
   "name": "multica-x: coerce bare commit hashes to valid semver",
   "kind": "fix",
+  "complexity_tier": "C2",
   "source": {
     "repo": "multica-x",
     "commit": "dd9e7bf19d865d0eaa07caa295603c42df88a1da",

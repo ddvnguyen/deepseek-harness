@@ -32,6 +32,7 @@ The toolkit measures agent configurations without polluting production state:
 - **Config guard**: Compares `--dump-config-schema` / `--dump-config` output so a whole-row overlay replacement never silently drops incumbent keys.
 - **Telemetry extraction**: Reads billed tokens from `--json` `step_end.usage`, plus compaction and `repeat-tool-reminder` events from persisted `session.vN.jsonl[.zstd]` logs (the `--json` projection omits both).
 - **Replay benchmarks**: Replays deterministic tasks with command graders from `benchmarks/mmx-replay/`.
+- **MMX run scoring**: Deterministic port of the MMX run scorer: outcome, verification, efficiency, and identity components renormalized over sourced weights, plus tier budgets, expected scores, and model-fit labels, pinned by golden vectors.
 
 ```bash
 # Build the package
@@ -174,6 +175,7 @@ The corpus mixes `fix` (real upstream bug fixes graded by the commit's own `node
 - [Experimental packages](../README.md): package status and delivery rules.
 - [SurfaceSpec source](src/surface-spec.ts): validation rules for the surface and benchmark schemas.
 - [Replay corpus](../../../benchmarks/mmx-replay/benchmark-suite.json): the pinned dev and held-out task definitions.
+- [MMX scoring source](src/scoring.ts): the ported deterministic run scorer.
 
 -----
 

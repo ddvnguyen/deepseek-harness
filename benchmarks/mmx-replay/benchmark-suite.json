@@ -8,6 +8,7 @@
       "id": "dev-001-review-author-credit-cap",
       "name": "DeepSeek Harness: raise author approval credit cap from a real fix",
       "kind": "fix",
+      "complexity_tier": "C2",
       "source": {
         "repo": "deepseek-harness",
         "commit": "c7e7e8bc18b5f0bac3fb00ba6def00aeb5dc0d6a",
@@ -45,6 +46,7 @@
       "id": "dev-002-semver-hash-fallback",
       "name": "multica-x: coerce bare commit hashes to valid semver",
       "kind": "fix",
+      "complexity_tier": "C2",
       "source": {
         "repo": "multica-x",
         "commit": "dd9e7bf19d865d0eaa07caa295603c42df88a1da",
@@ -84,6 +86,7 @@
       "id": "dev-003-gate-pending-verdict",
       "name": "moct: non-final pending gate verdict (SIM P-10)",
       "kind": "multi-step",
+      "complexity_tier": "C3",
       "source": {
         "repo": "moct",
         "commit": "5b4e443630625d62648fadb52674df6d7350d574",
@@ -121,6 +124,7 @@
       "id": "dev-004-entry-guard-realpaths",
       "name": "multica-x: fix entry guards across six real scripts (tool loop)",
       "kind": "tool-loop",
+      "complexity_tier": "C2",
       "source": {
         "repo": "multica-x",
         "commit": "7a926b824fcf7a3687097f353d6a34f79d8b568d",
@@ -171,6 +175,7 @@
       "id": "dev-005-restricted-renderer-port",
       "name": "multica-x: remap Chromium restricted worktree renderer port",
       "kind": "fix",
+      "complexity_tier": "C2",
       "source": {
         "repo": "multica-x",
         "commit": "b99b04bb8677caed539a22c68416e3285760bd3d",
@@ -210,6 +215,7 @@
       "id": "dev-006-rounds-arm-argv",
       "name": "moct: drop deadline flags from at-wakeup in rounds_arm",
       "kind": "fix",
+      "complexity_tier": "C2",
       "source": {
         "repo": "moct",
         "commit": "7d2ca8d83b7e6c4546bf266b69350803c5f2f18f",
@@ -247,6 +253,7 @@
       "id": "dev-007-claude-cost-inject-split",
       "name": "moct: tighten inject-header run splitting in claude-cost",
       "kind": "multi-step",
+      "complexity_tier": "C3",
       "source": {
         "repo": "moct",
         "commit": "3bd9e12562e502c4fd1175f4cf347bce505db36a",
@@ -284,6 +291,7 @@
       "id": "dev-008-compaction-session-events",
       "name": "deepseek-harness: count event types in a pinned session log (compaction pressure)",
       "kind": "compaction-pressure",
+      "complexity_tier": "C3",
       "source": {
         "repo": "deepseek-harness",
         "commit": "83d89f930d419c5ca780b1eec321958896be6ae4",
@@ -314,6 +322,7 @@
       "id": "dev-009-compaction-schema-properties",
       "name": "deepseek-harness: count distinct property names in a pinned schema (compaction pressure)",
       "kind": "compaction-pressure",
+      "complexity_tier": "C3",
       "source": {
         "repo": "deepseek-harness",
         "commit": "83d89f930d419c5ca780b1eec321958896be6ae4",
@@ -344,6 +353,7 @@
       "id": "dev-010-author-credit-docs-loop",
       "name": "deepseek-harness: propagate the real author-credit rule across three docs",
       "kind": "tool-loop",
+      "complexity_tier": "C2",
       "source": {
         "repo": "deepseek-harness",
         "commit": "c7e7e8bc18b5f0bac3fb00ba6def00aeb5dc0d6a",
@@ -382,6 +392,7 @@
       "id": "held-001-round-agent-lead",
       "name": "moct: migrate ROUND_AGENT from archived Architect to Lead",
       "kind": "fix",
+      "complexity_tier": "C2",
       "source": {
         "repo": "moct",
         "commit": "28dd6367e5ffab13215a4bad42a97e0e9f270160",
@@ -419,6 +430,7 @@
       "id": "held-002-shell-free-git-describe",
       "name": "multica-x: pass the git describe match pattern without a shell",
       "kind": "fix",
+      "complexity_tier": "C2",
       "source": {
         "repo": "multica-x",
         "commit": "3790ca78e786bfb3ff87f4a910ee23ecf4d95a31",
@@ -458,6 +470,7 @@
       "id": "held-003-mmx-scan-seeded-scratch",
       "name": "moct: pin mmx-scan seeded test scratch under the repo",
       "kind": "fix",
+      "complexity_tier": "C2",
       "source": {
         "repo": "moct",
         "commit": "a3b53d98cc8a5453b9bfb8790d96958716b28b54",
@@ -490,6 +503,7 @@
       "id": "held-004-compaction-tool-calls",
       "name": "deepseek-harness: count tool calls by name in a pinned session (compaction pressure)",
       "kind": "compaction-pressure",
+      "complexity_tier": "C3",
       "source": {
         "repo": "deepseek-harness",
         "commit": "1aefd4de11731886767288a925fb396cba7b0a36",
@@ -520,6 +534,7 @@
       "id": "held-005-compaction-tool-events",
       "name": "deepseek-harness: count tool events in another pinned session (compaction pressure)",
       "kind": "compaction-pressure",
+      "complexity_tier": "C3",
       "source": {
         "repo": "deepseek-harness",
         "commit": "a7f21a8dd69feb3b89947b03222ca42aa11c9712",

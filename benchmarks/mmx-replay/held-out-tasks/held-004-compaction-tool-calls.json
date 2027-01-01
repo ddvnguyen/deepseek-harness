@@ -2,6 +2,7 @@
   "id": "held-004-compaction-tool-calls",
   "name": "deepseek-harness: count tool calls by name in a pinned session (compaction pressure)",
   "kind": "compaction-pressure",
+  "complexity_tier": "C3",
   "source": {
     "repo": "deepseek-harness",
     "commit": "1aefd4de11731886767288a925fb396cba7b0a36",

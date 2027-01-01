@@ -15,6 +15,7 @@ import { join } from 'node:path'
 import { execSync, spawn, spawnSync } from 'node:child_process'
 import { validateSurfaceSpec, validateReplayTask } from './surface-spec.js'
 import { extractTelemetry } from './telemetry.js'
+import { buildRunScoreRecord } from './run-score-record.js'
 
 /** Default scratch root for homes, worktrees, and task files. Never `/tmp`. */
 export const RSI_DEFAULT_TMP_ROOT = '/mnt/workspace/tmp/rsi-eval'
@@ -786,6 +787,16 @@ async function runTask(
     const dshFailed = exitCode === null || exitCode !== 0
     const stderrNote = stderr === '' ? '' : ` stderr=${stderr.slice(0, 2000)}`
 
+    // Score the run against the MMX formula; infra failures score as nulls.
+    const runScore = buildRunScoreRecord({
+      task,
+      model: pin,
+      telemetry,
+      sessionPath,
+      passed: verdict.passed,
+      infraFailure: dshFailed,
+    })
+
     const result: EvaluateResult = {
       taskId: task.id,
       passed: verdict.passed,
@@ -793,6 +804,7 @@ async function runTask(
       telemetryPath,
       sessionPath,
       graderOutput: verdict.output,
+      runScore,
       ...(dshFailed || stderr !== '' ? { error: `dsh exit=${String(exitCode)}${stderrNote}` } : {}),
     }
 

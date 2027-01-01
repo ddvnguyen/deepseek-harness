@@ -2,6 +2,7 @@
   "id": "dev-001-review-author-credit-cap",
   "name": "DeepSeek Harness: raise author approval credit cap from a real fix",
   "kind": "fix",
+  "complexity_tier": "C2",
   "source": {
     "repo": "deepseek-harness",
     "commit": "c7e7e8bc18b5f0bac3fb00ba6def00aeb5dc0d6a",

@@ -13,7 +13,7 @@ if (!suite.valid || !suite.value) {
 const tasks = [...suite.value.tasks, ...suite.value.heldOut]
 
 /** Keys permitted in committed replay JSON; generator scaffolding is not among them. */
-const ALLOWED_TASK_KEYS = new Set(['id', 'name', 'kind', 'source', 'prompt', 'setup', 'grader', 'metrics'])
+const ALLOWED_TASK_KEYS = new Set(['id', 'name', 'kind', 'complexity_tier', 'source', 'prompt', 'setup', 'grader', 'metrics'])
 const ALLOWED_SUITE_KEYS = new Set(['id', 'name', 'description', 'version', 'tasks', 'held_out'])
 
 /**

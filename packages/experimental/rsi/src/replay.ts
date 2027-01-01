@@ -8,9 +8,10 @@
 
 import { readFileSync, writeFileSync, unlinkSync, mkdirSync } from 'node:fs'
 import { resolve, join } from 'node:path'
-import type { EvaluateOptions, EvaluateResult } from './types.js'
+import type { EvaluateOptions, EvaluateResult, ReplayTask, TelemetrySummary } from './types.js'
 import { validateBenchmarkSuite } from './surface-spec.js'
 import { evaluate, resolveTmpRoot } from './evaluator.js'
+import { buildRunScoreRecord } from './run-score-record.js'
 
 /**
  * Options for replay runs.
@@ -45,7 +46,7 @@ function writeTaskFile(taskId: string, payload: string, tmpRoot: string): string
  * @returns Evaluation result.
  */
 async function evaluateTaskObject(
-  task: { id: string },
+  task: ReplayTask,
   specPath: string,
   options: ReplayOptions,
   tmpRoot: string,
@@ -54,24 +55,33 @@ async function evaluateTaskObject(
   try {
     return await evaluate(specPath, taskFile, options)
   } catch (err) {
+    const emptyMetrics: TelemetrySummary = {
+      promptTokens: 0,
+      completionTokens: 0,
+      totalTokens: 0,
+      steps: 0,
+      compactions: 0,
+      tokensFreedByCompaction: 0,
+      repeatReminders: 0,
+      durationMs: 0,
+      stepDetails: [],
+      compactionDetails: [],
+    }
     return {
       taskId: task.id,
       passed: false,
-      metrics: {
-        promptTokens: 0,
-        completionTokens: 0,
-        totalTokens: 0,
-        steps: 0,
-        compactions: 0,
-        tokensFreedByCompaction: 0,
-        repeatReminders: 0,
-        durationMs: 0,
-        stepDetails: [],
-        compactionDetails: [],
-      },
+      metrics: emptyMetrics,
       telemetryPath: '',
       sessionPath: '',
       error: String(err),
+      runScore: buildRunScoreRecord({
+        task,
+        model: options.model,
+        telemetry: emptyMetrics,
+        sessionPath: '',
+        passed: false,
+        infraFailure: true,
+      }),
     }
   } finally {
     try {

@@ -30,6 +30,10 @@ export type {
   TaskSetup,
   GraderConfig,
   BenchmarkSuite,
+  MmxTierBudget,
+  MmxScoreInput,
+  MmxScoreOutput,
+  MmxRunScoreRecord,
 } from './types.js'
 export { K_SURFACE_NAMES } from './types.js'
 
@@ -80,6 +84,9 @@ export {
   extractStepsFromTelemetry,
   extractCompactionsFromSession,
   countRepeatReminders,
+  extractSkillNamesFromSession,
+  extractToolCountsFromSession,
+  countTurnsFromSession,
   calculateTelemetrySummary,
   extractTelemetry,
 } from './telemetry.js'
@@ -90,3 +97,17 @@ export {
   aggregateResults,
   type ReplayOptions,
 } from './replay.js'
+
+export {
+  MMX_SCORING_VERSION,
+  scoreRun,
+  mmxTierBudgetFor,
+  effectiveTokens,
+  retroAdjust,
+  retroApply,
+} from './scoring.js'
+
+export {
+  buildRunScoreRecord,
+  type RunScoreRecordInput,
+} from './run-score-record.js'

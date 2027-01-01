@@ -3,6 +3,8 @@ import {
   extractStepsFromTelemetry,
   extractCompactionsFromSession,
   countRepeatReminders,
+  extractToolCountsFromSession,
+  countTurnsFromSession,
   calculateTelemetrySummary,
   extractTelemetry,
 } from '../src/telemetry.js'
@@ -53,10 +55,10 @@ describe('telemetry', () => {
 
     const steps = extractStepsFromTelemetry(telemetryFile)
     expect(steps).toHaveLength(2)
-    expect(steps[0]!.promptTokens).toBe(100)
-    expect(steps[0]!.completionTokens).toBe(50)
-    expect(steps[1]!.promptTokens).toBe(150)
-    expect(steps[1]!.completionTokens).toBe(75)
+    expect(steps![0]!.promptTokens).toBe(100)
+    expect(steps![0]!.completionTokens).toBe(50)
+    expect(steps![1]!.promptTokens).toBe(150)
+    expect(steps![1]!.completionTokens).toBe(75)
 
     unlinkSync(telemetryFile)
   })
@@ -85,7 +87,18 @@ describe('telemetry', () => {
 
   it('handles non-existent file', () => {
     const steps = extractStepsFromTelemetry(join(testDir, 'nonexistent.ndjson'))
-    expect(steps).toHaveLength(0)
+    expect(steps).toBeUndefined()
+  })
+
+  it('calculates summary with all inputs undefined', () => {
+    const summary = calculateTelemetrySummary(undefined, undefined, 5000, undefined)
+    expect(summary.steps).toBe(0)
+    expect(summary.compactions).toBe(0)
+    expect(summary.totalTokens).toBe(0)
+    expect(summary.repeatReminders).toBe(0)
+    expect(summary.durationMs).toBe(5000)
+    expect(summary.stepDetails).toEqual([])
+    expect(summary.compactionDetails).toEqual([])
   })
 
   it('calculates telemetry summary with repeat reminders', () => {
@@ -115,11 +128,11 @@ describe('telemetry', () => {
 
     const compactions = extractCompactionsFromSession(sessionFile)
     expect(compactions).toHaveLength(2)
-    expect(compactions[0]!.compactionIndex).toBe(0)
-    expect(compactions[0]!.tokensFreed).toBe(1200)
-    expect(compactions[0]!.summary).toBe('pruned')
-    expect(compactions[0]!.error).toBeUndefined()
-    expect(compactions[1]!.compactionIndex).toBe(1)
+    expect(compactions![0]!.compactionIndex).toBe(0)
+    expect(compactions![0]!.tokensFreed).toBe(1200)
+    expect(compactions![0]!.summary).toBe('pruned')
+    expect(compactions![0]!.error).toBeUndefined()
+    expect(compactions![1]!.compactionIndex).toBe(1)
 
     unlinkSync(sessionFile)
   })
@@ -132,7 +145,7 @@ describe('telemetry', () => {
 
     const compactions = extractCompactionsFromSession(sessionFile)
     expect(compactions).toHaveLength(1)
-    expect(compactions[0]!.error).toBe('context too large')
+    expect(compactions![0]!.error).toBe('context too large')
 
     unlinkSync(sessionFile)
   })
@@ -144,8 +157,8 @@ describe('telemetry', () => {
 
     const compactions = extractCompactionsFromSession(sessionFile)
     expect(compactions).toHaveLength(1)
-    expect(compactions[0]!.tokensFreed).toBe(300)
-    expect(compactions[0]!.summary).toBeUndefined()
+    expect(compactions![0]!.tokensFreed).toBe(300)
+    expect(compactions![0]!.summary).toBeUndefined()
 
     unlinkSync(sessionFile)
   })
@@ -160,7 +173,7 @@ describe('telemetry', () => {
 
     const compactions = extractCompactionsFromSession(sessionFile)
     expect(compactions).toHaveLength(1)
-    expect(compactions[0]!.tokensFreed).toBe(250)
+    expect(compactions![0]!.tokensFreed).toBe(250)
 
     unlinkSync(sessionFile)
   })
@@ -177,13 +190,47 @@ describe('telemetry', () => {
     unlinkSync(sessionFile)
   })
 
-  it('counts zero reminders for a missing session file', () => {
-    expect(countRepeatReminders(join(testDir, 'nonexistent.jsonl'))).toBe(0)
+  it('returns undefined reminders for a missing session file', () => {
+    expect(countRepeatReminders(join(testDir, 'nonexistent.jsonl'))).toBeUndefined()
   })
 
   it('handles non-existent session file', () => {
     const compactions = extractCompactionsFromSession(join(testDir, 'nonexistent.jsonl'))
-    expect(compactions).toHaveLength(0)
+    expect(compactions).toBeUndefined()
+  })
+
+  it('extracts tool counts from session events', () => {
+    const sessionFile = write('tool-counts.jsonl', [
+      line({ type: 'tool/call', seq: 1, time: 1000, data: { turn: 0, step: 0, callId: 'a', name: 'read', arguments: {} } }),
+      line({ type: 'tool/call', seq: 2, time: 2000, data: { turn: 0, step: 1, callId: 'b', name: 'write', arguments: {} } }),
+      line({ type: 'tool/call', seq: 3, time: 3000, data: { turn: 0, step: 2, callId: 'c', name: 'read', arguments: {} } }),
+      line({ type: 'user/message', seq: 4, time: 4000, data: { message: {} } }),
+    ])
+
+    expect(extractToolCountsFromSession(sessionFile)).toEqual({ read: 2, write: 1 })
+
+    unlinkSync(sessionFile)
+  })
+
+  it('returns undefined tool counts for a missing session file', () => {
+    expect(extractToolCountsFromSession(join(testDir, 'nonexistent.jsonl'))).toBeUndefined()
+  })
+
+  it('counts model round-trips from step/end events, not user turns', () => {
+    const sessionFile = write('turn-counts.jsonl', [
+      line({ type: 'step/end', seq: 1, time: 1000, data: { turn: 0, step: 0 } }),
+      line({ type: 'turn/end', seq: 2, time: 2000, data: { turn: 0, reason: 'stop' } }),
+      line({ type: 'step/end', seq: 3, time: 3000, data: { turn: 1, step: 0 } }),
+      line({ type: 'step/end', seq: 4, time: 4000, data: { turn: 1, step: 1 } }),
+    ])
+
+    expect(countTurnsFromSession(sessionFile)).toBe(3)
+
+    unlinkSync(sessionFile)
+  })
+
+  it('returns undefined turn count for a missing session file', () => {
+    expect(countTurnsFromSession(join(testDir, 'nonexistent.jsonl'))).toBeUndefined()
   })
 
   it('extracts telemetry from files including reminders', () => {

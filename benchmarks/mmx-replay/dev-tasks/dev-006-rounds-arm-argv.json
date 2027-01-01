@@ -2,6 +2,7 @@
   "id": "dev-006-rounds-arm-argv",
   "name": "moct: drop deadline flags from at-wakeup in rounds_arm",
   "kind": "fix",
+  "complexity_tier": "C2",
   "source": {
     "repo": "moct",
     "commit": "7d2ca8d83b7e6c4546bf266b69350803c5f2f18f",

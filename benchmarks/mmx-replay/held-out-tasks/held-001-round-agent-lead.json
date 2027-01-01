@@ -2,6 +2,7 @@
   "id": "held-001-round-agent-lead",
   "name": "moct: migrate ROUND_AGENT from archived Architect to Lead",
   "kind": "fix",
+  "complexity_tier": "C2",
   "source": {
     "repo": "moct",
     "commit": "28dd6367e5ffab13215a4bad42a97e0e9f270160",

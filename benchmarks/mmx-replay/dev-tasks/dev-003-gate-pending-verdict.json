@@ -2,6 +2,7 @@
   "id": "dev-003-gate-pending-verdict",
   "name": "moct: non-final pending gate verdict (SIM P-10)",
   "kind": "multi-step",
+  "complexity_tier": "C3",
   "source": {
     "repo": "moct",
     "commit": "5b4e443630625d62648fadb52674df6d7350d574",
