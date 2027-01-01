@@ -2,6 +2,7 @@
   "id": "dev-009-compaction-schema-properties",
   "name": "deepseek-harness: count distinct property names in a pinned schema (compaction pressure)",
   "kind": "compaction-pressure",
+  "complexity_tier": "C3",
   "source": {
     "repo": "deepseek-harness",
     "commit": "83d89f930d419c5ca780b1eec321958896be6ae4",

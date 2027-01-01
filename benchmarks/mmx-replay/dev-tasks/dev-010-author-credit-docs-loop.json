@@ -2,6 +2,7 @@
   "id": "dev-010-author-credit-docs-loop",
   "name": "deepseek-harness: propagate the real author-credit rule across three docs",
   "kind": "tool-loop",
+  "complexity_tier": "C2",
   "source": {
     "repo": "deepseek-harness",
     "commit": "c7e7e8bc18b5f0bac3fb00ba6def00aeb5dc0d6a",

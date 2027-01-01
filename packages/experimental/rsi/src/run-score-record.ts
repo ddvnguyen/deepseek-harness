@@ -2,11 +2,11 @@
  * Builds the per-run MMX score record attached to an RSI evaluation result.
  *
  * Sources only fields the harness can observe offline: task tier, model pin,
- * telemetry duration, and session-log turn/tool counts. Fields that need
- * external systems (cost billing, loaded skills, identity behavior) stay null.
+ * telemetry duration, and session-log turns, tools and skills. Fields that need
+ * external systems (cost billing, identity behavior) stay null.
  */
 
-import { countTurnsFromSession, extractToolCountsFromSession } from './telemetry.js'
+import { countTurnsFromSession, extractSkillNamesFromSession, extractToolCountsFromSession } from './telemetry.js'
 import { MMX_SCORING_VERSION, mmxTierBudgetFor, scoreRun } from './scoring.js'
 import type { MmxRunScoreRecord, ModelPin, ReplayTask, TelemetrySummary } from './types.js'
 
@@ -46,7 +46,7 @@ function outcomeForRun(infraFailure: boolean, passed: boolean): string | undefin
  *
  * @param input - Task, model pin, telemetry, session path, and run verdict.
  * @returns A record with sourced fields filled; unobservable fields (cost,
- * skills, identity) and null-scored fields stay null.
+ * identity) and null-scored fields stay null.
  */
 export function buildRunScoreRecord(input: RunScoreRecordInput): MmxRunScoreRecord {
   const budget = input.task.complexity_tier !== undefined
@@ -54,6 +54,7 @@ export function buildRunScoreRecord(input: RunScoreRecordInput): MmxRunScoreReco
     : undefined
   const turnsCount = countTurnsFromSession(input.sessionPath)
   const toolCounts = extractToolCountsFromSession(input.sessionPath)
+  const skills = extractSkillNamesFromSession(input.sessionPath)
   const activeWorktimeSec = input.telemetry.durationMs > 0
     ? Math.round(input.telemetry.durationMs / 1000)
     : undefined
@@ -74,7 +75,7 @@ export function buildRunScoreRecord(input: RunScoreRecordInput): MmxRunScoreReco
     cost_usd_est: null,
     turns_count: turnsCount ?? null,
     tools_used_json: toolCounts !== undefined ? JSON.stringify(toolCounts) : null,
-    skills_loaded: null,
+    skills_loaded: skills !== undefined ? JSON.stringify(skills) : null,
     identity_behavior_json: null,
     identity_score: null,
     raw_score: score.rawScore,

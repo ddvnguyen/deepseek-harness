@@ -269,6 +269,39 @@ export function extractToolCountsFromSession(sessionPath: string): Record<string
 }
 
 /**
+ * Lists the skills a run loaded, from `skill` tool calls in the session log.
+ *
+ * @param sessionPath - Persisted session log path.
+ * @returns Unique skill names in first-use order, or undefined when the log is
+ * missing.
+ */
+export function extractSkillNamesFromSession(sessionPath: string): string[] | undefined {
+  const content = readSessionLog(sessionPath)
+  if (content === undefined) {
+    return undefined
+  }
+
+  const names = new Set<string>()
+  for (const line of content.split('\n')) {
+    const event = parseSessionEvent(line)
+    if (event === undefined || event.type !== 'tool/call') continue
+    const data = event.data
+    if (typeof data !== 'object' || data === null || !('name' in data) || data.name !== 'skill') continue
+    if (!('arguments' in data) || typeof data.arguments !== 'string') continue
+    try {
+      const args: unknown = JSON.parse(data.arguments)
+      if (typeof args === 'object' && args !== null && 'name' in args && typeof args.name === 'string') {
+        names.add(args.name)
+      }
+    } catch (_unparsedArguments) {
+      // The model sent malformed arguments, so the call loaded no skill.
+    }
+  }
+
+  return [...names]
+}
+
+/**
  * Count completed turns from a session log.
  *
  * Every `turn/end` event (`{ type: 'turn/end', data: { turn, reason } }`)
@@ -289,7 +322,7 @@ export function countTurnsFromSession(sessionPath: string): number | undefined {
 
   for (const line of lines) {
     const event = parseSessionEvent(line)
-    if (event !== undefined && event.type === 'turn/end') {
+    if (event !== undefined && event.type === 'step/end') {
       turns++
     }
   }

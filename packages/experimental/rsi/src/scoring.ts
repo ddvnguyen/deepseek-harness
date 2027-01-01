@@ -38,7 +38,7 @@ const MMX_OUTCOME_SCORE: ReadonlyMap<string, number> = new Map([
 ])
 
 function clampInt(value: number, lo: number, hi: number): number {
-  return value < lo ? lo : value > hi ? hi : value
+  return Math.max(lo, Math.min(hi, value))
 }
 
 function clampFloat(value: number, lo: number, hi: number): number {

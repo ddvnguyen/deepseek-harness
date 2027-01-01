@@ -2,6 +2,7 @@
   "id": "dev-004-entry-guard-realpaths",
   "name": "multica-x: fix entry guards across six real scripts (tool loop)",
   "kind": "tool-loop",
+  "complexity_tier": "C2",
   "source": {
     "repo": "multica-x",
     "commit": "7a926b824fcf7a3687097f353d6a34f79d8b568d",

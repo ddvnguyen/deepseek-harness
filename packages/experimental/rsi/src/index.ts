@@ -84,6 +84,7 @@ export {
   extractStepsFromTelemetry,
   extractCompactionsFromSession,
   countRepeatReminders,
+  extractSkillNamesFromSession,
   extractToolCountsFromSession,
   countTurnsFromSession,
   calculateTelemetrySummary,

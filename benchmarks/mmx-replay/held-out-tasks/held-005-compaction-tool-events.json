@@ -2,6 +2,7 @@
   "id": "held-005-compaction-tool-events",
   "name": "deepseek-harness: count tool events in another pinned session (compaction pressure)",
   "kind": "compaction-pressure",
+  "complexity_tier": "C3",
   "source": {
     "repo": "deepseek-harness",
     "commit": "a7f21a8dd69feb3b89947b03222ca42aa11c9712",

@@ -216,15 +216,15 @@ describe('telemetry', () => {
     expect(extractToolCountsFromSession(join(testDir, 'nonexistent.jsonl'))).toBeUndefined()
   })
 
-  it('counts completed turns from turn/end events', () => {
+  it('counts model round-trips from step/end events, not user turns', () => {
     const sessionFile = write('turn-counts.jsonl', [
-      line({ type: 'turn/start', seq: 1, time: 1000, data: { turn: 0 } }),
+      line({ type: 'step/end', seq: 1, time: 1000, data: { turn: 0, step: 0 } }),
       line({ type: 'turn/end', seq: 2, time: 2000, data: { turn: 0, reason: 'stop' } }),
-      line({ type: 'turn/start', seq: 3, time: 3000, data: { turn: 1 } }),
-      line({ type: 'turn/end', seq: 4, time: 4000, data: { turn: 1, reason: 'stop' } }),
+      line({ type: 'step/end', seq: 3, time: 3000, data: { turn: 1, step: 0 } }),
+      line({ type: 'step/end', seq: 4, time: 4000, data: { turn: 1, step: 1 } }),
     ])
 
-    expect(countTurnsFromSession(sessionFile)).toBe(2)
+    expect(countTurnsFromSession(sessionFile)).toBe(3)
 
     unlinkSync(sessionFile)
   })

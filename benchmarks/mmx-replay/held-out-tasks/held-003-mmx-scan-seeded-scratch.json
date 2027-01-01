@@ -2,6 +2,7 @@
   "id": "held-003-mmx-scan-seeded-scratch",
   "name": "moct: pin mmx-scan seeded test scratch under the repo",
   "kind": "fix",
+  "complexity_tier": "C2",
   "source": {
     "repo": "moct",
     "commit": "a3b53d98cc8a5453b9bfb8790d96958716b28b54",

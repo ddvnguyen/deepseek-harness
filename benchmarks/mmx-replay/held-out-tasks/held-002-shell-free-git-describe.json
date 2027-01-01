@@ -2,6 +2,7 @@
   "id": "held-002-shell-free-git-describe",
   "name": "multica-x: pass the git describe match pattern without a shell",
   "kind": "fix",
+  "complexity_tier": "C2",
   "source": {
     "repo": "multica-x",
     "commit": "3790ca78e786bfb3ff87f4a910ee23ecf4d95a31",

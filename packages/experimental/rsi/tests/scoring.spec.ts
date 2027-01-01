@@ -1,3 +1,5 @@
+// Golden vectors come from multica-x (branch multica-moct) @ 9ccc004ce90d217fefea184ac978b138ab6bccce,
+// server/internal/service/testdata/mmx_run_score_golden.json.
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
