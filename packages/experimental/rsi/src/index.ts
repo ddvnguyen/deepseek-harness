@@ -30,6 +30,9 @@ export type {
   TaskSetup,
   GraderConfig,
   BenchmarkSuite,
+  MmxTierBudget,
+  MmxScoreInput,
+  MmxScoreOutput,
 } from './types.js'
 export { K_SURFACE_NAMES } from './types.js'
 
@@ -90,3 +93,12 @@ export {
   aggregateResults,
   type ReplayOptions,
 } from './replay.js'
+
+export {
+  MMX_SCORING_VERSION,
+  scoreRun,
+  mmxTierBudgetFor,
+  effectiveTokens,
+  retroAdjust,
+  retroApply,
+} from './scoring.js'

@@ -32,6 +32,7 @@ kind: "package-reference"
 - **配置守卫**：比较 `--dump-config-schema` / `--dump-config` 输出，避免整行 overlay 替换静默丢弃已有键。
 - **遥测提取**：读取 `--json` 的 `step_end.usage` 计费 token，以及持久化 `session.vN.jsonl[.zstd]` 日志中的 compaction 与 `repeat-tool-reminder` 事件（`--json` 投影不包含这两项）。
 - **Replay 基准测试**：使用 `benchmarks/mmx-replay/` 中的命令评分器重放确定性任务。
+- **MMX 运行评分**：移植的 MMX 运行评分器，按来源权重重归一化的结果、验证、效率与身份分量，加上层级预算、期望分与模型适配标签，由 golden 向量固定。
 
 ```bash
 # Build the package
@@ -174,6 +175,7 @@ await runBenchmark('benchmarks/mmx-replay/benchmark-suite.json', 'surface.json',
 - [实验性包](../README.zh.md)：包状态与交付规则。
 - [SurfaceSpec 源码](src/surface-spec.ts)：表面与基准测试 schema 的校验规则。
 - [Replay 任务集](../../../benchmarks/mmx-replay/benchmark-suite.json)：固定的 dev 与 held-out 任务定义。
+- [MMX 评分源码](src/scoring.ts)：移植的确定性运行评分器。
 
 -----
 

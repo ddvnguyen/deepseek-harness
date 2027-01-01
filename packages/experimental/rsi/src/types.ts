@@ -387,3 +387,51 @@ export interface GraderConfig {
   expectOutput?: string
   timeoutMs?: number
 }
+
+/**
+ * Resource budget for one MMX complexity tier, mirroring the Go tier table.
+ */
+export interface MmxTierBudget {
+  tier: string
+  number: number
+  weight: number
+  worktimeMin: number
+  turns: number
+  handoffsMax: number
+}
+
+/**
+ * Sourced measurements for one MMX run, mirroring the Go ScoreInput.
+ * Absent fields stay unsourced and drop out of scoring.
+ */
+export interface MmxScoreInput {
+  tier?: string
+  outcome?: string
+  infraFailure?: boolean
+  expectedWorktimeMin?: number
+  activeWorktimeSec?: number
+  expectedTurns?: number
+  expectedEffTokens?: number
+  effectiveTokens?: number
+  turnsCount?: number
+  toolErrorRate?: number
+  repeatToolLoops?: number
+  acEvidence?: number
+  ciFirstPass?: boolean
+  testsExecuted?: number
+  identity?: number
+  modelQuality?: number
+}
+
+/**
+ * Scoring result for one MMX run. Null score fields mean the run was
+ * excluded or the component was unsourced; modelFit is '' when no fit
+ * label applies.
+ */
+export interface MmxScoreOutput {
+  rawScore: number | null
+  expectedScore: number | null
+  lift: number | null
+  modelAdjScore: number | null
+  modelFit: string
+}
