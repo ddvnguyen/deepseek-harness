@@ -33,6 +33,7 @@ export type {
   MmxTierBudget,
   MmxScoreInput,
   MmxScoreOutput,
+  MmxRunScoreRecord,
 } from './types.js'
 export { K_SURFACE_NAMES } from './types.js'
 
@@ -83,6 +84,8 @@ export {
   extractStepsFromTelemetry,
   extractCompactionsFromSession,
   countRepeatReminders,
+  extractToolCountsFromSession,
+  countTurnsFromSession,
   calculateTelemetrySummary,
   extractTelemetry,
 } from './telemetry.js'
@@ -102,3 +105,8 @@ export {
   retroAdjust,
   retroApply,
 } from './scoring.js'
+
+export {
+  buildRunScoreRecord,
+  type RunScoreRecordInput,
+} from './run-score-record.js'

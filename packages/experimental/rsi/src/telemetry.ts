@@ -16,11 +16,12 @@ import type { StepDetail, CompactionDetail, TelemetrySummary } from './types.js'
  * Extract step telemetry from an NDJSON telemetry file.
  *
  * @param telemetryPath - Path to the NDJSON telemetry file.
- * @returns Array of step details with token counts.
+ * @returns Array of step details with token counts, or `undefined` when the
+ * file does not exist.
  */
-export function extractStepsFromTelemetry(telemetryPath: string): StepDetail[] {
+export function extractStepsFromTelemetry(telemetryPath: string): StepDetail[] | undefined {
   if (!existsSync(telemetryPath)) {
-    return []
+    return undefined
   }
 
   const content = readFileSync(telemetryPath, 'utf-8')
@@ -118,12 +119,13 @@ interface CompactionSummaryData {
  * without an enclosing compaction) becomes its own entry.
  *
  * @param sessionPath - Path to the session log file (may be zstd-compressed).
- * @returns Array of compaction details.
+ * @returns Array of compaction details, or `undefined` when the file does
+ * not exist.
  */
-export function extractCompactionsFromSession(sessionPath: string): CompactionDetail[] {
+export function extractCompactionsFromSession(sessionPath: string): CompactionDetail[] | undefined {
   const content = readSessionLog(sessionPath)
   if (content === undefined) {
-    return []
+    return undefined
   }
 
   const lines = content.trim().split('\n').filter(line => line.trim())
@@ -205,12 +207,13 @@ export function extractCompactionsFromSession(sessionPath: string): CompactionDe
  * `packages/guard/repeat-tool-reminder/src/index.ts`).
  *
  * @param sessionPath - Path to the session log file (may be zstd-compressed).
- * @returns Count of repeat-tool-reminder injections.
+ * @returns Count of repeat-tool-reminder injections, or `undefined` when the
+ * file does not exist.
  */
-export function countRepeatReminders(sessionPath: string): number {
+export function countRepeatReminders(sessionPath: string): number | undefined {
   const content = readSessionLog(sessionPath)
   if (content === undefined) {
-    return 0
+    return undefined
   }
 
   const lines = content.trim().split('\n').filter(line => line.trim())
@@ -233,36 +236,105 @@ export function countRepeatReminders(sessionPath: string): number {
 }
 
 /**
+ * Aggregate tool-call counts from a session log.
+ *
+ * Scans `tool/call` events and counts them by the tool name in `data.name`
+ * (the agent-loop event shape `{ type: 'tool/call', data: { turn, step,
+ * callId, name, arguments } }`).
+ *
+ * @param sessionPath - Path to the session log file (may be zstd-compressed).
+ * @returns Map of tool name to call count, or `undefined` when the file does
+ * not exist.
+ */
+export function extractToolCountsFromSession(sessionPath: string): Record<string, number> | undefined {
+  const content = readSessionLog(sessionPath)
+  if (content === undefined) {
+    return undefined
+  }
+
+  const lines = content.trim().split('\n').filter(line => line.trim())
+  const counts: Record<string, number> = {}
+
+  for (const line of lines) {
+    const event = parseSessionEvent(line)
+    if (event === undefined || event.type !== 'tool/call') continue
+    const data = event.data
+    if (typeof data !== 'object' || data === null || !('name' in data)) continue
+    const name = data.name
+    if (typeof name !== 'string') continue
+    counts[name] = (counts[name] ?? 0) + 1
+  }
+
+  return counts
+}
+
+/**
+ * Count completed turns from a session log.
+ *
+ * Every `turn/end` event (`{ type: 'turn/end', data: { turn, reason } }`)
+ * closes one turn, so the event count is the turn count.
+ *
+ * @param sessionPath - Path to the session log file (may be zstd-compressed).
+ * @returns Number of `turn/end` events, or `undefined` when the file does
+ * not exist.
+ */
+export function countTurnsFromSession(sessionPath: string): number | undefined {
+  const content = readSessionLog(sessionPath)
+  if (content === undefined) {
+    return undefined
+  }
+
+  const lines = content.trim().split('\n').filter(line => line.trim())
+  let turns = 0
+
+  for (const line of lines) {
+    const event = parseSessionEvent(line)
+    if (event !== undefined && event.type === 'turn/end') {
+      turns++
+    }
+  }
+
+  return turns
+}
+
+/**
  * Calculate telemetry summary from steps and compactions.
  *
- * @param steps - Array of step details.
- * @param compactions - Array of compaction details.
+ * A missing source (`undefined`) aggregates as empty, so the summary always
+ * reports complete numbers.
+ *
+ * @param steps - Array of step details, or `undefined` when unavailable.
+ * @param compactions - Array of compaction details, or `undefined` when
+ * unavailable.
  * @param durationMs - Total duration in milliseconds.
- * @param repeatReminders - Count of repeat-tool-reminder injections.
+ * @param repeatReminders - Count of repeat-tool-reminder injections, or
+ * `undefined` when unavailable.
  * @returns Telemetry summary with aggregated metrics.
  */
 export function calculateTelemetrySummary(
-  steps: StepDetail[],
-  compactions: CompactionDetail[],
+  steps: StepDetail[] | undefined,
+  compactions: CompactionDetail[] | undefined,
   durationMs: number,
-  repeatReminders = 0,
+  repeatReminders?: number,
 ): TelemetrySummary {
-  const promptTokens = steps.reduce((sum, step) => sum + step.promptTokens, 0)
-  const completionTokens = steps.reduce((sum, step) => sum + step.completionTokens, 0)
+  const stepDetails = steps ?? []
+  const compactionDetails = compactions ?? []
+  const promptTokens = stepDetails.reduce((sum, step) => sum + step.promptTokens, 0)
+  const completionTokens = stepDetails.reduce((sum, step) => sum + step.completionTokens, 0)
   const totalTokens = promptTokens + completionTokens
-  const tokensFreedByCompaction = compactions.reduce((sum, compaction) => sum + compaction.tokensFreed, 0)
+  const tokensFreedByCompaction = compactionDetails.reduce((sum, compaction) => sum + compaction.tokensFreed, 0)
 
   return {
     promptTokens,
     completionTokens,
     totalTokens,
-    steps: steps.length,
-    compactions: compactions.length,
+    steps: stepDetails.length,
+    compactions: compactionDetails.length,
     tokensFreedByCompaction,
-    repeatReminders,
+    repeatReminders: repeatReminders ?? 0,
     durationMs,
-    stepDetails: steps,
-    compactionDetails: compactions,
+    stepDetails,
+    compactionDetails,
   }
 }
 
