@@ -288,13 +288,15 @@ export function extractSkillNamesFromSession(sessionPath: string): string[] | un
     const data = event.data
     if (typeof data !== 'object' || data === null || !('name' in data) || data.name !== 'skill') continue
     if (!('arguments' in data) || typeof data.arguments !== 'string') continue
+    let args: unknown
     try {
-      const args: unknown = JSON.parse(data.arguments)
-      if (typeof args === 'object' && args !== null && 'name' in args && typeof args.name === 'string') {
-        names.add(args.name)
-      }
+      args = JSON.parse(data.arguments)
     } catch (_unparsedArguments) {
       // The model sent malformed arguments, so the call loaded no skill.
+      continue
+    }
+    if (typeof args === 'object' && args !== null && 'name' in args && typeof args.name === 'string') {
+      names.add(args.name)
     }
   }
 
