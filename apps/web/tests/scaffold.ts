@@ -1711,8 +1711,9 @@ function normalizeAria(snapshot: string, workspaceCwd: string, age: boolean): st
     .replace(/\d{1,2}月\d{1,2}日 \d{2}:\d{2}/g, '{{clock}}')
     .replace(/(?<!\d)\d{1,2}:\d{2}:\d{2}(?:\.\d+)?(?:\s*[AP]M)?(?!\d)/gi, '{{clock}}')
     .replace(/(?<!\d)\d{2}:\d{2}(?!\d)/g, '{{clock}}')
-    // A message from an earlier year renders `YYYY-M-D`; goldens record `M/D`.
-    .replace(/(?<!\d)\d{4}-(\d{1,2})-(\d{1,2})(?= \{\{clock\}\})/g, '$1/$2')
+    // A message from an earlier year renders unpadded `YYYY-M-D`; goldens record `M/D`.
+    // Zero-padded `YYYY-MM-DD` is a fixed full date (Timing panel) and stays.
+    .replace(/(?<!\d)\d{4}-([1-9]\d?)-([1-9]\d?)(?= \{\{clock\}\})/g, '$1/$2')
 }
 
 /**
