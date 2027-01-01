@@ -506,6 +506,70 @@ describe('ApiSessionAgentController idle eviction (M-1270)', () => {
     await expect(agents.disposeAgent(failing.id)).resolves.toBeUndefined()
     await agents.dispose()
   })
+
+  it('does not self-evict a newly held idle agent when maxActiveAgents existing agents are all running', async () => {
+    const { ctx } = await harness()
+    const agents = new ApiSessionAgentController(ctx, { idleTtlMs: 60_000, maxActiveAgents: 2 })
+    const disposed: string[] = []
+    const r1 = await makeHeld(ctx, 'running-1', 'running', disposed)
+    const r2 = await makeHeld(ctx, 'running-2', 'running', disposed)
+    const fresh = await makeHeld(ctx, 'newly-held-idle', 'idle', disposed)
+
+    agents.hold(r1.id, r1.handle)
+    agents.hold(r2.id, r2.handle)
+    agents.hold(fresh.id, fresh.handle)
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(disposed).toEqual([])
+    expect(fresh.handle.dispose).not.toHaveBeenCalled()
+    expect(agents.isHeld(r1.id)).toBe(true)
+    expect(agents.isHeld(r2.id)).toBe(true)
+    expect(agents.isHeld(fresh.id)).toBe(true)
+    expect(agents.activeAgentCount).toBe(3)
+
+    // Holding a second idle agent still evicts the older idle agent while keeping the newly held one.
+    const heldFresh = agents['held'].get(fresh.id)
+    if (heldFresh === undefined) throw new Error('expected newly held entry')
+    heldFresh.lastUsed = Date.now() - 5000
+    const newer = await makeHeld(ctx, 'newer-held-idle', 'idle', disposed)
+    agents.hold(newer.id, newer.handle)
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(disposed).toEqual(['newly-held-idle'])
+    expect(agents.isHeld(fresh.id)).toBe(false)
+    expect(agents.isHeld(newer.id)).toBe(true)
+    expect(newer.handle.dispose).not.toHaveBeenCalled()
+    await agents.dispose()
+  })
+
+  it('disposes all held agents in parallel on controller dispose', async () => {
+    const { ctx } = await harness()
+    const agents = new ApiSessionAgentController(ctx, { idleTtlMs: 60_000, maxActiveAgents: 10 })
+    const started: string[] = []
+    let releaseFirst!: () => void
+    const firstBlocked = new Promise<void>((resolve) => { releaseFirst = resolve })
+    const h1 = await makeHeld(ctx, 'parallel-1', 'idle', [])
+    const h2 = await makeHeld(ctx, 'parallel-2', 'idle', [])
+    h1.handle.dispose.mockImplementation(async () => {
+      started.push('parallel-1')
+      await firstBlocked
+    })
+    h2.handle.dispose.mockImplementation(async () => {
+      started.push('parallel-2')
+    })
+    agents.hold(h1.id, h1.handle)
+    agents.hold(h2.id, h2.handle)
+
+    const disposing = agents.dispose()
+    await Promise.resolve()
+    // Second agent's dispose starts even while the first agent's dispose is still pending.
+    expect(started).toEqual(['parallel-1', 'parallel-2'])
+    releaseFirst()
+    await disposing
+    expect(agents.activeAgentCount).toBe(0)
+  })
 })
 
 describe('ApiSessionAgentController eviction reload (M-1270)', () => {

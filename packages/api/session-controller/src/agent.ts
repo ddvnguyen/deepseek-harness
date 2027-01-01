@@ -659,8 +659,9 @@ export class ApiSessionAgentController {
    * @param handle - Handle wrapping the Agent and its dispose callback.
    */
   hold(sessionId: SessionId, handle: AgentHandle): void {
-    this.held.set(sessionId, { handle, lastUsed: Date.now() })
-    void this.evictIdle()
+    const now = Date.now()
+    this.held.set(sessionId, { handle, lastUsed: now })
+    void this.evictIdle(now, sessionId)
   }
 
   /**
@@ -741,8 +742,9 @@ export class ApiSessionAgentController {
   }
 
   /** Whether a held entry is eligible for eviction right now. */
-  private canEvict(sessionId: SessionId, held: HeldAgent): boolean {
-    return this.held.get(sessionId) === held
+  private canEvict(sessionId: SessionId, held: HeldAgent, exclude?: SessionId): boolean {
+    return sessionId !== exclude
+      && this.held.get(sessionId) === held
       && !this.resumes.has(sessionId)
       && !this.claims.has(sessionId)
       && !this.disposing.has(sessionId)
@@ -753,21 +755,22 @@ export class ApiSessionAgentController {
    * Evict idle non-running Agents that are past the idle TTL or above the LRU cap.
    * Running Agents and Agents with pending work are never evicted.
    * @param now - Current timestamp used for TTL comparisons.
+   * @param exclude - Optional Session identity to skip during this eviction pass.
    * @returns Number of Agents evicted.
    */
-  async evictIdle(now: number = Date.now()): Promise<number> {
+  async evictIdle(now: number = Date.now(), exclude?: SessionId): Promise<number> {
     let evicted = 0
     // TTL pass: oldest-first for deterministic eviction order.
     const candidates = [...this.held.entries()].sort((a, b) => a[1].lastUsed - b[1].lastUsed)
     for (const [sessionId, held] of candidates) {
       if (now - held.lastUsed < this.idleTtlMs) continue
-      if (!this.canEvict(sessionId, held)) continue
+      if (!this.canEvict(sessionId, held, exclude)) continue
       await this.evictOne(sessionId, held)
       evicted++
     }
     // LRU cap pass.
     while (this.held.size > this.maxActiveAgents) {
-      const candidate = this.leastRecentlyUsedEvictable()
+      const candidate = this.leastRecentlyUsedEvictable(exclude)
       if (candidate === undefined) break
       await this.evictOne(candidate[0], candidate[1])
       evicted++
@@ -775,10 +778,10 @@ export class ApiSessionAgentController {
     return evicted
   }
 
-  private leastRecentlyUsedEvictable(): [SessionId, HeldAgent] | undefined {
+  private leastRecentlyUsedEvictable(exclude?: SessionId): [SessionId, HeldAgent] | undefined {
     let oldest: [SessionId, HeldAgent] | undefined
     for (const [id, held] of this.held) {
-      if (!this.canEvict(id, held)) continue
+      if (!this.canEvict(id, held, exclude)) continue
       if (oldest === undefined || held.lastUsed < oldest[1].lastUsed) {
         oldest = [id, held]
       }
@@ -814,9 +817,7 @@ export class ApiSessionAgentController {
       clearInterval(this.sweepTimer)
       this.sweepTimer = undefined
     }
-    for (const [id, held] of [...this.held.entries()]) {
-      await this.evictOne(id, held)
-    }
+    await Promise.allSettled([...this.held.entries()].map(([id, held]) => this.evictOne(id, held)))
   }
 }
 
