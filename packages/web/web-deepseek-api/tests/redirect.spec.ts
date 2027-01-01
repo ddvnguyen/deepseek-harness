@@ -8,7 +8,7 @@ import { createServer, type IncomingMessage, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { customGuidance } from './guidance.ts'
 import { keyCandidate } from './sources.ts'
-import { dispatchDeepSeekWeb } from '../src/transport.ts'
+import { dispatchDeepSeekWeb } from '@deepseek-ai/dsh-web-deepseek-transport'
 
 const TEST_API_KEY = 'redirect-test-key'
 const TEST_QUERY = 'private redirect query'

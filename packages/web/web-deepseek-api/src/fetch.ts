@@ -7,7 +7,7 @@ import type { WebFetchProvider, WebFetchRequest, WebFetchResult } from '@deepsee
 import {
   dispatchDeepSeekWeb, hasDeepSeekWebCredential, invalidResponse, isRecord,
   type DeepSeekWebAuth, type DeepSeekWebGuidance,
-} from './transport.ts'
+} from '@deepseek-ai/dsh-web-deepseek-transport'
 
 /** Stable id the Fetch API provider registers under in the fetch registry. */
 export const DEEPSEEK_FETCH_API_PROVIDER_ID = 'deepseek-fetch-api'

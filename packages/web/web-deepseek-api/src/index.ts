@@ -31,7 +31,7 @@ import {
 } from './search.ts'
 import {
   isDeepSeekWebAuthReady, type DeepSeekWebAuth, type DeepSeekWebAuthSource, type DeepSeekWebGuidance,
-} from './transport.ts'
+} from '@deepseek-ai/dsh-web-deepseek-transport'
 
 export { DEEPSEEK_FETCH_API_PROVIDER_ID, DeepSeekFetchApiProvider } from './fetch.ts'
 export type { DeepSeekFetchApiOptions } from './fetch.ts'

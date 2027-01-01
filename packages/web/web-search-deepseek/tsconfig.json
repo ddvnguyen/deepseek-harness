@@ -24,6 +24,9 @@
       "path": "../web"
     },
     {
+      "path": "../web-deepseek-transport"
+    },
+    {
       "path": "../../core/agent"
     },
     {
