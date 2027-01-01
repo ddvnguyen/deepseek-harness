@@ -25,8 +25,25 @@ afterEach(async () => {
   for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
-function stubAgent(session: Session): Agent {
-  return { id: session.id, session, status: 'idle' } as unknown as Agent
+function stubAgent(ctx: Context, session: Session): Agent {
+  const agent: Agent = {
+    id: session.id,
+    options: {},
+    session,
+    model: {} as Agent['model'],
+    inbox: { nextTurn: [], nextStep: [] } as never,
+    status: 'idle',
+    ctx,
+    send: () => {},
+    followup: () => {},
+    wake: () => {},
+    steer: () => ({ outcome: Promise.resolve({ status: 'rejected' as const }) }),
+    inject: () => {},
+    cancel() {},
+    runMaintenance: task => task(new AbortController().signal),
+    whenIdle: () => Promise.resolve(),
+  }
+  return agent
 }
 
 /** A stored Session the persistence double serves until an Agent resumes it. */
@@ -67,8 +84,7 @@ async function harness(options: HarnessOptions = {}) {
     data: SessionData,
     setup: AgentSetup | undefined,
   ): Promise<{ agent: Agent; dispose: () => Promise<void> }> => {
-    const agent = stubAgent(session)
-    ;(agent as { ctx?: Context }).ctx = ctx
+    const agent = stubAgent(ctx, session)
     const detach = ctx.effect(() => ctx.sessions.enter(session))
     try {
       ctx.sessions.announce(session)

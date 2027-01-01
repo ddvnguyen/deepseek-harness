@@ -14,6 +14,7 @@
    the badge reads at a glance without relying on color alone. */
 .biliToggle {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 5px;
   min-height: 28px;
@@ -26,6 +27,20 @@
   line-height: 20px;
   white-space: nowrap;
   cursor: pointer;
+}
+
+.biliLabel {
+  white-space: nowrap;
+}
+
+@media (max-width: 540px) {
+  .biliToggle {
+    padding: 0 6px;
+  }
+
+  .biliLabel {
+    display: none;
+  }
 }
 
 @media (hover: hover) {

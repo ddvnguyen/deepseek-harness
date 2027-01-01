@@ -156,12 +156,13 @@ export function AgentPresetSeat({
         type="button"
         className={css.biliToggle}
         aria-pressed={bili.enabled}
+        aria-label={bili.enabled ? t('biliOn') : t('biliOff')}
         title={bili.error ?? t('biliToggleHint')}
         disabled={bili.busy}
         onClick={() => { void selectBiliContext(!bili.enabled) }}
       >
         <span className={css.biliDot} data-on={bili.enabled} aria-hidden="true" />
-        {bili.enabled ? t('biliOn') : t('biliOff')}
+        <span className={css.biliLabel}>{bili.enabled ? t('biliOn') : t('biliOff')}</span>
       </button>
     </span>
   )
