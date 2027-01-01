@@ -360,7 +360,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 }
 ```
 
-来源：[`packages/session/bili-session/src/index.ts`](../packages/session/bili-session/src/index.ts)
+来源：[`packages/session/bili-session/src/types.ts`](../packages/session/bili-session/src/types.ts)
 
 ### `command/*`
 
@@ -6705,7 +6705,7 @@ SHA-256: `0a92c5bdfa06c2e2615b777728f3aa95f408d43b9012e7b754568311251db623`
 
 SHA-256: `c2a13242efc3bea4b36a843ddf1524ff4d33c765a71b582fa1fdbfa4fa148434`
 
-来源：[`packages/session/bili-session/src/index.ts`](../packages/session/bili-session/src/index.ts) · [`packages/team/agent-team/src/types.ts`](../packages/team/agent-team/src/types.ts)
+来源：[`packages/session/bili-session/src/types.ts`](../packages/session/bili-session/src/types.ts) · [`packages/team/agent-team/src/types.ts`](../packages/team/agent-team/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|

@@ -358,7 +358,7 @@ Source: [`packages/core/session/src/types.ts`](../packages/core/session/src/type
 }
 ```
 
-Source: [`packages/session/bili-session/src/index.ts`](../packages/session/bili-session/src/index.ts)
+Source: [`packages/session/bili-session/src/types.ts`](../packages/session/bili-session/src/types.ts)
 
 ### `command/*`
 
@@ -6703,7 +6703,7 @@ Sources: [`packages/experimental/liveshare/src/host/viewer-principal.ts`](../pac
 
 SHA-256: `c2a13242efc3bea4b36a843ddf1524ff4d33c765a71b582fa1fdbfa4fa148434`
 
-Sources: [`packages/session/bili-session/src/index.ts`](../packages/session/bili-session/src/index.ts) · [`packages/team/agent-team/src/types.ts`](../packages/team/agent-team/src/types.ts)
+Sources: [`packages/session/bili-session/src/types.ts`](../packages/session/bili-session/src/types.ts) · [`packages/team/agent-team/src/types.ts`](../packages/team/agent-team/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
