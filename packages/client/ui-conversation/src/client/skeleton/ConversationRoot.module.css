@@ -757,6 +757,13 @@
   padding: 0 16px 0 20px;
 }
 
+@media (max-width: 540px) {
+  .heroWorkspaceRow {
+    gap: 0;
+    padding: 0 4px;
+  }
+}
+
 /* Plugin options share the row, pushed to its right edge. */
 .heroOptions {
   display: flex;

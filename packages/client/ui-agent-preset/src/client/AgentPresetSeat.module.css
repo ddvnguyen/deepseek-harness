@@ -34,8 +34,12 @@
 }
 
 @media (max-width: 540px) {
+  .heroRow {
+    gap: 2px;
+  }
+
   .biliToggle {
-    padding: 0 6px;
+    padding: 0 4px;
   }
 
   .biliLabel {
