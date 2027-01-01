@@ -16,10 +16,9 @@ from pathlib import Path
 
 import pytest
 
-
 _EXAMPLE = Path(__file__).resolve().parents[1] / "examples/plan.py"
 _WAIT_SECONDS = 15
-_PEER = '''import json
+_PEER = """import json
 from pathlib import Path
 import sys
 import threading
@@ -96,8 +95,8 @@ try:
 finally:
     stop.set()
     watcher.join()
-'''
-_WRAPPER = '''import json
+"""
+_WRAPPER = """import json
 from pathlib import Path
 import runpy
 import subprocess
@@ -148,7 +147,7 @@ finally:
         "readers": [{"pid": reader.pid, "returncode": reader.poll()} for reader in readers],
         "callbacks": [thread.name for thread in threading.enumerate() if thread.name == "dsh-user-question"],
     }))
-'''
+"""
 
 
 def _wait_prompt(process: subprocess.Popen[bytes], output: Path, marker: str) -> None:
@@ -161,8 +160,15 @@ def _wait_prompt(process: subprocess.Popen[bytes], output: Path, marker: str) ->
 
 
 def _run(
-    tmp_path: Path, data: bytes, *, stage: str | None = None, action: str | None = None, terminal: bool = False,
-    stdin_encoding: str | None = None, python_args: tuple[str, ...] = (), env: dict[str, str] | None = None,
+    tmp_path: Path,
+    data: bytes,
+    *,
+    stage: str | None = None,
+    action: str | None = None,
+    terminal: bool = False,
+    stdin_encoding: str | None = None,
+    python_args: tuple[str, ...] = (),
+    env: dict[str, str] | None = None,
 ) -> list[dict]:
     peer = tmp_path / "peer.py"
     peer.write_text(_PEER, encoding="utf-8")
@@ -173,6 +179,7 @@ def _run(
     if env is None:
         env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
     with ExitStack() as stack, output.open("wb") as stdout, errors.open("wb") as stderr:
+        writing = None
         if terminal:
             master, slave = os.openpty()
             writing = stack.enter_context(os.fdopen(master, "wb", buffering=0))
@@ -181,17 +188,31 @@ def _run(
         else:
             child_input = subprocess.PIPE
         process = subprocess.Popen(
-            [sys.executable, *python_args, str(wrapper), str(_EXAMPLE), str(peer), str(tmp_path), stdin_encoding or ""],
-            stdin=child_input, stdout=stdout, stderr=stderr, env=env, start_new_session=os.name != "nt",
+            [
+                sys.executable,
+                *python_args,
+                str(wrapper),
+                str(_EXAMPLE),
+                str(peer),
+                str(tmp_path),
+                stdin_encoding or "",
+            ],
+            stdin=child_input,
+            stdout=stdout,
+            stderr=stderr,
+            env=env,
+            start_new_session=os.name != "nt",
         )
         if not terminal:
             assert process.stdin is not None
             writing = stack.enter_context(process.stdin)
         try:
             if data:
+                assert writing is not None
                 writing.write(data)
                 writing.flush()
             if action is None and not terminal:
+                assert writing is not None
                 writing.close()
             elif action is not None:
                 marker = "Feedback: " if stage == "feedback" else "[d] Dismiss: "
@@ -201,23 +222,32 @@ def _run(
                 else:
                     (tmp_path / "cancel").write_text("cancel")
             expected = 130 if action == "interrupt" else 0
-            assert process.wait(timeout=_WAIT_SECONDS) == expected, errors.read_text(encoding="utf-8")
+            assert process.wait(timeout=_WAIT_SECONDS) == expected, errors.read_text(
+                encoding="utf-8"
+            )
         finally:
             if os.name != "nt":
                 try:
                     os.killpg(process.pid, signal.SIGKILL)
-                except ProcessLookupError as error:
+                except ProcessLookupError:
                     # Successful example teardown has already removed the process group.
                     pass
             elif process.poll() is None:
                 taskkill = Path(os.environ["SystemRoot"]) / "System32" / "taskkill.exe"
-                subprocess.run([str(taskkill), "/PID", str(process.pid), "/T", "/F"],
-                               stdin=subprocess.DEVNULL, capture_output=True, check=False, timeout=_WAIT_SECONDS)
+                subprocess.run(
+                    [str(taskkill), "/PID", str(process.pid), "/T", "/F"],
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    check=False,
+                    timeout=_WAIT_SECONDS,
+                )
             process.wait(timeout=_WAIT_SECONDS)
     assert "_enter_buffered_busy" not in errors.read_text(encoding="utf-8")
     assert (tmp_path / "shutdown").read_text() == "done"
     cleanup = json.loads((tmp_path / "cleanup.json").read_text())
-    assert cleanup["readers"] and all(reader["returncode"] is not None for reader in cleanup["readers"])
+    assert cleanup["readers"] and all(
+        reader["returncode"] is not None for reader in cleanup["readers"]
+    )
     assert cleanup["callbacks"] == []
     answers = tmp_path / "answers.jsonl"
     if answers.is_file():
@@ -226,43 +256,73 @@ def _run(
     return [json.loads(line) for line in (tmp_path / "callbacks.jsonl").read_text().splitlines()]
 
 
-@pytest.mark.parametrize("data,expected", [
-    (b"a", [{"answers": [{"id": "plan-review", "selected": ["Approve"]}]}]),
-    (b"d\n", [{"cancelled": True}]),
-    (b"", [{"cancelled": True}]),
-    ("invalid\nk\n继续检查\r\nd\n".encode(), [
-        {"answers": [{"id": "plan-review", "selected": ["Keep planning"], "custom": "继续检查"}]},
-        {"cancelled": True},
-    ]),
-])
-def test_plan_input_preserves_piped_lines_and_eof(tmp_path: Path, data: bytes, expected: list[dict]) -> None:
+@pytest.mark.parametrize(
+    "data,expected",
+    [
+        (b"a", [{"answers": [{"id": "plan-review", "selected": ["Approve"]}]}]),
+        (b"d\n", [{"cancelled": True}]),
+        (b"", [{"cancelled": True}]),
+        (
+            "invalid\nk\n继续检查\r\nd\n".encode(),
+            [
+                {
+                    "answers": [
+                        {"id": "plan-review", "selected": ["Keep planning"], "custom": "继续检查"}
+                    ]
+                },
+                {"cancelled": True},
+            ],
+        ),
+    ],
+)
+def test_plan_input_preserves_piped_lines_and_eof(
+    tmp_path: Path, data: bytes, expected: list[dict]
+) -> None:
     assert _run(tmp_path, data) == expected
 
 
-@pytest.mark.parametrize("encoding,feedback", [
-    ("utf-8", "réviser Ċ encore"), ("latin-1", "réviser encore"),
-    ("utf-16-le", "réviser Ċ encore"), ("utf-16-be", "réviser Ċ encore"),
-    ("utf-32-le", "réviser Ċ encore"), ("utf-32-be", "réviser Ċ encore"),
-])
-def test_plan_input_preserves_reconfigured_stdin_feedback(tmp_path: Path, encoding: str, feedback: str) -> None:
+@pytest.mark.parametrize(
+    "encoding,feedback",
+    [
+        ("utf-8", "réviser Ċ encore"),
+        ("latin-1", "réviser encore"),
+        ("utf-16-le", "réviser Ċ encore"),
+        ("utf-16-be", "réviser Ċ encore"),
+        ("utf-32-le", "réviser Ċ encore"),
+        ("utf-32-be", "réviser Ċ encore"),
+    ],
+)
+def test_plan_input_preserves_reconfigured_stdin_feedback(
+    tmp_path: Path, encoding: str, feedback: str
+) -> None:
     # U+010A contains byte 0x0a in UTF-16/32 without being a line ending.
-    assert _run(tmp_path, f"k\r\n{feedback}\r\nd\r\n".encode(encoding), stdin_encoding=encoding) == [
+    assert _run(
+        tmp_path, f"k\r\n{feedback}\r\nd\r\n".encode(encoding), stdin_encoding=encoding
+    ) == [
         {"answers": [{"id": "plan-review", "selected": ["Keep planning"], "custom": feedback}]},
         {"cancelled": True},
     ]
 
 
-@pytest.mark.parametrize("encoding", ["utf-8", "latin-1", "utf-16-le", "utf-16-be", "utf-32-le", "utf-32-be"])
+@pytest.mark.parametrize(
+    "encoding", ["utf-8", "latin-1", "utf-16-le", "utf-16-be", "utf-32-le", "utf-32-be"]
+)
 @pytest.mark.parametrize("text", ["a", ""])
-def test_plan_input_preserves_reconfigured_stdin_at_eof(tmp_path: Path, encoding: str, text: str) -> None:
+def test_plan_input_preserves_reconfigured_stdin_at_eof(
+    tmp_path: Path, encoding: str, text: str
+) -> None:
     assert _run(tmp_path, text.encode(encoding), stdin_encoding=encoding) == [
-        {"answers": [{"id": "plan-review", "selected": ["Approve"]}]} if text else {"cancelled": True},
+        {"answers": [{"id": "plan-review", "selected": ["Approve"]}]}
+        if text
+        else {"cancelled": True},
     ]
 
 
 @pytest.mark.parametrize("encoding", ["utf-8", "utf-16-le", "utf-16-be", "utf-32-le", "utf-32-be"])
 def test_plan_input_rejects_truncated_character_at_eof_and_reaps_reader(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, encoding: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    encoding: str,
 ) -> None:
     owner_type = runpy.run_path(str(_EXAMPLE))["_PlanReviews"]
     encoded_input = tmp_path / "stdin.bin"
@@ -286,7 +346,9 @@ def test_plan_input_rejects_truncated_character_at_eof_and_reaps_reader(
             assert owner._readers == []
 
 
-def test_plan_input_print_failure_reaps_reader_before_owner_exit(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_plan_input_print_failure_reaps_reader_before_owner_exit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     example = runpy.run_path(str(_EXAMPLE))
     owner_type = example["_PlanReviews"]
     readers = []
@@ -316,8 +378,12 @@ def test_plan_input_print_failure_reaps_reader_before_owner_exit(monkeypatch: py
 
 @pytest.mark.parametrize("stage", ["choice", "feedback"])
 @pytest.mark.parametrize("encoding", ["utf-8", "utf-16-le", "utf-16-be", "utf-32-le", "utf-32-be"])
-def test_plan_input_cancellation_reaps_open_pipe_reader(tmp_path: Path, stage: str, encoding: str) -> None:
+def test_plan_input_cancellation_reaps_open_pipe_reader(
+    tmp_path: Path, stage: str, encoding: str
+) -> None:
     prefix = "k\npartial feedback" if stage == "feedback" else "partial choice"
     data = prefix.encode(encoding) + "é".encode(encoding)[:-1]
-    assert _run(tmp_path, data, stage=stage, action="protocol", stdin_encoding=encoding) == [{"cancelled": True}]
+    assert _run(tmp_path, data, stage=stage, action="protocol", stdin_encoding=encoding) == [
+        {"cancelled": True}
+    ]
     assert not (tmp_path / "answers.jsonl").exists()

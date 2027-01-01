@@ -42,12 +42,18 @@ def main() -> None:
         max_tokens=args.max_tokens,
     ) as harness:
         session = harness.start_session(args.session_id)
-        display(session.run(
-            "Read this project README and summarize its purpose and development commands without using tools.\n\n"
-            + readme.read_text(encoding="utf-8")
-        ))
+        display(
+            session.run(
+                "Read this project README and summarize its purpose and development commands without using tools.\n\n"
+                + readme.read_text(encoding="utf-8")
+            )
+        )
         display(session.run("/compact"))
-        display(session.run("What are the project's purpose and development commands? Use the earlier README without tools."))
+        display(
+            session.run(
+                "What are the project's purpose and development commands? Use the earlier README without tools."
+            )
+        )
 
 
 if __name__ == "__main__":

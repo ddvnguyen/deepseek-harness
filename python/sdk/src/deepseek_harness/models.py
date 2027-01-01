@@ -3,7 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Annotated, Literal, TypeAlias, TypedDict
 
-from pydantic import BaseModel, Field, JsonValue as PydanticJsonValue, field_validator
+from pydantic import BaseModel, Field, field_validator
+from pydantic import JsonValue as PydanticJsonValue
 
 JsonScalar: TypeAlias = str | int | float | bool | None
 JsonValue: TypeAlias = JsonScalar | dict[str, "JsonValue"] | list["JsonValue"]
@@ -43,7 +44,9 @@ class CommandSuccessResult(BaseModel):
 
     kind: Literal["success"]
     text: str | None = None
-    source_event_seq: int | None = Field(default=None, alias="sourceEventSeq", strict=True, ge=0, le=2**53 - 1)
+    source_event_seq: int | None = Field(
+        default=None, alias="sourceEventSeq", strict=True, ge=0, le=2**53 - 1
+    )
 
     @field_validator("text", "source_event_seq", mode="before")
     @classmethod
@@ -67,7 +70,9 @@ class CommandErrorResult(BaseModel):
         return value
 
 
-CommandResult: TypeAlias = Annotated[CommandSuccessResult | CommandErrorResult, Field(discriminator="kind")]
+CommandResult: TypeAlias = Annotated[
+    CommandSuccessResult | CommandErrorResult, Field(discriminator="kind")
+]
 
 
 class CommandExecution(BaseModel):
@@ -90,6 +95,7 @@ class ApprovalRequestResult(BaseModel):
     """One-operation decision; allowed-once is the only grant."""
 
     outcome: Literal["allowed-once", "rejected", "cancelled"]
+
 
 class UserQuestionRequest(BaseModel):
     """Runtime question batch; questions retain their options, detail, and presentation intent."""

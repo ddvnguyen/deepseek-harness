@@ -10,7 +10,6 @@ from pathlib import Path
 
 import pytest
 
-
 TEST_FILES = (
     "test_commands_runtime.py",
     "test_command_attachments_runtime.py",
@@ -38,7 +37,10 @@ class RequireExecutedTests:
 
     def pytest_sessionfinish(self, session: pytest.Session) -> None:
         if self.skipped:
-            print("Installed-wheel native tests skipped: " + ", ".join(sorted(self.skipped)), file=sys.stderr)
+            print(
+                "Installed-wheel native tests skipped: " + ", ".join(sorted(self.skipped)),
+                file=sys.stderr,
+            )
             session.exitstatus = pytest.ExitCode.TESTS_FAILED
 
 
@@ -57,10 +59,17 @@ def main() -> int:
             smoke["assert_installed_wheel_environment"]()
             config = Path(temporary) / "pytest.ini"
             config.write_text("[pytest]\n", encoding="utf-8")
-            return pytest.main([
-                "-c", str(config), "--noconftest", "--import-mode=prepend", "-ra",
-                *(str(tests / name) for name in TEST_FILES),
-            ], plugins=[RequireExecutedTests()])
+            return pytest.main(
+                [
+                    "-c",
+                    str(config),
+                    "--noconftest",
+                    "--import-mode=prepend",
+                    "-ra",
+                    *(str(tests / name) for name in TEST_FILES),
+                ],
+                plugins=[RequireExecutedTests()],
+            )
         finally:
             os.chdir(previous_cwd)
 

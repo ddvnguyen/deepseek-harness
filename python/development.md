@@ -23,7 +23,10 @@ Keep the virtual environment outside `python/`, install the test group, and run 
 
 ```sh
 export UV_PROJECT_ENVIRONMENT="$PWD/tmp/py-sdk-venv"
-uv sync --project python/sdk --group test
+uv sync --project python/sdk --group test --group lint
+uv run --python 3.10 --project python/sdk ruff check --config python/sdk/pyproject.toml python/sdk/src python/sdk/tests python/sdk/examples python/sdk-runtime/src python/sdk-runtime/hatch_build.py
+uv run --python 3.10 --project python/sdk ruff format --check --config python/sdk/pyproject.toml python/sdk/src python/sdk/tests python/sdk/examples python/sdk-runtime/src python/sdk-runtime/hatch_build.py
+uv run --python 3.10 --project python/sdk pyright --project python/sdk/pyproject.toml
 uv run --project python/sdk pytest
 ```
 

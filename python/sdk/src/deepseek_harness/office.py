@@ -16,9 +16,10 @@ from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import Literal, TypeVar
 
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
 import deepseek_harness_runtime
 from deepseek_harness_runtime._resources import run_office_process
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .errors import HarnessError, SdkProtocolError
 
@@ -132,19 +133,27 @@ class _CliFailure(_OfficeModel):
 _Result = TypeVar("_Result", bound=_OfficeModel)
 
 
-def _run(arguments: list[str], options: OfficeOptions | None, result_type: type[_Result]) -> _Result:
+def _run(
+    arguments: list[str], options: OfficeOptions | None, result_type: type[_Result]
+) -> _Result:
     process = run_office_process(
-        [*deepseek_harness_runtime.resolve_office_launch_args(), *arguments,
-         *(options._arguments() if options is not None else [])],
+        [
+            *deepseek_harness_runtime.resolve_office_launch_args(),
+            *arguments,
+            *(options._arguments() if options is not None else []),
+        ],
     )
     stdout, stderr = process.stdout, process.stderr
     if process.returncode != 0:
         try:
             failure = _CliFailure.model_validate_json(stderr)
         except ValidationError:
-            raise OfficeError("failed", stderr.decode("utf-8", errors="replace").strip()
-                              or "Office CLI exited without a diagnostic.",
-                              process.returncode) from None
+            raise OfficeError(
+                "failed",
+                stderr.decode("utf-8", errors="replace").strip()
+                or "Office CLI exited without a diagnostic.",
+                process.returncode,
+            ) from None
         raise OfficeError(failure.code, failure.error, process.returncode)
     try:
         return result_type.model_validate_json(stdout)
@@ -175,8 +184,12 @@ def render_images(
     arguments = ["render", "--input", os.fspath(input_path), "--output-dir", os.fspath(output_dir)]
     selections = {
         "pages": pages if isinstance(pages, str) or pages is None else ",".join(map(str, pages)),
-        "sheet": sheet, "range": range, "dpi": dpi, "max-pages": max_pages,
-        "max-pixels": max_pixels, "max-dimension": max_dimension,
+        "sheet": sheet,
+        "range": range,
+        "dpi": dpi,
+        "max-pages": max_pages,
+        "max-pixels": max_pixels,
+        "max-dimension": max_dimension,
     }
     for name, value in selections.items():
         if value is not None:
@@ -215,5 +228,8 @@ def recalculate(
     survive, but recalculation does not verify business logic or Excel fidelity.
     Raises OfficeError for CLI failures and SdkProtocolError for invalid JSON.
     """
-    return _run(["recalculate", "--input", os.fspath(input_path), "--output", os.fspath(output_path)],
-                options, ConversionResult)
+    return _run(
+        ["recalculate", "--input", os.fspath(input_path), "--output", os.fspath(output_path)],
+        options,
+        ConversionResult,
+    )

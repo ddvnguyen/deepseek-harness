@@ -13,17 +13,20 @@ import pytest
 
 from deepseek_harness import DeepSeekHarness
 
-
 _EXAMPLE = Path(__file__).resolve().parents[1] / "examples/goal.py"
 
 
 @pytest.mark.parametrize("pending", ["command", "activity", "complete", "error", "interrupt"])
 def test_goal_example_bounds_the_whole_run_and_reaps_runtime(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], pending: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    pending: str,
 ) -> None:
     peer = tmp_path / "goal-peer.py"
     observed = tmp_path / "observed.jsonl"
-    peer.write_text('''import json
+    peer.write_text(
+        """import json
 import sys
 from pathlib import Path
 
@@ -65,14 +68,18 @@ for line in sys.stdin:
         break
     else:
         raise AssertionError(method)
-''', encoding="utf-8")
+""",
+        encoding="utf-8",
+    )
     example = runpy.run_path(str(_EXAMPLE))
     harnesses: list[DeepSeekHarness] = []
 
     def configured_harness(**options: object) -> DeepSeekHarness:
         harness = DeepSeekHarness(
-            **options, _launch_args=(sys.executable, str(peer), pending, str(observed)),
-            initialize_timeout_seconds=10, shutdown_timeout_seconds=10,
+            **options,
+            _launch_args=(sys.executable, str(peer), pending, str(observed)),
+            initialize_timeout_seconds=10,
+            shutdown_timeout_seconds=10,
         )
         harnesses.append(harness)
         return harness
@@ -81,23 +88,43 @@ for line in sys.stdin:
     if pending == "interrupt":
         entered = threading.Event()
         display = example["display"]
+
         def observe(notice):
-            if notice.method == "session.event" and notice.payload["event"]["type"] == "command/done":
+            if (
+                notice.method == "session.event"
+                and notice.payload["event"]["type"] == "command/done"
+            ):
                 entered.set()
             return display(notice)
+
         class InterruptedExecutor(ThreadPoolExecutor):
             def submit(self, *args, **kwargs):
                 future = super().submit(*args, **kwargs)
+
                 def interrupt(timeout=None):
                     assert entered.wait(10), "command must be observed before interrupting its wait"
                     raise KeyboardInterrupt
+
                 monkeypatch.setattr(future, "result", interrupt)
                 return future
+
         monkeypatch.setitem(example["main"].__globals__, "display", observe)
         monkeypatch.setitem(example["main"].__globals__, "ThreadPoolExecutor", InterruptedExecutor)
     timeout = "1" if pending in {"command", "activity"} else "10"
-    monkeypatch.setattr(sys, "argv", [str(_EXAMPLE), "--dsh-home", str(tmp_path / "home"),
-                                     "--workspace", str(tmp_path), "--timeout-seconds", timeout, "Finish this task"])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            str(_EXAMPLE),
+            "--dsh-home",
+            str(tmp_path / "home"),
+            "--workspace",
+            str(tmp_path),
+            "--timeout-seconds",
+            timeout,
+            "Finish this task",
+        ],
+    )
     with ThreadPoolExecutor(max_workers=1) as workers:
         execution = workers.submit(example["main"])
         try:
@@ -127,11 +154,23 @@ for line in sys.stdin:
 
 @pytest.mark.parametrize("timeout", ["0", "-1", "nan", "inf", "-inf"])
 def test_goal_example_rejects_unbounded_or_nonpositive_timeout(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], timeout: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    timeout: str,
 ) -> None:
     example = runpy.run_path(str(_EXAMPLE))
-    monkeypatch.setattr(sys, "argv", [str(_EXAMPLE), "--dsh-home", str(tmp_path / "home"),
-                                     f"--timeout-seconds={timeout}", "Finish this task"])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            str(_EXAMPLE),
+            "--dsh-home",
+            str(tmp_path / "home"),
+            f"--timeout-seconds={timeout}",
+            "Finish this task",
+        ],
+    )
     with pytest.raises(SystemExit) as error:
         example["main"]()
     assert error.value.code == 2

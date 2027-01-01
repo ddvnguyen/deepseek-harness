@@ -22,7 +22,7 @@ class Response(BaseModel):
 @pytest.fixture
 def runtime(tmp_path: Path) -> Path:
     path = tmp_path / "questions.py"
-    path.write_text('''
+    path.write_text("""
 import json
 import sys
 
@@ -67,7 +67,7 @@ for line in sys.stdin:
     elif method == 'shutdown':
         send({'id': frame['id'], 'result': {}})
         break
-''')
+""")
     return path
 
 
@@ -79,14 +79,18 @@ def initialize(client: HarnessClient, root: Path) -> None:
     client.initialize(cwd=str(root), provider="mock", model="mock")
 
 
-def test_callback_preserves_question_metadata_and_answers_without_blocking_reader(runtime: Path, tmp_path: Path) -> None:
+def test_callback_preserves_question_metadata_and_answers_without_blocking_reader(
+    runtime: Path, tmp_path: Path
+) -> None:
     def answer(request: UserQuestionRequest, cancelled: threading.Event):
         assert request.session_id == "main"
         assert request.questions[0]["intent"] == {"kind": "plan-review", "approve": "CSV"}
         assert request.questions[0]["detail"] == "Plan to review"
         assert not cancelled.is_set()
         # Reentrant RPC proves the reader keeps processing while the host decides.
-        assert client.request("stats", {}, response_model=Response).capabilities == {"userQuestions": True}
+        assert client.request("stats", {}, response_model=Response).capabilities == {
+            "userQuestions": True
+        }
         return {"answers": [{"id": "format", "selected": ["CSV"]}]}
 
     with HarnessClient(config(answer), _launch_args=(sys.executable, str(runtime))) as client:
@@ -96,15 +100,21 @@ def test_callback_preserves_question_metadata_and_answers_without_blocking_reade
         assert result.error is None
 
 
-def test_missing_callback_does_not_advertise_question_support(runtime: Path, tmp_path: Path) -> None:
+def test_missing_callback_does_not_advertise_question_support(
+    runtime: Path, tmp_path: Path
+) -> None:
     with HarnessClient(config(), _launch_args=(sys.executable, str(runtime))) as client:
         initialize(client, tmp_path)
         assert client.request("stats", {}, response_model=Response).capabilities is None
 
 
-def test_callback_can_dismiss_a_question_without_a_provider_error(runtime: Path, tmp_path: Path) -> None:
-    with HarnessClient(config(lambda _request, _cancelled: {"cancelled": True}),
-                       _launch_args=(sys.executable, str(runtime))) as client:
+def test_callback_can_dismiss_a_question_without_a_provider_error(
+    runtime: Path, tmp_path: Path
+) -> None:
+    with HarnessClient(
+        config(lambda _request, _cancelled: {"cancelled": True}),
+        _launch_args=(sys.executable, str(runtime)),
+    ) as client:
         initialize(client, tmp_path)
         result = client.request("ask", {}, response_model=Response)
         assert result.answer == {"cancelled": True}
@@ -112,7 +122,9 @@ def test_callback_can_dismiss_a_question_without_a_provider_error(runtime: Path,
 
 
 @pytest.mark.parametrize("action", ["cancel", "disconnect", "close"])
-def test_cancellation_stops_cooperative_host_work_and_suppresses_late_answer(runtime: Path, tmp_path: Path, action: str) -> None:
+def test_cancellation_stops_cooperative_host_work_and_suppresses_late_answer(
+    runtime: Path, tmp_path: Path, action: str
+) -> None:
     entered = threading.Event()
     stopped = threading.Event()
     errors: list[BaseException] = []
@@ -161,7 +173,9 @@ def test_cancellation_stops_cooperative_host_work_and_suppresses_late_answer(run
             caller.join(5)
 
 
-def test_callback_failure_is_returned_to_runtime_and_reader_remains_usable(runtime: Path, tmp_path: Path) -> None:
+def test_callback_failure_is_returned_to_runtime_and_reader_remains_usable(
+    runtime: Path, tmp_path: Path
+) -> None:
     def answer(_request: UserQuestionRequest, _cancelled: threading.Event):
         raise ValueError("answer service unavailable")
 
@@ -174,14 +188,19 @@ def test_callback_failure_is_returned_to_runtime_and_reader_remains_usable(runti
 
 def test_high_level_config_installs_the_same_native_callback(runtime: Path, tmp_path: Path) -> None:
     with DeepSeekHarness(
-        cwd=str(tmp_path), _launch_args=(sys.executable, str(runtime)),
-        on_user_question=lambda _request, _cancelled: {"answers": [{"id": "format", "selected": [], "custom": "JSON"}]},
+        cwd=str(tmp_path),
+        _launch_args=(sys.executable, str(runtime)),
+        on_user_question=lambda _request, _cancelled: {
+            "answers": [{"id": "format", "selected": [], "custom": "JSON"}]
+        },
     ) as harness:
         result = harness.client.request("ask", {}, response_model=Response)
         assert result.answer == {"answers": [{"id": "format", "selected": [], "custom": "JSON"}]}
 
 
-def test_late_callback_cannot_answer_or_remove_a_new_process_question(runtime: Path, tmp_path: Path) -> None:
+def test_late_callback_cannot_answer_or_remove_a_new_process_question(
+    runtime: Path, tmp_path: Path
+) -> None:
     old_entered = threading.Event()
     release_old = threading.Event()
     new_entered = threading.Event()

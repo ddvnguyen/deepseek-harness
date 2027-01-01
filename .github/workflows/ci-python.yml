@@ -47,6 +47,15 @@ jobs:
       - name: Test production blame scoring
         run: uv run --python 3.10 --with-requirements .github/review-ownership/requirements.txt python -m unittest discover -s .github/review-ownership -p 'test_*.py'
 
+      - name: Ruff lint check
+        run: uv run --python 3.10 --group lint --project python/sdk ruff check --config python/sdk/pyproject.toml python/sdk/src python/sdk/tests python/sdk/examples python/sdk-runtime/src python/sdk-runtime/hatch_build.py
+
+      - name: Ruff format check
+        run: uv run --python 3.10 --group lint --project python/sdk ruff format --check --config python/sdk/pyproject.toml python/sdk/src python/sdk/tests python/sdk/examples python/sdk-runtime/src python/sdk-runtime/hatch_build.py
+
+      - name: Pyright typecheck
+        run: uv run --python 3.10 --group test --group lint --project python/sdk pyright --project python/sdk/pyproject.toml
+
       - name: Run complete keyless Python suite
         run: uv run --python 3.10 --group test --project python/sdk pytest
 

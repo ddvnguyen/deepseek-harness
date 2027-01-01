@@ -32,6 +32,10 @@ pre-commit:
     - name: vendor manifest guard
       run: scripts/check-vendor-manifest.sh
 
+    - name: python lint (staged)
+      glob: '{python/sdk/**/*.py,python/sdk-runtime/**/*.py}'
+      run: uv run --project python/sdk --group lint ruff check --config python/sdk/pyproject.toml {staged_files} && uv run --project python/sdk --group lint ruff format --check --config python/sdk/pyproject.toml {staged_files}
+
 pre-merge-commit:
   jobs:
     - name: translation pairing (staged records)
@@ -48,3 +52,7 @@ pre-push:
   jobs:
     - name: typecheck
       run: pnpm run typecheck
+
+    - name: python typecheck
+      glob: '{python/sdk/**/*.py,python/sdk-runtime/**/*.py,python/sdk/pyproject.toml,python/sdk-runtime/pyproject.toml}'
+      run: uv run --project python/sdk --group test --group lint pyright --project python/sdk/pyproject.toml

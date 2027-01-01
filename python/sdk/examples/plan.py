@@ -67,7 +67,7 @@ sys.stdout.buffer.write(text.encode('utf-8'))
         if reader.poll() is None:
             try:
                 reader.kill()
-            except ProcessLookupError as error:
+            except ProcessLookupError:
                 # The reader exited between poll and kill.
                 pass
 
@@ -76,8 +76,10 @@ sys.stdout.buffer.write(text.encode('utf-8'))
             if self._closed.is_set() or cancelled.is_set():
                 return None
             reader = subprocess.Popen(
-                [sys.executable, "-c", self._READ_LINE, sys.stdin.encoding or "utf-8"], stdin=sys.stdin,
-                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                [sys.executable, "-c", self._READ_LINE, sys.stdin.encoding or "utf-8"],
+                stdin=sys.stdin,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
             )
             self._readers.append(reader)
         try:
@@ -93,7 +95,9 @@ sys.stdout.buffer.write(text.encode('utf-8'))
             if self._closed.is_set() or cancelled.is_set():
                 return None
             if reader.returncode != 0:
-                raise RuntimeError(f"Plan review input reader failed: {errors.decode(errors='replace').strip()}")
+                raise RuntimeError(
+                    f"Plan review input reader failed: {errors.decode(errors='replace').strip()}"
+                )
             return output.decode("utf-8").removesuffix("\n").removesuffix("\r") if output else None
         finally:
             self._terminate(reader)
@@ -114,7 +118,8 @@ sys.stdout.buffer.write(text.encode('utf-8'))
         try:
             if self._closed.is_set() or cancelled.is_set():
                 return {"cancelled": True}
-            if len(request.questions) != 1 or request.questions[0].get("intent", {}).get("kind") != "plan-review":
+            intent = request.questions[0].get("intent") if len(request.questions) == 1 else None
+            if not isinstance(intent, dict) or intent.get("kind") != "plan-review":
                 raise RuntimeError("This example handles plan reviews only")
             question = request.questions[0]
             print(question["detail"], flush=True)
@@ -128,7 +133,15 @@ sys.stdout.buffer.write(text.encode('utf-8'))
                     feedback = self._read_line("Feedback: ", cancelled)
                     if feedback is None:
                         return {"cancelled": True}
-                    return {"answers": [{"id": question["id"], "selected": ["Keep planning"], "custom": feedback}]}
+                    return {
+                        "answers": [
+                            {
+                                "id": question["id"],
+                                "selected": ["Keep planning"],
+                                "custom": feedback,
+                            }
+                        ]
+                    }
         finally:
             self._question_lock.release()
 
@@ -141,10 +154,14 @@ def display(notification: Notification, session_id: str) -> None:
             text = final_response([event])
             if text:
                 print(text)
-        elif (isinstance(event, dict) and event.get("type") == "turn/end"
-              and notification.payload.get("sessionId") == session_id):
-            reason = event["data"]["reason"]
-            if reason["kind"] != "completed":
+        elif (
+            isinstance(event, dict)
+            and event.get("type") == "turn/end"
+            and notification.payload.get("sessionId") == session_id
+        ):
+            data = event.get("data")
+            reason = data.get("reason") if isinstance(data, dict) else None
+            if isinstance(reason, dict) and reason.get("kind") != "completed":
                 raise RuntimeError(f"Agent turn ended: {reason}")
 
 
@@ -158,15 +175,25 @@ def main() -> None:
     args = parser.parse_args()
     if not args.task.strip():
         parser.error("task must be non-blank")
-    with _PlanReviews() as reviews, DeepSeekHarness(
-        dsh_home=str(args.dsh_home.resolve()), cwd=str(args.workspace.resolve()),
-        profile="sdk", model=args.model, on_user_question=reviews.answer,
-        env={"DSH_PERMISSION_MODE": "workspace-write"},
-    ) as harness:
+    with (
+        _PlanReviews() as reviews,
+        DeepSeekHarness(
+            dsh_home=str(args.dsh_home.resolve()),
+            cwd=str(args.workspace.resolve()),
+            profile="sdk",
+            model=args.model,
+            on_user_question=reviews.answer,
+            env={"DSH_PERMISSION_MODE": "workspace-write"},
+        ) as harness,
+    ):
         session = harness.start_session()
-        result = session.run(f"/plan {args.task}", on_notification=lambda notice: display(notice, session.id))
+        result = session.run(
+            f"/plan {args.task}", on_notification=lambda notice: display(notice, session.id)
+        )
         if result.finish_reason != "completed":
-            raise RuntimeError(f"Plan activity ended with {result.finish_reason}: {result.final_response}")
+            raise RuntimeError(
+                f"Plan activity ended with {result.finish_reason}: {result.final_response}"
+            )
 
 
 if __name__ == "__main__":

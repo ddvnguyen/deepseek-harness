@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+import inspect
 import json
 import logging
-import inspect
 import sys
 import threading
 import time
@@ -10,7 +10,14 @@ from pathlib import Path
 
 import pytest
 
-from deepseek_harness import DeepSeekHarness, HarnessClient, HarnessConfig, Notification, RunResult, SdkProtocolError
+from deepseek_harness import (
+    DeepSeekHarness,
+    HarnessClient,
+    HarnessConfig,
+    Notification,
+    RunResult,
+    SdkProtocolError,
+)
 from deepseek_harness.errors import JsonRpcError
 
 
@@ -203,8 +210,15 @@ for line in sys.stdin:
         },
     ]
     ptc_events = [event for event in result.events if event["type"].startswith("tool/ptc-dispatch")]
-    assert [event["type"] for event in ptc_events] == ["tool/ptc-dispatch-start", "tool/ptc-dispatch"]
-    assert ptc_events[-1]["data"]["meta"] == {"cwd": "/selected", "path": "/selected/note.txt", "view": {"line": 3}}
+    assert [event["type"] for event in ptc_events] == [
+        "tool/ptc-dispatch-start",
+        "tool/ptc-dispatch",
+    ]
+    assert ptc_events[-1]["data"]["meta"] == {
+        "cwd": "/selected",
+        "path": "/selected/note.txt",
+        "view": {"line": 3},
+    }
     for event in ptc_events:
         assert not {"description", "parameters", "schema"}.intersection(event["data"])
     dumped_env = json.loads(env_dump.read_text())
@@ -296,7 +310,9 @@ for line in sys.stdin:
             SdkProtocolError,
             match=r"turn/end event requires a string data\.reason\.kind",
         ):
-            harness.run([{"type": "text", "text": "reject malformed turn ending"}], session_id="main")
+            harness.run(
+                [{"type": "text", "text": "reject malformed turn ending"}], session_id="main"
+            )
 
 
 def test_relative_cwd_is_absolute_in_process_environment_and_wire(
@@ -427,7 +443,11 @@ for line in sys.stdin:
         assert harness.client._notifications.qsize() == 0
 
     assert result.final_response == "root response"
-    assert [event["data"]["content"][0]["text"] for event in result.events if event["type"] == "assistant/message"] == ["root response"]
+    assert [
+        event["data"]["content"][0]["text"]
+        for event in result.events
+        if event["type"] == "assistant/message"
+    ] == ["root response"]
     assert [notification.method for notification in result.notifications] == [
         "session.event",
         "session.status",
@@ -478,7 +498,9 @@ for line in sys.stdin:
         result = harness.run([{"type": "text", "text": "stay in your lane"}], session_id="main")
 
     assert result.final_response == "right session"
-    assert [notification.payload.get("sessionId") for notification in result.notifications] == ["main"] * 4
+    assert [notification.payload.get("sessionId") for notification in result.notifications] == [
+        "main"
+    ] * 4
 
 
 def test_high_level_session_run_does_not_accumulate_global_notifications(tmp_path: Path) -> None:
@@ -508,11 +530,13 @@ for line in sys.stdin:
     )
 
     with DeepSeekHarness(_launch_args=(sys.executable, str(script)), cwd=str(tmp_path)) as harness:
-        result = harness.run([{"type": "text", "text": "one turn"}], session_id="main")
+        harness.run([{"type": "text", "text": "one turn"}], session_id="main")
         assert harness.client._notifications.qsize() == 0
 
 
-def test_session_run_waits_for_late_idle_without_replaying_stale_notifications(tmp_path: Path) -> None:
+def test_session_run_waits_for_late_idle_without_replaying_stale_notifications(
+    tmp_path: Path,
+) -> None:
     script = tmp_path / "fake_runtime.py"
     script.write_text(
         """
@@ -554,7 +578,9 @@ for line in sys.stdin:
 
     assert first.final_response == "first"
     assert second.final_response == "second"
-    assert [notification.payload.get("sessionId") for notification in second.notifications] == ["main"] * 4
+    assert [notification.payload.get("sessionId") for notification in second.notifications] == [
+        "main"
+    ] * 4
 
 
 def test_client_starts_subprocess_sends_requests_and_routes_notifications(tmp_path: Path) -> None:
@@ -594,11 +620,13 @@ for line in sys.stdin:
 def test_client_keeps_unmatched_notifications_available_globally_while_subscribed() -> None:
     client = HarnessClient()
     with client.subscribe_session_notifications("main"):
-        client._handle_message({
-            "jsonrpc": "2.0",
-            "method": "session.event",
-            "params": {"sessionId": "other", "event": {"type": "assistant/message"}},
-        })
+        client._handle_message(
+            {
+                "jsonrpc": "2.0",
+                "method": "session.event",
+                "params": {"sessionId": "other", "event": {"type": "assistant/message"}},
+            }
+        )
 
         assert client._notifications.qsize() == 1
         notification = client._notifications.get_nowait()
@@ -620,32 +648,48 @@ def test_session_subscription_keeps_descendant_relationships_across_subscription
     client = HarnessClient()
     with client.subscribe_session_notifications("main") as first:
         unknown_child = {
-            "type": "subagent/catalog", "seq": 0, "time": 1,
-            "data": {"version": 1, "childId": "unreadable-child", "childCreatedAt": 1, "mode": "unknown"},
+            "type": "subagent/catalog",
+            "seq": 0,
+            "time": 1,
+            "data": {
+                "version": 1,
+                "childId": "unreadable-child",
+                "childCreatedAt": 1,
+                "mode": "unknown",
+            },
         }
-        client._handle_message({
-            "jsonrpc": "2.0", "method": "session.event",
-            "params": {"sessionId": "main", "event": unknown_child},
-        })
+        client._handle_message(
+            {
+                "jsonrpc": "2.0",
+                "method": "session.event",
+                "params": {"sessionId": "main", "event": unknown_child},
+            }
+        )
         assert first.next().payload == {"sessionId": "main", "event": unknown_child}
-        client._handle_message({
-            "jsonrpc": "2.0",
-            "method": "subagent.started",
-            "params": {"parentSessionId": "main", "childSessionId": "child"},
-        })
+        client._handle_message(
+            {
+                "jsonrpc": "2.0",
+                "method": "subagent.started",
+                "params": {"parentSessionId": "main", "childSessionId": "child"},
+            }
+        )
         assert first.next().payload["childSessionId"] == "child"
 
     with client.subscribe_session_notifications("main") as second:
-        client._handle_message({
-            "jsonrpc": "2.0",
-            "method": "subagent.started",
-            "params": {"parentSessionId": "child", "childSessionId": "grandchild"},
-        })
-        client._handle_message({
-            "jsonrpc": "2.0",
-            "method": "session.event",
-            "params": {"sessionId": "grandchild", "event": {"type": "assistant/message"}},
-        })
+        client._handle_message(
+            {
+                "jsonrpc": "2.0",
+                "method": "subagent.started",
+                "params": {"parentSessionId": "child", "childSessionId": "grandchild"},
+            }
+        )
+        client._handle_message(
+            {
+                "jsonrpc": "2.0",
+                "method": "session.event",
+                "params": {"sessionId": "grandchild", "event": {"type": "assistant/message"}},
+            }
+        )
         assert second.next().payload["childSessionId"] == "grandchild"
         assert second.next().payload["sessionId"] == "grandchild"
 
@@ -661,11 +705,18 @@ def test_subtree_keeps_descendant_completion_after_creator_finishes() -> None:
             ("subagent.finished", "root", "child"),
             ("subagent.finished", "child", "leaf"),
         ]:
-            client._handle_message({"jsonrpc": "2.0", "method": method,
-                                   "params": {"parentSessionId": parent, "childSessionId": child}})
+            client._handle_message(
+                {
+                    "jsonrpc": "2.0",
+                    "method": method,
+                    "params": {"parentSessionId": parent, "childSessionId": child},
+                }
+            )
             received: list[Notification] = []
             subtree.drain(received.append)
-            assert [item.payload for item in received] == [{"parentSessionId": parent, "childSessionId": child}]
+            assert [item.payload for item in received] == [
+                {"parentSessionId": parent, "childSessionId": child}
+            ]
 
 
 def test_session_subscription_preserves_reused_child_ancestry_after_late_finish() -> None:
@@ -676,30 +727,36 @@ def test_session_subscription_preserves_reused_child_ancestry_after_late_finish(
         client.subscribe_session_notifications("old-parent") as old_subscription,
         client.subscribe_session_notifications("new-parent") as new_subscription,
     ):
-        client._handle_message({
-            "jsonrpc": "2.0",
-            "method": "subagent.started",
-            "params": {"parentSessionId": "old-parent", "childSessionId": "reused-child"},
-        })
+        client._handle_message(
+            {
+                "jsonrpc": "2.0",
+                "method": "subagent.started",
+                "params": {"parentSessionId": "old-parent", "childSessionId": "reused-child"},
+            }
+        )
         old_subscription.drain(old_seen.append)
         new_subscription.drain(new_seen.append)
         assert [notification.method for notification in old_seen] == ["subagent.started"]
         assert new_seen == []
 
-        client._handle_message({
-            "jsonrpc": "2.0",
-            "method": "subagent.started",
-            "params": {"parentSessionId": "new-parent", "childSessionId": "reused-child"},
-        })
+        client._handle_message(
+            {
+                "jsonrpc": "2.0",
+                "method": "subagent.started",
+                "params": {"parentSessionId": "new-parent", "childSessionId": "reused-child"},
+            }
+        )
         old_subscription.drain(old_seen.append)
         new_subscription.drain(new_seen.append)
         assert [notification.method for notification in new_seen] == ["subagent.started"]
 
-        client._handle_message({
-            "jsonrpc": "2.0",
-            "method": "subagent.finished",
-            "params": {"parentSessionId": "old-parent", "childSessionId": "reused-child"},
-        })
+        client._handle_message(
+            {
+                "jsonrpc": "2.0",
+                "method": "subagent.finished",
+                "params": {"parentSessionId": "old-parent", "childSessionId": "reused-child"},
+            }
+        )
         old_subscription.drain(old_seen.append)
         new_subscription.drain(new_seen.append)
         assert [notification.method for notification in old_seen] == [
@@ -708,11 +765,13 @@ def test_session_subscription_preserves_reused_child_ancestry_after_late_finish(
         ]
         assert [notification.method for notification in new_seen] == ["subagent.started"]
 
-        client._handle_message({
-            "jsonrpc": "2.0",
-            "method": "session.event",
-            "params": {"sessionId": "reused-child", "event": {"type": "assistant/message"}},
-        })
+        client._handle_message(
+            {
+                "jsonrpc": "2.0",
+                "method": "session.event",
+                "params": {"sessionId": "reused-child", "event": {"type": "assistant/message"}},
+            }
+        )
         old_subscription.drain(old_seen.append)
         new_subscription.drain(new_seen.append)
 
@@ -757,7 +816,9 @@ for line in sys.stdin:
         client.initialize(provider="deepseek-official", cwd="/workspace", model="dsagent")
         with (
             client.subscribe_notifications(broken_filter) as broken,
-            client.subscribe_notifications(lambda notification: notification.method == "tick") as healthy,
+            client.subscribe_notifications(
+                lambda notification: notification.method == "tick"
+            ) as healthy,
         ):
             client.notify("emit-first")
             with pytest.raises(RuntimeError, match="bad notification filter"):
@@ -1014,9 +1075,7 @@ def test_public_signatures_omit_unsupported_wire_parameters() -> None:
     assert {"dsh_bin", "profile", "patches", "dsh_home"} <= set(
         DeepSeekHarnessConfig.__dataclass_fields__
     )
-    assert {"dsh_bin", "profile", "patches", "dsh_home"} <= set(
-        HarnessConfig.__dataclass_fields__
-    )
+    assert {"dsh_bin", "profile", "patches", "dsh_home"} <= set(HarnessConfig.__dataclass_fields__)
     assert "initialize_timeout_seconds" in DeepSeekHarnessConfig.__dataclass_fields__
     assert "initialize_timeout_seconds" in HarnessConfig.__dataclass_fields__
     assert DeepSeekHarnessConfig().initialize_timeout_seconds == 30.0
@@ -1119,9 +1178,7 @@ with open(os.environ["SEEN"], "w") as seen:
         json.loads(line)
 
 
-def _install_fake_bundled_dsh(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def _install_fake_bundled_dsh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Install a fake runtime package that records dsh argv and serves lifecycle calls."""
     runtime = tmp_path / "dsh.py"
     runtime.write_text(
@@ -1171,13 +1228,17 @@ def test_client_default_launch_uses_bundled_dsh_sdk_profile_and_explicit_home(
     monkeypatch.setenv("DSH_HOME", str(tmp_path / "ambient-home"))
     monkeypatch.delenv("DSH_CORDIS_CONFIG", raising=False)
 
-    with HarnessClient(HarnessConfig(
-        profile="sdk",
-        patches=("sdk.patch.yml",),
-        dsh_home=str(home),
-        env={"ENV_DUMP": str(env_dump), "DSH_HOME": str(tmp_path / "env-home")},
-    )) as client:
-        init = client.initialize(provider="deepseek-official", cwd="/workspace", model="deepseek-v4-pro")
+    with HarnessClient(
+        HarnessConfig(
+            profile="sdk",
+            patches=("sdk.patch.yml",),
+            dsh_home=str(home),
+            env={"ENV_DUMP": str(env_dump), "DSH_HOME": str(tmp_path / "env-home")},
+        )
+    ) as client:
+        init = client.initialize(
+            provider="deepseek-official", cwd="/workspace", model="deepseek-v4-pro"
+        )
 
     assert init.serverInfo.name == "bundled-runtime"
     assert json.loads(env_dump.read_text()) == {
@@ -1224,7 +1285,9 @@ def test_client_reports_missing_bundled_runtime_dependency(monkeypatch: pytest.M
         HarnessClient(HarnessConfig(dsh_home="/explicit/home")).start()
 
 
-def test_runtime_stderr_lines_reach_the_runtime_logger(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+def test_runtime_stderr_lines_reach_the_runtime_logger(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
     script = tmp_path / "failing_runtime.py"
     script.write_text(
         """
@@ -1237,7 +1300,9 @@ sys.exit(1)
     )
 
     with caplog.at_level(logging.INFO, logger="deepseek_harness.runtime"):
-        with HarnessClient(HarnessConfig(request_timeout_seconds=2), _launch_args=(sys.executable, str(script))) as client:
+        with HarnessClient(
+            HarnessConfig(request_timeout_seconds=2), _launch_args=(sys.executable, str(script))
+        ) as client:
             pid = client._proc.pid
             with pytest.raises(Exception, match="fatal load failure"):
                 client.initialize(provider="deepseek-official", cwd="/workspace", model="dsagent")
@@ -1248,5 +1313,8 @@ sys.exit(1)
     records = [record for record in caplog.records if record.name == "deepseek_harness.runtime"]
     assert [(record.levelno, record.getMessage()) for record in records] == [
         (logging.INFO, f"dsh runtime[{pid}] stderr: dsh: fatal load failure: TypeError: boom"),
-        (logging.INFO, f"dsh runtime[{pid}] stderr:     at node:internal/deps/undici/undici:6933:28"),
+        (
+            logging.INFO,
+            f"dsh runtime[{pid}] stderr:     at node:internal/deps/undici/undici:6933:28",
+        ),
     ]

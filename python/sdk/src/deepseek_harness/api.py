@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Literal
+from typing import Any, Literal
 
 from .client import HarnessClient, HarnessConfig, UserQuestionHandler
 from .errors import SdkProtocolError
@@ -56,7 +57,9 @@ class RunResult:
 class _RunActivity:
     """Collect one input's root events and Session-tree notifications from its admission."""
 
-    def __init__(self, session_id: str, receipt_kind: Literal["prompt", "command"], receipt_id: str) -> None:
+    def __init__(
+        self, session_id: str, receipt_kind: Literal["prompt", "command"], receipt_id: str
+    ) -> None:
         self.session_id = session_id
         self.receipt_kind = receipt_kind
         self.receipt_id = receipt_id
@@ -65,21 +68,38 @@ class _RunActivity:
         self.events: list[JsonObject] = []
         self.notifications: list[Notification] = []
 
-    def record(self, notification: Notification, on_notification: Callable[[Notification], None] | None = None) -> bool:
+    def record(
+        self,
+        notification: Notification,
+        on_notification: Callable[[Notification], None] | None = None,
+    ) -> bool:
         if notification.method == "session.query.completed":
             return False
         if not self.received:
             if self.receipt_kind == "prompt":
                 if not _is_inbox_receipt(notification, self.session_id, self.receipt_id):
                     return False
-            elif not _is_command_event(notification, self.session_id, self.receipt_id, "command/run"):
+            elif not _is_command_event(
+                notification, self.session_id, self.receipt_id, "command/run"
+            ):
                 return False
             self.received = True
-        event = notification.payload.get("event") if (
-            notification.method == "session.event" and notification.payload.get("sessionId") == self.session_id
-        ) else None
-        if (self.receipt_kind == "command" and isinstance(event, dict) and event.get("type") == "command/done"
-                and isinstance(event.get("data"), dict) and event["data"].get("commandId") == self.receipt_id):
+        event = (
+            notification.payload.get("event")
+            if (
+                notification.method == "session.event"
+                and notification.payload.get("sessionId") == self.session_id
+            )
+            else None
+        )
+        event_data = event.get("data") if isinstance(event, dict) else None
+        if (
+            self.receipt_kind == "command"
+            and isinstance(event, dict)
+            and event.get("type") == "command/done"
+            and isinstance(event_data, dict)
+            and event_data.get("commandId") == self.receipt_id
+        ):
             self.command_done = True
         self.notifications.append(notification)
         if on_notification is not None:
@@ -91,11 +111,24 @@ class _RunActivity:
     def result(self, completed: JsonObject | None = None) -> RunResult:
         if completed is not None and not self.command_done:
             raise SdkProtocolError("Command completion is missing matching lifecycle events")
+        if completed is not None:
+            raw_final = completed["finalResponse"]
+            raw_reason = completed["finishReason"]
+            if not isinstance(raw_final, str) or (
+                raw_reason is not None and not isinstance(raw_reason, str)
+            ):
+                raise SdkProtocolError("Command completion fields must be strings")
+            final_text = raw_final
+            reason = raw_reason
+        else:
+            final_text = final_response(self.events)
+            reason = finish_reason(self.events)
         return RunResult(
             session_id=self.session_id,
-            final_response=completed["finalResponse"] if completed is not None else final_response(self.events),
-            finish_reason=completed["finishReason"] if completed is not None else finish_reason(self.events),
-            events=self.events, notifications=self.notifications,
+            final_response=final_text,
+            finish_reason=reason,
+            events=self.events,
+            notifications=self.notifications,
         )
 
 
@@ -112,13 +145,17 @@ class DeepSeekHarness:
         config: DeepSeekHarnessConfig | None = None,
         *,
         _launch_args: tuple[str, ...] | None = None,
-        **kwargs: object,
+        **kwargs: Any,
     ) -> None:
         if config is not None and kwargs:
             raise TypeError("pass either DeepSeekHarnessConfig or keyword options, not both")
         self.config = config or DeepSeekHarnessConfig(**kwargs)
         cwd = str(Path(self.config.cwd or Path.cwd()).resolve())
-        runtime_cwd = str(Path(self.config.runtime_cwd).resolve()) if self.config.runtime_cwd is not None else cwd
+        runtime_cwd = (
+            str(Path(self.config.runtime_cwd).resolve())
+            if self.config.runtime_cwd is not None
+            else cwd
+        )
         self._cwd = cwd
         env = dict(self.config.env)
         if self.config.base_url is not None:
@@ -143,7 +180,7 @@ class DeepSeekHarness:
         )
         self._initialized = False
 
-    def __enter__(self) -> "DeepSeekHarness":
+    def __enter__(self) -> DeepSeekHarness:
         self.start()
         return self
 
@@ -172,11 +209,13 @@ class DeepSeekHarness:
         self._client.close()
         self._initialized = False
 
-    def start_session(self, session_id: str | None = None) -> "Session":
+    def start_session(self, session_id: str | None = None) -> Session:
         self.start()
         return Session(self, session_id or f"session-{uuid.uuid4().hex}")
 
-    def resume_session(self, session_id: str, options: ResumeSessionOptions | None = None) -> "Session":
+    def resume_session(
+        self, session_id: str, options: ResumeSessionOptions | None = None
+    ) -> Session:
         """Restore persisted history without sending input.
 
         Omit options to retain saved permissions, or set options["permission_mode"] to a configured preset
@@ -196,7 +235,9 @@ class DeepSeekHarness:
         time_zone: str | None = None,
     ) -> RunResult:
         """Run input to completion on a fresh or named Session and return its RunResult."""
-        return self.start_session(session_id).run(input, on_notification=on_notification, time_zone=time_zone)
+        return self.start_session(session_id).run(
+            input, on_notification=on_notification, time_zone=time_zone
+        )
 
 
 class Session:
@@ -247,13 +288,24 @@ class Session:
                 while True:
                     notification = subscription.next()
                     payload = notification.payload
-                    if notification.method == "session.query.completed" and payload.get("sessionId") == self.id:
-                        if not isinstance(payload.get("commandId"), str) or not payload["commandId"]:
-                            raise SdkProtocolError("Invalid session.query.completed command identity")
+                    if (
+                        notification.method == "session.query.completed"
+                        and payload.get("sessionId") == self.id
+                    ):
+                        if (
+                            not isinstance(payload.get("commandId"), str)
+                            or not payload["commandId"]
+                        ):
+                            raise SdkProtocolError(
+                                "Invalid session.query.completed command identity"
+                            )
                         if payload["commandId"] != response.command_id:
                             continue
-                        if (not isinstance(payload.get("finalResponse"), str)
-                                or not isinstance(payload.get("finishReason"), str) or not payload["finishReason"]):
+                        if (
+                            not isinstance(payload.get("finalResponse"), str)
+                            or not isinstance(payload.get("finishReason"), str)
+                            or not payload["finishReason"]
+                        ):
                             raise SdkProtocolError("Invalid session.query.completed result")
                         # Failure completion can precede handler settlement; its lifecycle precedes the RPC response.
                         while not activity.command_done:
@@ -280,7 +332,10 @@ class Session:
 
 
 def _is_inbox_receipt(notification: Notification, session_id: str, message_id: str) -> bool:
-    if notification.method != "session.event" or notification.payload.get("sessionId") != session_id:
+    if (
+        notification.method != "session.event"
+        or notification.payload.get("sessionId") != session_id
+    ):
         return False
     event = notification.payload.get("event")
     if not isinstance(event, dict) or event.get("type") != "agent/inbox/spliced":
@@ -292,8 +347,13 @@ def _is_inbox_receipt(notification: Notification, session_id: str, message_id: s
     )
 
 
-def _is_command_event(notification: Notification, session_id: str, command_id: str, event_type: str) -> bool:
-    if notification.method != "session.event" or notification.payload.get("sessionId") != session_id:
+def _is_command_event(
+    notification: Notification, session_id: str, command_id: str, event_type: str
+) -> bool:
+    if (
+        notification.method != "session.event"
+        or notification.payload.get("sessionId") != session_id
+    ):
         return False
     event = notification.payload.get("event")
     if not isinstance(event, dict) or event.get("type") != event_type:
