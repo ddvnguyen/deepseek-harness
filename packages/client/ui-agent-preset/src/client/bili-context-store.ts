@@ -12,7 +12,7 @@ import type { Context as ClientContext } from '@deepseek-ai/cordis'
 // Type-only: pulls the ctx.sessions merge into this program.
 import type { SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
 // Type-only: pulls the `biliContext` projection merge into this program.
-import type {} from '@deepseek-ai/dsh-bili-session'
+import type {} from '@deepseek-ai/dsh-bili-session/types'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 
 /** Toggle snapshot. */

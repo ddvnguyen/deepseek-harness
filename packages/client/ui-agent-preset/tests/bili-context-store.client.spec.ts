@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 // Type-only: pulls the `biliContext` projection merge into this program.
-import type {} from '@deepseek-ai/dsh-bili-session'
+import type {} from '@deepseek-ai/dsh-bili-session/types'
 import { BiliContextSeatController } from '../src/client/bili-context-store.ts'
 
 type Summary = Pick<SessionSummary, 'id' | 'blank' | 'projectionValues'> & { readonly cwd: string | undefined }

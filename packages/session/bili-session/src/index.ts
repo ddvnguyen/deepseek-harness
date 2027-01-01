@@ -33,30 +33,11 @@ import type { ProjectionDefinition, ProjectionHandle } from '@deepseek-ai/dsh-se
 import type {} from '@deepseek-ai/dsh-tools'
 import { BILI_CONTEXT_TOOL_NAMES } from './tool-names.ts'
 
+export type * from './types.ts'
+
 declare module '@deepseek-ai/cordis' {
   interface Context {
     biliContext: BiliContextService
-  }
-}
-
-declare module '@deepseek-ai/dsh-session/types' {
-  interface SessionEventMap {
-    /**
-     * The bili-context selection chosen for this Session, committed while
-     * the Session is still blank. The last such event before the first turn
-     * wins; the fold defaults to `false` (off) with no event.
-     */
-    'bili-context/selected': {
-      /** Whether billion-context owns this Session's model traffic. */
-      enabled: boolean
-    }
-  }
-}
-
-declare module '@deepseek-ai/dsh-session-projection/types' {
-  interface SessionProjectionMap {
-    /** Effective bili selection for Session observations: the recorded choice, or the lane default while the Session is blank. */
-    biliContext: boolean
   }
 }
 
