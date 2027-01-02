@@ -3022,9 +3022,6 @@
   "packages/web/tool-web/src/search.ts": {
     "73cdb56510c9542adc3c6897552c2d893f6d787197292a104cc458a7e584c246": 1
   },
-  "packages/web/web-deepseek-api/src/transport.ts": {
-    "367dd0387cfd75b6792e1154e75aafee10ea30e07456e4eec4291eddd43932ee": 1
-  },
   "packages/web/web-deepseek-api/tests/credential-resolution.spec.ts": {
     "b16f851942f31ee3b0e3a9bb014eccfdaf20eec4dd371d3595bda9919036ef03": 1
   },

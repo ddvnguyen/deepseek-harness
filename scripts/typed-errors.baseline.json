@@ -6207,9 +6207,6 @@
   "packages/web/web-deepseek-api/src/index.ts": {
     "d315f2318f4ccdb5a3d3106754d814fce9785c12d16ff1a61a4b998291d5c09d": 1
   },
-  "packages/web/web-deepseek-api/src/transport.ts": {
-    "4f8d93df0b273d9b7fcd351688f098c8ef08f805dceabdd47201fb858dab6b92": 1
-  },
   "packages/web/web-fetch-http/src/index.ts": {
     "9570f0201743d3cf7eef805cf47dd68458fa3061aea4a717ade4c527b9d81058": 1,
     "aef5b89e6cb5f2ca33d469fa1611f162ea024695d8db907a3c445426ff27f0ba": 1,

@@ -42,6 +42,7 @@
     "@deepseek-ai/dsh-deepseek-auth": "workspace:*"
   },
   "dependencies": {
+    "@deepseek-ai/dsh-web-deepseek-transport": "workspace:*",
     "@deepseek-ai/schemastery": "workspace:~"
   },
   "devDependencies": {

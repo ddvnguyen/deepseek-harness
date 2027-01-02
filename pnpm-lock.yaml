@@ -24504,6 +24504,9 @@ importers:
 
   packages/web/web-deepseek-api:
     dependencies:
+      '@deepseek-ai/dsh-web-deepseek-transport':
+        specifier: workspace:*
+        version: link:../web-deepseek-transport
       '@deepseek-ai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
@@ -24569,6 +24572,18 @@ importers:
         specifier: workspace:*
         version: link:../web
 
+  packages/web/web-deepseek-transport:
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@deepseek-ai/dsh-deepseek-auth':
+        specifier: workspace:*
+        version: link:../../account/deepseek-auth
+      '@deepseek-ai/dsh-web':
+        specifier: workspace:*
+        version: link:../web
+
   packages/web/web-fetch-http:
     dependencies:
       '@deepseek-ai/schemastery':
@@ -24593,6 +24608,9 @@ importers:
 
   packages/web/web-search-deepseek:
     dependencies:
+      '@deepseek-ai/dsh-web-deepseek-transport':
+        specifier: workspace:*
+        version: link:../web-deepseek-transport
       '@deepseek-ai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery

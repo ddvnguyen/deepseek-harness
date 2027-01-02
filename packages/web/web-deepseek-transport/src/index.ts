@@ -1,8 +1,7 @@
 /**
- * Authentication and redirect-rejecting transport shared by the Search and
- * Fetch API providers in this package
- * ([rationale](../../../../.agents/notes/archived/feature/2026-10-15-deepseek-search-fetch-api.md)).
- * @module @deepseek-ai/dsh-web-deepseek-api/transport
+ * Shared authentication and redirect-rejecting HTTP transport for DeepSeek web
+ * provider plugins (`dsh-web-deepseek-api` and `dsh-web-search-deepseek`).
+ * @module @deepseek-ai/dsh-web-deepseek-transport
  */
 import type { DeepSeekAuthCandidate, DeepSeekAuthKind, DeepSeekAuthorization } from '@deepseek-ai/dsh-deepseek-auth'
 import { WebError } from '@deepseek-ai/dsh-web'
@@ -49,8 +48,29 @@ export interface DeepSeekWebGuidance {
   apiKeyEnvField: string
 }
 
-/** One fully resolved web API request. */
-interface DeepSeekWebRequest<T> {
+/**
+ * The credential one request sends, tagged by its kind: the fields the transport reads of an authorization
+ * `ctx.deepseekAuth` releases. `reject` invalidates a sent account sign-in, and `revoked` ends the request at
+ * withdrawal or sign-out.
+ */
+export type DeepSeekWebTransportAuth = Pick<DeepSeekAuthorization, 'kind' | 'headers' | 'reject' | 'revoked'>
+
+/** Provider-specific error text and recovery builders for {@link sendDeepSeekWebRequest}. */
+export interface DeepSeekWebDispatchMessages {
+  /** Message for caller-initiated abort (`WEB_ABORTED`). */
+  aborted: string
+  /** Prefix before `: ${error}` when `fetch()` throws a non-abort error. */
+  requestFailed: string
+  /** Build the `WEB_PROVIDER_ERROR` when the credential is withdrawn mid-request. */
+  withdrawn: (kind: DeepSeekAuthKind, cause: unknown) => WebError
+  /** Build the `WEB_PROVIDER_ERROR` when HTTP 401 rejects an account credential. */
+  accountRejected: (message: string) => WebError
+  /** Build the `WEB_PROVIDER_ERROR` for failures after dispatch begins. */
+  endpointError: (endpoint: string, message: string, cause?: unknown) => WebError
+}
+
+/** One fully resolved web API request sent via {@link dispatchDeepSeekWeb}. */
+export interface DeepSeekWebRequest<T> {
   /** JSON request body. */
   body: object
   /** Protocol headers without credentials. */
@@ -63,6 +83,26 @@ interface DeepSeekWebRequest<T> {
   recordRequest?: (endpoint: string) => void
   /** Wait for permission to send after credentials resolve; a rejection prevents dispatch. */
   waitToSend?: (signal?: AbortSignal) => Promise<void>
+}
+
+/** Inputs for sending one already-authorized DeepSeek web HTTP request. */
+export interface DeepSeekWebSendInput<T> {
+  /** Absolute endpoint URL to POST to. */
+  endpoint: string
+  /** Released credential headers and optional invalidation/revocation hooks. */
+  auth: DeepSeekWebTransportAuth
+  /** JSON request body. */
+  body: object
+  /** Protocol headers without credentials. */
+  headers?: Readonly<Record<string, string>>
+  /** Validate and project the parsed JSON response. */
+  decode: (payload: unknown) => T
+  /** Provider-specific error wording and recovery guidance. */
+  messages: DeepSeekWebDispatchMessages
+  /** Optional override for extracting a detail message from a parsed non-OK JSON object. */
+  extractErrorDetail?: (parsed: Record<string, unknown>) => unknown
+  /** Caller cancellation signal. */
+  signal?: AbortSignal
 }
 
 /**
@@ -120,11 +160,38 @@ export async function dispatchDeepSeekWeb<T>(
   const auth = await authorize(options, signal)
   const { endpoint } = auth
   await request.waitToSend?.(signal)
-  throwIfSearchAborted(signal)
+  throwIfAborted(signal)
   recordRequest?.(endpoint)
-  throwIfSearchAborted(signal)
+  throwIfAborted(signal)
+  return await sendDeepSeekWebRequest({
+    endpoint,
+    auth,
+    body,
+    ...request.headers === undefined ? {} : { headers: request.headers },
+    decode: (payload) => {
+      throwIfAborted(signal)
+      return decode(payload)
+    },
+    messages: {
+      aborted: 'DeepSeek web request aborted',
+      requestFailed: 'DeepSeek web request failed',
+      withdrawn: credentialWithdrawnError,
+      accountRejected: accountRejectedError,
+      endpointError: (ep, message, cause) => searchEndpointError(guidance, ep, message, cause),
+    },
+    ...signal === undefined ? {} : { signal },
+  })
+}
+
+/**
+ * Send one already-authorized POST request with `redirect: 'error'`, composed caller/revocation cancellation,
+ * HTTP error extraction, and account 401 invalidation.
+ * @param input - Endpoint, authorization, payload, decoder, error messages, and cancellation signal.
+ * @returns The validated provider result.
+ */
+export async function sendDeepSeekWebRequest<T>(input: DeepSeekWebSendInput<T>): Promise<T> {
+  const { endpoint, auth, body, headers, decode, messages, signal } = input
   let response: Response
-  /* jscpd:ignore-start */
   const live = requestSignal(signal, auth.revoked)
   /**
    * The failure of an interrupted request: the caller's cancellation first, then the withdrawal of the sent credential.
@@ -132,9 +199,9 @@ export async function dispatchDeepSeekWeb<T>(
    * @returns the failure to report, or undefined when `error` is no interruption.
    */
   const interrupted = (error: unknown): WebError | undefined => {
-    if (signal?.aborted === true) return searchAborted(signal, error)
-    if (auth.revoked?.aborted === true) return credentialWithdrawnError(auth.kind, error)
-    return isAbortError(error) ? searchAborted(signal, error) : undefined
+    if (signal?.aborted === true) return searchAborted(signal, error, messages.aborted)
+    if (auth.revoked?.aborted === true) return messages.withdrawn(auth.kind, error)
+    return isAbortError(error) ? searchAborted(signal, error, messages.aborted) : undefined
   }
   try {
     response = await fetch(endpoint, {
@@ -142,7 +209,7 @@ export async function dispatchDeepSeekWeb<T>(
       redirect: 'error',
       headers: {
         ...auth.headers,
-        ...request.headers,
+        ...headers,
         'content-type': 'application/json',
         'accept': 'application/json',
         'user-agent': USER_AGENT,
@@ -151,10 +218,9 @@ export async function dispatchDeepSeekWeb<T>(
       ...live !== undefined ? { signal: live } : {},
     })
   } catch (error: unknown) {
-    throw interrupted(error) ?? searchEndpointError(
-      guidance,
+    throw interrupted(error) ?? messages.endpointError(
       endpoint,
-      `DeepSeek web request failed: ${String(error)}`,
+      `${messages.requestFailed}: ${String(error)}`,
       error,
     )
   }
@@ -166,8 +232,7 @@ export async function dispatchDeepSeekWeb<T>(
     try {
       const parsed: unknown = await response.json()
       if (isRecord(parsed)) {
-        const detail = typeof parsed.error === 'string' ? parsed.error
-          : isRecord(parsed.error) ? parsed.error.message : parsed.message
+        const detail = (input.extractErrorDetail ?? defaultErrorDetail)(parsed)
         if (typeof detail === 'string' && detail.length > 0) message += `: ${detail}`
       }
     } catch (error: unknown) {
@@ -186,16 +251,14 @@ export async function dispatchDeepSeekWeb<T>(
       catch (_invalidationFailed) { /* The HTTP rejection stays the reported failure when the invalidation itself fails. */ }
       // The account service released its credential only for its inference origin, so the endpoint is not what the
       // user must change.
-      if (auth.kind === 'account') throw aborted ?? accountRejectedError(message)
+      if (auth.kind === 'account') throw aborted ?? messages.accountRejected(message)
     }
     if (aborted !== undefined) throw aborted
-    throw searchEndpointError(guidance, endpoint, message)
+    throw messages.endpointError(endpoint, message)
   }
-  /* jscpd:ignore-end */
 
   try {
     const payload: unknown = await response.json()
-    throwIfSearchAborted(signal)
     return decode(payload)
   } catch (error: unknown) {
     const stopped = interrupted(error)
@@ -203,8 +266,15 @@ export async function dispatchDeepSeekWeb<T>(
     const message = error instanceof WebError
       ? error.message
       : `DeepSeek returned an unprocessable response body: ${String(error)}`
-    throw searchEndpointError(guidance, endpoint, message, error)
+    throw messages.endpointError(endpoint, message, error)
   }
+}
+
+/** Default error detail extraction for Search/Fetch API responses (does not fall back past an error object). */
+function defaultErrorDetail(parsed: Record<string, unknown>): unknown {
+  if (typeof parsed.error === 'string') return parsed.error
+  if (isRecord(parsed.error)) return parsed.error.message
+  return parsed.message
 }
 
 /**
@@ -283,9 +353,9 @@ function searchEndpointError(
  *   fails, `WEB_ABORTED` on cancellation, and `WEB_PROVIDER_CREDENTIAL_MISSING` when no source is present.
  */
 async function authorize(auth: DeepSeekWebAuth, signal?: AbortSignal): Promise<DeepSeekAuthorization> {
-  throwIfSearchAborted(signal)
+  throwIfAborted(signal)
   for (const source of auth.sources) {
-    throwIfSearchAborted(signal)
+    throwIfAborted(signal)
     if (source.kind === 'misconfigured') throw new WebError(source.message, 'WEB_PROVIDER_MISCONFIGURED')
     const authorization = await resolveCredential(() => source.resolve(signal), signal)
     if (authorization !== undefined) return authorization
@@ -296,23 +366,29 @@ async function authorize(auth: DeepSeekWebAuth, signal?: AbortSignal): Promise<D
   )
 }
 
-/* jscpd:ignore-start */
 /**
- * Run one credential resolver under the search's cancellation signal. An
- * already-cancelled search never starts the resolver.
+ * Run one credential resolver under the caller's cancellation signal. An
+ * already-cancelled operation never starts the resolver.
  * @param resolve - the resolver; a synchronous throw is mapped like a rejection.
- * @param signal - abort signal for the surrounding search.
- * @returns the resolved credential, or undefined when the resolver supplied none.
+ * @param signal - abort signal for the surrounding operation.
+ * @param messages - optional error wording overrides.
+ * @returns the resolved credential.
  * @throws {@link WebError} `WEB_ABORTED` on cancellation, `WEB_PROVIDER_ERROR` when the resolver fails.
  */
-async function resolveCredential<T>(resolve: () => Promise<T>, signal?: AbortSignal): Promise<T> {
-  throwIfSearchAborted(signal)
+export async function resolveCredential<T>(
+  resolve: () => Promise<T>,
+  signal?: AbortSignal,
+  messages?: { aborted?: string; credentialFailed?: string },
+): Promise<T> {
+  const abortedMessage = messages?.aborted ?? 'DeepSeek web request aborted'
+  const failedPrefix = messages?.credentialFailed ?? 'DeepSeek web credential resolution failed'
+  throwIfAborted(signal, abortedMessage)
   try {
-    return await abortable(resolve(), signal)
+    return await abortable(resolve(), signal, abortedMessage)
   } catch (error: unknown) {
-    if (signal?.aborted === true || isAbortError(error)) throw searchAborted(signal, error)
+    if (signal?.aborted === true || isAbortError(error)) throw searchAborted(signal, error, abortedMessage)
     throw new WebError(
-      `DeepSeek web credential resolution failed: ${String(error)}`,
+      `${failedPrefix}: ${String(error)}`,
       'WEB_PROVIDER_ERROR',
       { cause: error },
     )
@@ -324,16 +400,16 @@ async function resolveCredential<T>(resolve: () => Promise<T>, signal?: AbortSig
  * attached settlement handlers keep observing an uncooperative operation after
  * abort so a later rejection cannot become unhandled.
  */
-function abortable<T>(operation: Promise<T>, signal?: AbortSignal): Promise<T> {
+function abortable<T>(operation: Promise<T>, signal: AbortSignal | undefined, abortedMessage: string): Promise<T> {
   if (signal === undefined) return operation
   if (signal.aborted) {
     // The operation began before this check and can still reject: a credential read that cancels its caller, then
     // fails. Observing it keeps that rejection from being unhandled.
     void operation.catch(() => {})
-    return Promise.reject(searchAborted(signal))
+    return Promise.reject(searchAborted(signal, undefined, abortedMessage))
   }
   return new Promise<T>((resolve, reject) => {
-    const onAbort = (): void => { reject(searchAborted(signal)) }
+    const onAbort = (): void => { reject(searchAborted(signal, undefined, abortedMessage)) }
     signal.addEventListener('abort', onAbort, { once: true })
     void operation.then(
       (value) => {
@@ -342,25 +418,35 @@ function abortable<T>(operation: Promise<T>, signal?: AbortSignal): Promise<T> {
       },
       (error: unknown) => {
         signal.removeEventListener('abort', onAbort)
-        reject(error instanceof Error ? error : new Error(String(error), { cause: error }))
+        const wrapped = error instanceof Error
+          ? error
+          : /* plain-error: mapped to WebError by resolveCredential. */ new Error(String(error), { cause: error })
+        reject(wrapped)
       },
     )
   })
 }
 
-/** Throw the provider's stable cancellation error when the caller already aborted. */
-function throwIfSearchAborted(signal?: AbortSignal): void {
-  if (signal?.aborted === true) throw searchAborted(signal)
+/**
+ * Throw the provider's stable cancellation error when the caller already aborted.
+ * @param signal - caller cancellation signal.
+ * @param message - optional override for the `WEB_ABORTED` error message.
+ */
+export function throwIfAborted(signal?: AbortSignal, message?: string): void {
+  if (signal?.aborted === true) throw searchAborted(signal, undefined, message)
 }
 
 /**
  * Build the provider's stable cancellation error while retaining the caller's reason.
  * @param signal - the aborted caller signal; its reason becomes the cause.
  * @param fallback - the cause when the signal has not aborted, such as a fetch `AbortError`.
+ * @param message - optional override for the `WEB_ABORTED` error message.
  * @returns a `WEB_ABORTED` error.
  */
-export function searchAborted(signal?: AbortSignal, fallback?: unknown): WebError {
-  return new WebError('DeepSeek web request aborted', 'WEB_ABORTED', {
+export function searchAborted(
+  signal?: AbortSignal, fallback?: unknown, message = 'DeepSeek web request aborted',
+): WebError {
+  return new WebError(message, 'WEB_ABORTED', {
     cause: signal?.aborted === true ? signal.reason : fallback,
   })
 }
@@ -369,4 +455,3 @@ export function searchAborted(signal?: AbortSignal, fallback?: unknown): WebErro
 function isAbortError(error: unknown): boolean {
   return error instanceof DOMException && error.name === 'AbortError'
 }
-/* jscpd:ignore-end */

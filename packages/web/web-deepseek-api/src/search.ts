@@ -7,7 +7,7 @@ import type { WebSearchProvider, WebSearchRequest, WebSearchResult } from '@deep
 import {
   dispatchDeepSeekWeb, hasDeepSeekWebCredential, invalidResponse, isRecord, searchAborted,
   type DeepSeekWebAuth, type DeepSeekWebGuidance,
-} from './transport.ts'
+} from '@deepseek-ai/dsh-web-deepseek-transport'
 
 /** Stable id the Search API provider registers under in the search registry. */
 export const DEEPSEEK_SEARCH_API_PROVIDER_ID = 'deepseek-search-api'

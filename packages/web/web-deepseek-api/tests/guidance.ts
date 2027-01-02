@@ -1,5 +1,5 @@
 /** Endpoint guidance values for provider tests that construct a provider or a request directly. */
-import type { DeepSeekWebGuidance } from '../src/transport.ts'
+import type { DeepSeekWebGuidance } from '@deepseek-ai/dsh-web-deepseek-transport'
 
 /**
  * Guidance of an operation whose capability uses its own base URL and key.

@@ -115,6 +115,7 @@ const PACKAGE_LIBRARIES: Readonly<Record<string, string>> = {
   'packages/util/timeout': 'Zero-dependency timeout utility.',
   'packages/util/values': 'Stateless lossless-JSON and immutable-value helpers.',
   'packages/util/workspace-path': 'Zero-dependency Workspace path formatter.',
+  'packages/web/web-deepseek-transport': 'Shared DeepSeek web authentication and redirect-rejecting HTTP transport library; no plugin entry.',
 }
 
 function readFrontmatter(file: string): Record<string, unknown> {
