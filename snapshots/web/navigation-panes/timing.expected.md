@@ -1,7 +1,7 @@
 - tabpanel "Timing":
   - term: Started
   - definition:
-    - button "2026-01-01 {{clock}}"
+    - button "01/01 {{clock}}"
   - term: Total duration
   - definition: {{duration}}
   - term: TTFT

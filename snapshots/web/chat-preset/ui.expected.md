@@ -1,6 +1,6 @@
 - banner:
   - navigation "Session hierarchy": Reply exactly CHAT_PRESET_REQUEST_OK and
-  - text: Chat mode
+  - text: Chat mode bili off
   - button "Session panel"
   - button "More actions"
   - button "Open right sidebar"

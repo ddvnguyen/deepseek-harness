@@ -9,8 +9,8 @@
   en: 1387c4505dde2faf
   zh: 48570fa1c13d6910
 /session-persistence-event-catalog/persistence-type-fingerprints:
-  en: e0ea4fce4bd200d3
-  zh: 0e9fe13c3c8106ae
+  en: 8c96a138d0ee5f22
+  zh: 1c58ea767892027c
 /session-persistence-event-catalog/event-envelope:
   en: dca22aee6198fb9f
   zh: af68e3e4c44ee5c7
@@ -56,6 +56,12 @@
 /session-persistence-event-catalog/events/assistant/assistant-message-surface:
   en: e05b74e7e78af78d
   zh: 8657036fc1f551f1
+/session-persistence-event-catalog/events/bili-context:
+  en: 5b701ffced721dd4
+  zh: 5b701ffced721dd4
+/session-persistence-event-catalog/events/bili-context/bili-context-selected-log-only:
+  en: 6ec9d370a130e63c
+  zh: 34fcd030f8c15ec6
 /session-persistence-event-catalog/events/command:
   en: 2cecb5b0ee955732
   zh: 2cecb5b0ee955732
@@ -390,8 +396,11 @@
   en: 78cdcbc1f9150822
   zh: 78cdcbc1f9150822
 /session-persistence-event-catalog/resolved-persistence-types/at:
-  en: e9c7351a4bef61c2
-  zh: e9c7351a4bef61c2
+  en: 21d56d70bdda6a1a
+  zh: 21d56d70bdda6a1a
+/session-persistence-event-catalog/resolved-persistence-types/bili-context-selected:
+  en: c550342a2a2394db
+  zh: c550342a2a2394db
 /session-persistence-event-catalog/resolved-persistence-types/block:
   en: e63bdf41a006d2bd
   zh: e63bdf41a006d2bd
@@ -1605,8 +1614,8 @@
   en: 00f27d34864c984a
   zh: 2d4b4572f028c110
 /session-persistence-event-catalog/resolved-persistence-types/enabled:
-  en: 0885e0f63b0eccf6
-  zh: c5f51991024cc5db
+  en: be5aa098747d5e74
+  zh: a8f53389dd96e95f
 /session-persistence-event-catalog/resolved-persistence-types/end-start:
   en: bae880b7ba645081
   zh: 2485fea3e1be187c
@@ -2196,8 +2205,11 @@
   en: e6aa680d7a1b8319
   zh: 3427927596a9af3f
 /session-persistence-event-catalog/resolved-persistence-types/type-assistant-message:
-  en: 48e3dc20293a717e
-  zh: 0f4143968aa14211
+  en: 8bc6014195a1a532
+  zh: 2f79a03080d652b4
+/session-persistence-event-catalog/resolved-persistence-types/type-bili-context-selected:
+  en: bcb69dbe37e7aaf5
+  zh: 53f17798d4806f42
 /session-persistence-event-catalog/resolved-persistence-types/type-block-end:
   en: 68628cc6946abf59
   zh: a6367d7c45f04260

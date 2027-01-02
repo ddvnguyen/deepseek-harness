@@ -1,5 +1,6 @@
 - banner:
   - navigation "Session hierarchy": Markdown image policy
+  - text: bili off
   - button "Session panel"
   - button "More actions"
   - button "Open right sidebar"

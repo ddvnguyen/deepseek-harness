@@ -9,7 +9,11 @@ import css from './SidebarRight.module.css'
 
 /** Root-only retained Session targets, their committed mount lifetimes, and the frame width rule. */
 export interface RightbarRootInjected {
-  readonly hooks: { readonly views: HostObservable<readonly SidebarSessionViewSnapshot[]> }
+  readonly hooks: {
+    readonly views: HostObservable<readonly SidebarSessionViewSnapshot[]>
+    /** The global `main` panels a plugin hosts the column beside. */
+    readonly hostedPanels: HostObservable<ReadonlySet<string>>
+  }
   readonly mountView: (reference: SessionReference) => () => void
   /**
    * Record whether the frame width the column renders at presents an expanded panel fullscreen automatically.
@@ -38,11 +42,18 @@ function SessionView({ view, visible, SessionProvider, renderSlot, mountView, wi
 
 /**
  * Keep independent Session subtrees and hide those outside the selected Conversation.
+ *
+ * The column is visible while the Conversation fills the main column, and while
+ * a global panel that hosts it does: a plugin opts a panel in through
+ * `ctx.sidebarRight.hostPanel`, and both this gate and the service's on-screen
+ * Session read that one set.
  * @param props - frame geometry, view targets and the authorized Session renderer.
  * @returns the foreground and retained background Sidebars.
  */
-export function RightbarRoot({ usePanelInfo, useViews, reportAutoFullscreen, ...props }: RootProps) {
-  const visible = usePanelInfo(info => info.activePanelId === null)
+export function RightbarRoot({ usePanelInfo, useViews, useHostedPanels, reportAutoFullscreen, ...props }: RootProps) {
+  const activePanelId = usePanelInfo(info => info.activePanelId)
+  const hostedPanels = useHostedPanels(value => value)
+  const visible = activePanelId === null || hostedPanels.has(activePanelId)
   const views = useViews(value => value)
   // Reported here, not by a seat: the column renders at every frame width, with or without a Session.
   const autoFullscreen = isAutoFullscreen(props.viewportWidth)

@@ -114,6 +114,8 @@ kind: "package-reference"
 
 `compaction/*` 事件通过 declaration merging 扩展 `SessionEventMap`（可合并扩展）——它们是会话事件，不是 Cordis `Events`，且都仅写入日志。生成的[持久化日志事件目录](../../../docs/persistence-catalog.zh.md)拥有每个事件的 payload；`compaction/prune` 记录了与工具结果修剪器共享的影子价格协议。
 
+`compaction/veto` 是 Cordis waterfall，并非会话事件。监听器为某会话返回 `true`，请求后端跳过原生压缩；或调用 `next()` 委托。回退值是 `false`：没有监听器否决时，遵循该钩子的后端照常压缩。
+
 </details>
 
 -----

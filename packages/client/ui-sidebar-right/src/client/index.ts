@@ -112,13 +112,6 @@ export function apply(ctx: ClientContext): void {
   const t = ctx.locale.bind(NS)
   const tabs = new SidebarRightTabRegistry(ctx)
   const views = new SidebarSessionViews(ctx.sessions)
-  ctx.effect(() => {
-    const current = ctx.uiSession.adapter.current
-    const sync = (): void => { views.select(current.getSnapshot().key as SessionId | undefined) }
-    const unsubscribe = current.subscribe(sync)
-    sync()
-    return () => { unsubscribe(); views.dispose() }
-  }, 'ui-sidebar-right: retained Session views')
   const layout: ILayout = ctx.layout
   // The automatic fullscreen rule as the right column last rendered it: the
   // frame hands the column its width as an owner prop at every width, with or
@@ -160,8 +153,38 @@ export function apply(ctx: ClientContext): void {
     children: { 'sidebar.right.tab.menu.item': { kind: 'list', scope: 'session' } },
     inject: () => ({ hooks: { views: views.source } }),
   }, TabMenuContent)), 'sidebar: menu extensions')
-  // Publish the selected Session's panel state before React restores its reading position. Install the
-  // new column widths without animation. Report no panel if its registration has retired.
+  // Which Session the column shows: the selected one while the Conversation
+  // fills the main column, and the Session a plugin named for it while its own
+  // panel does. Both are read together so a panel switch, a host, and a new
+  // name each settle in one pass; naming a Session reaches the render targets
+  // and the on-screen Session from this one place.
+  const hostedColumn = (): boolean => {
+    const activePanelId = layout.panelInfo.getSnapshot().activePanelId
+    return activePanelId !== null && controller.hostedPanels.getSnapshot().has(activePanelId)
+  }
+  ctx.effect(() => {
+    const current = ctx.uiSession.adapter.current
+    const sync = (): void => {
+      const named = hostedColumn() ? controller.hostedSession.getSnapshot() : undefined
+      views.select((named ?? current.getSnapshot().key) as SessionId | undefined)
+    }
+    const unsubscribe = current.subscribe(sync)
+    const unsubscribePanel = layout.panelInfo.subscribe(sync)
+    const unsubscribeHosted = controller.hostedPanels.subscribe(sync)
+    const unsubscribeNamed = controller.hostedSession.subscribe(sync)
+    sync()
+    return () => {
+      unsubscribe()
+      unsubscribePanel()
+      unsubscribeHosted()
+      unsubscribeNamed()
+      views.dispose()
+    }
+  }, 'ui-sidebar-right: retained Session views')
+  // Publish the on-screen Session's panel state before React restores its reading position. The Session
+  // is the selected one while the Conversation fills the main column, or while a global panel that hosts
+  // the column fills it. Install the new column widths without animation. Report no panel if its
+  // registration has retired.
   ctx.effect(() => {
     const drawn = (name: 'rightbar' | 'rightbar.session'): boolean =>
       ctx.slots.entries(name).length === 0 || ctx.slots.entriesOfSlot(name).length > 0
@@ -173,14 +196,19 @@ export function apply(ctx: ClientContext): void {
     }
     const sync = (): void => {
       const selected = views.source.getSnapshot().find(view => view.selected)
-      present(layout.panelInfo.getSnapshot().activePanelId === null ? selected?.sessionId : undefined)
+      const activePanelId = layout.panelInfo.getSnapshot().activePanelId
+      present(activePanelId === null || controller.hostedPanels.getSnapshot().has(activePanelId)
+        ? selected?.sessionId
+        : undefined)
     }
     const unsubscribeViews = views.source.subscribe(sync)
     const unsubscribePanel = layout.panelInfo.subscribe(sync)
+    const unsubscribeHosted = controller.hostedPanels.subscribe(sync)
     sync()
     return () => {
       unsubscribeViews()
       unsubscribePanel()
+      unsubscribeHosted()
       present(undefined)
     }
   }, 'ui-sidebar-right: on-screen Session')
@@ -242,7 +270,7 @@ export function apply(ctx: ClientContext): void {
         name: 'rightbar',
         children: { 'rightbar.session': { kind: 'single', scope: 'session' } },
         inject: (): RightbarRootInjected => ({
-          hooks: { views: views.source },
+          hooks: { views: views.source, hostedPanels: controller.hostedPanels },
           mountView: reference => views.mount(reference),
           reportAutoFullscreen: (value) => { autoFullscreen = value },
         }),

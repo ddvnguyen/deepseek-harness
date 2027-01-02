@@ -16,7 +16,16 @@ interface Leaf { name?: string; disabled: unknown }
 
 /** The preset declaration rows of one composition, by row id. */
 function declarations(rows: readonly Row[]): Map<string, unknown> {
-  return new Map(rows.filter(row => row.name === PRESET).map(row => [row.id!, literal(row)]))
+  return new Map(rows.filter(row => row.name === PRESET).map(row => [row.id!, withoutEmptyInject(literal(row))]))
+}
+
+/**
+ * Drop an empty row `inject`, which adds no dependency and so equals none. The Web bundle writes `inject: []` on
+ * each preset to clear the billion-context gate inject, and the SDK never composes that gate.
+ */
+function withoutEmptyInject(row: unknown): unknown {
+  const { inject, ...rest } = row as { inject?: unknown }
+  return Array.isArray(inject) && inject.length === 0 ? rest : row
 }
 
 /**

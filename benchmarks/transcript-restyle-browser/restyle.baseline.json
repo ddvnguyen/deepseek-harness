@@ -95,6 +95,11 @@
         "of": 132,
         "cause": "ui-model-selection/src/client/ModelSelect.module.css: the model trigger icon follows the compact state of the composer controls"
       },
+      "conversation header": {
+        "count": 2,
+        "of": 98,
+        "cause": "ui-agent-preset/src/client/AgentPresetLabel.module.css: `@container (max-width: 540px)` evaluates `.biliBadge` when the header width changes; ui-session-panel/src/client/SessionPanelToggle.tsx: `.track` restyles through an inherited or inline change"
+      },
       "conversation shell": {
         "count": 2,
         "of": 32,
@@ -252,6 +257,7 @@
     "rules": {
       "ui-chat/src/client/chat/ChatView.module.css .asideSlot:has([data-session-panel-moving])": "the slot inherits the changed `--dsh-chat-content-width` and evaluates its rules again; it searches every descendant",
       "ui-conversation/src/client/skeleton/ConversationRoot.module.css .header:where(:not(:has(.tabs)))": "any change inside the header evaluates it",
+      "ui-primitives/src/client/Tooltip.module.css .bubble[data-has-shortcut]:not(:has(.label))": "the bubble element checks `:has(.label)` when a tooltip with a shortcut is evaluated during Sidebar open",
       "ui-primitives/src/client/markdown/MarkdownText.module.css .compact .md-code-block > div:has(> [data-code-block-banner])": "the only key of its subject is the tag `div`: after each layout Chromium styles the custom scrollbar of a scrolling `div` and evaluates it there; it searches children only",
       "ui-primitives/src/client/useRetryMenu.module.css button:disabled:has(.feedback)": "the only key of its subject is the tag `button`, so every restyled button evaluates it; it searches a disabled one"
     }
