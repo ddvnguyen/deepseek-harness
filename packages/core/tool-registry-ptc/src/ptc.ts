@@ -19,7 +19,7 @@ import { errorMessage } from '@deepseek-ai/dsh-error'
 import type { ContentBlock, MessageId, ToolCallId, ToolSchema } from '@deepseek-ai/dsh-llm'
 import { PtcImage, PtcInspectableValue } from '@deepseek-ai/dsh-ptc-runtime'
 import type { PtcJsonValue, PtcOutput } from '@deepseek-ai/dsh-ptc-runtime'
-import type { PtcBindingFunction, PtcRunResult, PtcRunSandbox, PtcRuntime } from '@deepseek-ai/dsh-ptc-runtime'
+import type { PtcBindingFunction, PtcBindingNamespace, PtcRunResult, PtcRunSandbox, PtcRuntime } from '@deepseek-ai/dsh-ptc-runtime'
 import type {} from '@deepseek-ai/dsh-exec-host'
 import { approveEscalation, ESCALATION_SCHEMA_FIELDS, validateEscalationArgs, WIDER_MODES } from '@deepseek-ai/dsh-sandbox'
 import type { EscalationHost, EscalationRequest, SandboxExecutionPolicy } from '@deepseek-ai/dsh-sandbox'
@@ -34,6 +34,7 @@ import {
 import type { ToolExecutionPipeline } from '@deepseek-ai/dsh-tools/pipeline'
 import { scopeTarget } from '@deepseek-ai/dsh-scope'
 import { WorkspaceRootChanged, type PtcCalls } from './ptc-calls.ts'
+import { codemodeCatalog, createCodemodeBindings } from './codemode.ts'
 import { CodeRunFailedError, ToolCallLimitExceededError } from './errors.ts'
 import { substituteProgramImages } from './program-images.ts'
 import type { Config } from './config.ts'
@@ -307,6 +308,26 @@ function resolveSandboxPolicy(ctx: Context, exec: ToolRunContext, includeParent:
 }
 
 /**
+ * Read one MCP server's attributed instructions for codemode
+ * `describeNamespace`, resolved through the same system-prompt assembly the
+ * model sees (`mcp:<server>` section). Best-effort: assembly failures or a
+ * missing section resolve to an empty string rather than failing the discovery
+ * call — the tool list is the authoritative payload.
+ * @param ctx - executor context owning the prompt service.
+ * @param server - the MCP server namespace (the `mcp__<server>__` infix).
+ * @param agent - the calling agent, when the program runs on one's behalf.
+ * @returns the server instructions text, or `''` when none are active.
+ */
+async function resolveCodemodeInstructions(ctx: Context, server: string, agent?: ToolRunContext['agent']): Promise<string> {
+  try {
+    const assembly = await ctx.systemPrompt.assemble(agent === undefined ? {} : { scope: agent })
+    return assembly.sections.find(entry => entry.name === `mcp:${server}`)?.text ?? ''
+  } catch {
+    return ''
+  }
+}
+
+/**
  * Build a program transport using the shared nested-call scheduler.
  * @param ctx - registry context owning policy listeners and active program cleanup.
  * @param executor - shared invocation pipeline for nested calls.
@@ -318,7 +339,7 @@ function resolveSandboxPolicy(ctx: Context, exec: ToolRunContext, includeParent:
 export function createRunCodeTransport(
   ctx: Context,
   executor: ToolExecutionPipeline,
-  config: Config,
+  config: Pick<Config, 'maxSubCallsPerMinute' | 'maxParallelSubCalls'> & Partial<Pick<Config, 'presentation'>>,
   calls: PtcCalls,
   entry: ProgramEntrySpec,
 ): ToolDefinition {
@@ -778,6 +799,21 @@ export function createRunCodeTransport(
         for (const schema of schemas) {
           Object.defineProperty(functions, schema.name, { enumerable: true, value: binding(deepFreeze(schema)) })
         }
+        // Codemode on-demand discovery: a second sandbox namespace over the
+        // run's full catalog snapshot, resolved once per program so every
+        // helper in the run answers from the same catalog the upfront SDK
+        // filtered from.
+        const namespaces: PtcBindingNamespace[] = [{
+          global: 'tools',
+          functions,
+          errorClass: { name: 'ToolCallError', memberNameProperty: 'toolName' },
+        }]
+        if (config.presentation === 'codemode') {
+          namespaces.push(createCodemodeBindings(
+            codemodeCatalog(entry.bindings(exec), confine),
+            server => resolveCodemodeInstructions(ctx, server, exec.agent),
+          ))
+        }
 
         // Remote escalation approves only the bound host; the local PTC runtime must keep the session's own policy.
         let sessionPolicy: SandboxExecutionPolicy | undefined
@@ -828,11 +864,7 @@ export function createRunCodeTransport(
               program: args.code,
               discardCompletion: true,
               ...stateOwner === undefined ? {} : { stateOwner },
-              bindings: [{
-                global: 'tools',
-                functions,
-                errorClass: { name: 'ToolCallError', memberNameProperty: 'toolName' },
-              }],
+              bindings: namespaces,
               signal: runController.signal,
               ...cwd !== undefined ? { cwd } : {},
               ...runtimePolicy !== undefined ? { sandboxPolicy: runtimePolicy } : {},

@@ -1483,3 +1483,90 @@ describe('user-explicit invocation injection', () => {
     expect(invoked).toEqual(['shared-skill'])
   })
 })
+
+describe('tool-skill catalogMode', () => {
+  it('truncates descriptions to 120 characters by default in compact mode while preserving SkillCatalogSource and digest stability', async () => {
+    const home = await tempDir('tool-catalog-compact')
+    const longDescription = `Compact test skill ${'x'.repeat(200)}`
+    const ctx = await setup(home, { catalogMode: 'compact' })
+    ctx.skills.register({
+      name: 'compact-skill',
+      description: longDescription,
+      source: 'runtime',
+      content: 'Compact body.',
+    })
+
+    const session = await createUnpublishedSession(ctx, { id: brandString<SessionId>('catalog-compact') })
+    const agent = sessionAgent(session)
+    openMessageTurn(session)
+
+    await composePrefixForAgent(ctx, agent)
+    expect(catalogMessages(session)).toHaveLength(1)
+    const firstCatalog = catalogMessages(session)[0]
+    if (firstCatalog === undefined) throw new Error('expected compact catalog message')
+    const source = firstCatalog.data.source as { kind: string; form: string; entries: { name: string; description: string }[] }
+    expect(source.kind).toBe('skill-catalog')
+    expect(source.form).toBe('catalog')
+    expect(source.entries).toHaveLength(1)
+    expect(source.entries[0]?.name).toBe('compact-skill')
+    expect(source.entries[0]?.description.length).toBe(120)
+    expect(source.entries[0]?.description.endsWith('...')).toBe(true)
+
+    // Digest stays stable across subsequent steps when skills do not change.
+    await fireStep(ctx, agent, 1, 1)
+    expect(catalogMessages(session)).toHaveLength(1)
+  })
+
+  it('respects catalogCompactMaxLength in compact mode and preserves full mode default', async () => {
+    const home = await tempDir('tool-catalog-compact-cap')
+    const longDescription = `Custom cap ${'y'.repeat(200)}`
+    const compactCtx = await setup(home, { catalogMode: 'compact', catalogCompactMaxLength: 40 })
+    compactCtx.skills.register({
+      name: 'capped-skill',
+      description: longDescription,
+      source: 'runtime',
+      content: 'Body.',
+    })
+    const compactSession = await createUnpublishedSession(compactCtx, { id: brandString<SessionId>('catalog-compact-cap') })
+    const compactAgent = sessionAgent(compactSession)
+    openMessageTurn(compactSession)
+    await composePrefixForAgent(compactCtx, compactAgent)
+    const compactSource = catalogMessages(compactSession)[0]?.data.source
+    if (compactSource?.kind !== 'skill-catalog') throw new Error('expected compact skill-catalog source')
+    const compactEntry = compactSource.entries[0]
+    expect(compactEntry?.description.length).toBe(40)
+    expect(compactEntry?.description.endsWith('...')).toBe(true)
+
+    const fullCtx = await setup(home)
+    fullCtx.skills.register({
+      name: 'capped-skill',
+      description: longDescription,
+      source: 'runtime',
+      content: 'Body.',
+    })
+    const fullSession = await createUnpublishedSession(fullCtx, { id: brandString<SessionId>('catalog-full-default') })
+    const fullAgent = sessionAgent(fullSession)
+    openMessageTurn(fullSession)
+    await composePrefixForAgent(fullCtx, fullAgent)
+    const fullSource = catalogMessages(fullSession)[0]?.data.source
+    if (fullSource?.kind !== 'skill-catalog') throw new Error('expected full skill-catalog source')
+    const fullEntry = fullSource.entries[0]
+    expect(fullEntry?.description).toBe(longDescription)
+  })
+
+  it('validates catalogCompactMaxLength minimum of 3', async () => {
+    const home = await tempDir('tool-invalid-compact-cap')
+    const ctx = new Context()
+    provideWorkingDirectoryFixture(ctx, home)
+    await ctx.plugin(MemorySessionDataService)
+    await ctx.plugin(SessionProjectionRegistry)
+    await ctx.plugin(SystemPrompt)
+    await ctx.plugin(ToolRuntime)
+    await ctx.plugin(NativeToolRegistry)
+    await ctx.plugin(AgentRegistry)
+    await ctx.plugin(SkillRegistry)
+    await ctx.plugin(SkillFileSystem, { dshHome: join(home, '.dsh'), agentsHome: join(home, '.agents'), watch: false })
+
+    await expect(ctx.plugin(toolSkill, { catalogMode: 'compact', catalogCompactMaxLength: 2 })).rejects.toThrow('greater than or equal to 3')
+  })
+})
