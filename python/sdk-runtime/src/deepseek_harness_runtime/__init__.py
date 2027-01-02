@@ -28,7 +28,8 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from ._resources import validate_downloads, validate_resources, office_launch_args
+
+from ._resources import office_launch_args, validate_downloads, validate_resources
 
 PACKAGE_METADATA_FILENAME = "deepseek-harness-runtime.json"
 
@@ -75,9 +76,7 @@ def bundled_runtime_path() -> Path:
             + _EXE_ACQUISITION_HINT
         )
     ripgrep = (
-        path.with_name(f"{path.stem}-rg.exe")
-        if tag.startswith("win-")
-        else Path(f"{path}-rg")
+        path.with_name(f"{path.stem}-rg.exe") if tag.startswith("win-") else Path(f"{path}-rg")
     )
     if not ripgrep.is_file():
         raise FileNotFoundError(
@@ -121,11 +120,7 @@ def resolve_bundled_launch_args(mode: str | None = None) -> tuple[str, ...]:
 def _current_platform_tag() -> str:
     plat = _PLATFORM_TAGS.get(sys.platform)
     arch = _ARCH_TAGS.get(platform.machine().lower())
-    if (
-        plat is None
-        or arch is None
-        or (plat == "win" and arch != "x64")
-    ):
+    if plat is None or arch is None or (plat == "win" and arch != "x64"):
         raise FileNotFoundError(
             "no bundled DeepSeek Harness SDK runtime exists for this platform "
             f"(sys.platform={sys.platform!r}, machine={platform.machine()!r}); supported: "
@@ -154,10 +149,16 @@ def _node_launch_args() -> tuple[str, str]:
 
 
 def _download(resource: str) -> Path:
-    result = subprocess.run(resolve_bundled_launch_args(), capture_output=True, encoding="utf-8",
-                            env={**os.environ, "DSH_RUNTIME_DOWNLOAD": resource})
+    result = subprocess.run(
+        resolve_bundled_launch_args(),
+        capture_output=True,
+        encoding="utf-8",
+        env={**os.environ, "DSH_RUNTIME_DOWNLOAD": resource},
+    )
     if result.returncode:
-        raise RuntimeError(result.stderr.strip() or f"resource download failed with exit code {result.returncode}")
+        raise RuntimeError(
+            result.stderr.strip() or f"resource download failed with exit code {result.returncode}"
+        )
     path = json.loads(result.stdout)
     if not isinstance(path, str) or not Path(path).is_absolute():
         raise ValueError("runtime returned an invalid resource path")

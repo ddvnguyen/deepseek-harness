@@ -1,4 +1,5 @@
 """Approval request decoding and explicit wire capability negotiation."""
+
 from __future__ import annotations
 
 import sys
@@ -7,13 +8,18 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from deepseek_harness import ApprovalRequestParams, ApprovalRequestResult, DeepSeekHarnessConfig, HarnessClient
+from deepseek_harness import (
+    ApprovalRequestParams,
+    ApprovalRequestResult,
+    DeepSeekHarnessConfig,
+    HarnessClient,
+)
 
 
 @pytest.mark.parametrize("enabled", [False, True])
 def test_approval_handshake_and_response(tmp_path: Path, enabled: bool) -> None:
     peer = tmp_path / "approval_peer.py"
-    peer.write_text('''import json
+    peer.write_text("""import json
 import sys
 for line in sys.stdin:
     msg = json.loads(line)
@@ -27,9 +33,11 @@ for line in sys.stdin:
     elif msg.get("method") == "shutdown":
         print(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": {}}), flush=True)
         break
-''')
+""")
     with HarnessClient(_launch_args=(sys.executable, str(peer))) as client:
-        client.initialize(cwd=str(tmp_path), provider="mock", model="mock", approval_requests=enabled)
+        client.initialize(
+            cwd=str(tmp_path), provider="mock", model="mock", approval_requests=enabled
+        )
         payload = client.next_notification().payload
         assert payload.get("approvalRequests", False) is enabled
         if not enabled:

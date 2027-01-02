@@ -10,7 +10,6 @@ from types import SimpleNamespace
 
 import pytest
 
-
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "scripts" / "build-python-release.py"
 build_python_release = SimpleNamespace(**runpy.run_path(str(SCRIPT)))
@@ -32,9 +31,11 @@ def test_wheel_verification_uses_distribution_metadata_not_nested_libraries(tmp_
         archive.writestr("nested/library.dist-info/WHEEL", "Tag: cp312-cp312-linux_x86_64\n")
         archive.writestr("nested/library.dist-info/METADATA", "Name: library\nVersion: 0.0.1\n")
         archive.writestr("deepseek_harness_sdk-1.2.3.dist-info/WHEEL", "Tag: py3-none-any\n")
-        archive.writestr("deepseek_harness_sdk-1.2.3.dist-info/METADATA",
-                         "Name: deepseek-harness-sdk\nVersion: 1.2.3\nLicense-Expression: MIT\n"
-                         "License-File: LICENSE\nRequires-Dist: deepseek-harness-runtime-bin==1.2.3\n")
+        archive.writestr(
+            "deepseek_harness_sdk-1.2.3.dist-info/METADATA",
+            "Name: deepseek-harness-sdk\nVersion: 1.2.3\nLicense-Expression: MIT\n"
+            "License-File: LICENSE\nRequires-Dist: deepseek-harness-runtime-bin==1.2.3\n",
+        )
     build_python_release.verify_wheel(wheel, "sdk", "1.2.3", None)
 
 
@@ -72,9 +73,14 @@ def test_pep440_version_spells_a_prerelease_the_python_way() -> None:
 
 def test_macos_wheel_tag_does_not_claim_unsupported_node_platforms() -> None:
     assert build_python_release.PLATFORMS["macos-arm64"][0] == "macosx_14_0_arm64"
-    assert build_python_release.PLATFORMS["macos-arm64"][1] == "deepseek-harness-sdk-runtime-macos-arm64"
+    assert (
+        build_python_release.PLATFORMS["macos-arm64"][1]
+        == "deepseek-harness-sdk-runtime-macos-arm64"
+    )
     assert build_python_release.PLATFORMS["macos-x64"][0] == "macosx_14_0_x86_64"
-    assert build_python_release.PLATFORMS["macos-x64"][1] == "deepseek-harness-sdk-runtime-macos-x64"
+    assert (
+        build_python_release.PLATFORMS["macos-x64"][1] == "deepseek-harness-sdk-runtime-macos-x64"
+    )
 
 
 def test_windows_wheel_tag_and_payload_are_x64_only() -> None:
@@ -82,7 +88,9 @@ def test_windows_wheel_tag_and_payload_are_x64_only() -> None:
         "win_amd64",
         "deepseek-harness-sdk-runtime-win-x64.exe",
     )
-    assert not any(name.startswith("win-") and name != "win-x64" for name in build_python_release.PLATFORMS)
+    assert not any(
+        name.startswith("win-") and name != "win-x64" for name in build_python_release.PLATFORMS
+    )
 
 
 def test_platform_manifest_rejects_incomplete_entries(tmp_path: Path) -> None:
@@ -111,14 +119,21 @@ def test_stage_sdk_keeps_distribution_module_and_runtime_pin_distinct(tmp_path: 
 def test_copy_package_omits_generated_carriers_before_staging_one_target(tmp_path: Path) -> None:
     source = tmp_path / "source"
     module = source / "src/deepseek_harness_runtime"
-    for path in ("runtime/macos-arm64/primary-runtime/runtime.json", "runtime/node/package.json",
-                 "runtime/deepseek-harness-sdk-runtime-win-x64.exe", "__init__.py", "_resources.py"):
+    for path in (
+        "runtime/macos-arm64/primary-runtime/runtime.json",
+        "runtime/node/package.json",
+        "runtime/deepseek-harness-sdk-runtime-win-x64.exe",
+        "__init__.py",
+        "_resources.py",
+    ):
         file = module / path
         file.parent.mkdir(parents=True, exist_ok=True)
         file.touch()
     destination = tmp_path / "staged"
     build_python_release.copy_package(source, destination)
-    assert sorted(path.name for path in (destination / "src/deepseek_harness_runtime").iterdir()) == ["__init__.py", "_resources.py"]
+    assert sorted(
+        path.name for path in (destination / "src/deepseek_harness_runtime").iterdir()
+    ) == ["__init__.py", "_resources.py"]
 
 
 @pytest.mark.parametrize(
@@ -146,10 +161,19 @@ def test_stage_runtime_copies_platform_payload(
         spawn_helper.chmod(0o755)
         expected[spawn_helper.name] = b"helper"
     office = executable.parent / f"{executable.name.removesuffix('.exe')}-office"
-    office_asset = office / "node_modules" / "@deepseek-ai" / "libreoffice-kit-wasm" / "assets" / "soffice.data"
+    office_asset = (
+        office
+        / "node_modules"
+        / "@deepseek-ai"
+        / "libreoffice-kit-wasm"
+        / "assets"
+        / "soffice.data"
+    )
     office_asset.parent.mkdir(parents=True)
     office_asset.write_bytes(b"office data")
-    resources = executable.with_name(executable.name.removeprefix("deepseek-harness-sdk-runtime-").removesuffix(".exe"))
+    resources = executable.with_name(
+        executable.name.removeprefix("deepseek-harness-sdk-runtime-").removesuffix(".exe")
+    )
     resource = resources / "downloads.json"
     resource.parent.mkdir(parents=True)
     resource.write_text("{}\n")

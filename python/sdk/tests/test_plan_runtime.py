@@ -6,14 +6,24 @@ import threading
 from pathlib import Path
 
 import pytest
-
-from deepseek_harness.models import CommandExecution
-from deepseek_harness import RunResult, Session, UserQuestionRequest
 from test_commands_runtime import (
-    _Completion, _Runtime, _SESSION_ID, _WAIT_SECONDS, _assert_request_permission,
-    _command_pair, _native_result, _of_type, _permission_facts, _read_events,
-    _request_texts, _runtime, _text_blocks, _wait_activity,
+    _SESSION_ID,
+    _WAIT_SECONDS,
+    _assert_request_permission,
+    _command_pair,
+    _Completion,
+    _of_type,
+    _permission_facts,
+    _read_events,
+    _request_texts,
+    _Runtime,
+    _runtime,
+    _text_blocks,
+    _wait_activity,
 )
+
+from deepseek_harness import RunResult, Session, UserQuestionRequest
+from deepseek_harness.models import CommandExecution
 
 _PLAN = "# Implement the change\n\n- Inspect existing code.\n- Make the smallest change.\n- Run focused tests."
 _PLAN_REVISED = "# Revised plan\n\n- Include a rollback procedure."
@@ -71,15 +81,26 @@ def test_bare_plan_and_off_change_only_plan_state_without_a_model_request(tmp_pa
     events = _read_events(runtime.logs)
     for execution in [on, off, repeated]:
         _command_pair(events, execution, "plan")
-    assert [e["data"] for e in _of_type(events, "plan/mode")] == [{"active": True}, {"active": False}]
+    assert [e["data"] for e in _of_type(events, "plan/mode")] == [
+        {"active": True},
+        {"active": False},
+    ]
     assert not _of_type(events, "turn/start")
     assert [e["data"] for e in _permission_facts(events)] == [
-        {"preset": "workspace-write"}, {"mode": "workspace-write"}, {"policy": "ask"},
+        {"preset": "workspace-write"},
+        {"mode": "workspace-write"},
+        {"policy": "ask"},
     ]
 
 
-def test_plan_body_uses_native_input_then_off_deactivates_guidance_but_keeps_exit_tool(tmp_path: Path) -> None:
-    with _runtime(tmp_path, [_Completion("PLAN_READY"), _Completion("AFTER_OFF")], initial_permission="workspace-write") as runtime:
+def test_plan_body_uses_native_input_then_off_deactivates_guidance_but_keeps_exit_tool(
+    tmp_path: Path,
+) -> None:
+    with _runtime(
+        tmp_path,
+        [_Completion("PLAN_READY"), _Completion("AFTER_OFF")],
+        initial_permission="workspace-write",
+    ) as runtime:
         session = runtime.harness.start_session(_SESSION_ID)
         execution = _command(runtime, session, "/计划  Design this change without tools. ")
         _wait_activity(runtime, session)
@@ -87,7 +108,9 @@ def test_plan_body_uses_native_input_then_off_deactivates_guidance_but_keeps_exi
         assert "Design this change without tools." in _request_texts(first)
         assert "/计划  Design this change without tools. " not in _request_texts(first)
         assert _plan_active(first)
-        assert "The following instructions apply only while plan mode is active." in _system_text(first)
+        assert "The following instructions apply only while plan mode is active." in _system_text(
+            first
+        )
         assert _GUIDANCE in _system_text(first)
         assert "Do not edit or write files" in _system_text(first)
         assert {"exit_plan_mode", "write", "edit"} <= _tool_names(first)
@@ -98,7 +121,9 @@ def test_plan_body_uses_native_input_then_off_deactivates_guidance_but_keeps_exi
         second = runtime.model.captured()[1]
         assert not _plan_active(second)
         assert _system_text(second).count(_GUIDANCE) == 1
-        assert "Plan mode is inactive. The plan-mode instructions no longer apply." in _system_text(second)
+        assert "Plan mode is inactive. The plan-mode instructions no longer apply." in _system_text(
+            second
+        )
         assert _tool_names(first) == _tool_names(second)
         assert "The user switched this session back to the default mode." in _request_texts(second)
         _assert_request_permission(second, "workspace-write", "ask")
@@ -110,7 +135,9 @@ def test_plan_body_uses_native_input_then_off_deactivates_guidance_but_keeps_exi
 
 def test_plan_body_steers_the_next_step_of_a_running_turn(tmp_path: Path) -> None:
     first = _Completion("FIRST_REPLY", blocked=True)
-    with _runtime(tmp_path, [first, _Completion("PLANNING_REPLY")], initial_permission="workspace-write") as runtime:
+    with _runtime(
+        tmp_path, [first, _Completion("PLANNING_REPLY")], initial_permission="workspace-write"
+    ) as runtime:
         session = runtime.harness.start_session(_SESSION_ID)
         observing = runtime.workers.submit(session.run, "Start this task without tools.")
         assert first.entered.wait(_WAIT_SECONDS)
@@ -126,14 +153,21 @@ def test_plan_body_steers_the_next_step_of_a_running_turn(tmp_path: Path) -> Non
         _assert_request_permission(b, "workspace-write", "ask")
     events = _read_events(runtime.logs)
     _command_pair(events, execution, "plan")
-    assert [e["data"] for e in _of_type(events, "step/start")] == [{"turn": 1, "step": 1}, {"turn": 1, "step": 2}]
+    assert [e["data"] for e in _of_type(events, "step/start")] == [
+        {"turn": 1, "step": 1},
+        {"turn": 1, "step": 2},
+    ]
     assert len(_of_type(events, "turn/start")) == 1
 
 
 @pytest.mark.parametrize("cancel", [False, True])
-def test_running_bare_selection_does_not_force_a_step_and_can_be_cancelled(tmp_path: Path, cancel: bool) -> None:
+def test_running_bare_selection_does_not_force_a_step_and_can_be_cancelled(
+    tmp_path: Path, cancel: bool
+) -> None:
     first = _Completion("FIRST_REPLY", blocked=True)
-    with _runtime(tmp_path, [first, _Completion("NEXT_REPLY")], initial_permission="workspace-write") as runtime:
+    with _runtime(
+        tmp_path, [first, _Completion("NEXT_REPLY")], initial_permission="workspace-write"
+    ) as runtime:
         session = runtime.harness.start_session(_SESSION_ID)
         observing = runtime.workers.submit(session.run, "Start without tools.")
         assert first.entered.wait(_WAIT_SECONDS)
@@ -145,31 +179,45 @@ def test_running_bare_selection_does_not_force_a_step_and_can_be_cancelled(tmp_p
         first.release.set()
         assert isinstance(observing.result(timeout=_WAIT_SECONDS), RunResult)
         assert len(runtime.model.captured()) == 1
-        assert isinstance(runtime.call(session.run, "Inspect the next task without tools."), RunResult)
+        assert isinstance(
+            runtime.call(session.run, "Inspect the next task without tools."), RunResult
+        )
         assert _plan_active(runtime.model.captured()[1]) is (not cancel)
     events = _read_events(runtime.logs)
     assert len(_of_type(events, "turn/start")) == 2
     assert len(_of_type(events, "step/start")) == 2
-    assert [e["data"] for e in _of_type(events, "plan/mode")] == ([] if cancel else [{"active": True}])
+    assert [e["data"] for e in _of_type(events, "plan/mode")] == (
+        [] if cancel else [{"active": True}]
+    )
 
 
 @pytest.mark.parametrize("first_choice", ["Approve", "Keep planning", "dismiss"])
-def test_review_approval_feedback_and_dismissal_keep_native_model_behavior(tmp_path: Path, first_choice: str) -> None:
+def test_review_approval_feedback_and_dismissal_keep_native_model_behavior(
+    tmp_path: Path, first_choice: str
+) -> None:
     seen: list[str] = []
+
     def answer(request: UserQuestionRequest, cancelled: threading.Event):
         assert not cancelled.is_set()
         seen.append(request.questions[0]["detail"])
         if len(seen) == 1:
             if first_choice == "dismiss":
                 return {"cancelled": True}
-            return _answer(request, first_choice, "Include rollback." if first_choice == "Keep planning" else None)
+            return _answer(
+                request,
+                first_choice,
+                "Include rollback." if first_choice == "Keep planning" else None,
+            )
         return _answer(request, "Approve")
+
     completions = [_review()]
     if first_choice == "Keep planning":
         completions.append(_review(_PLAN_REVISED))
     if first_choice != "dismiss":
         completions.append(_Completion("AFTER_APPROVAL"))
-    with _runtime(tmp_path, completions, initial_permission="workspace-write", on_user_question=answer) as runtime:
+    with _runtime(
+        tmp_path, completions, initial_permission="workspace-write", on_user_question=answer
+    ) as runtime:
         session = runtime.harness.start_session(_SESSION_ID)
         _command(runtime, session, "/plan Prepare a plan and present it for review.")
         _wait_activity(runtime, session)
@@ -187,7 +235,9 @@ def test_review_approval_feedback_and_dismissal_keep_native_model_behavior(tmp_p
         for request in requests:
             _assert_request_permission(request, "workspace-write", "ask")
     events = _read_events(runtime.logs)
-    assert [e["data"]["active"] for e in _of_type(events, "plan/mode")] == ([True] if first_choice == "dismiss" else [True, False])
+    assert [e["data"]["active"] for e in _of_type(events, "plan/mode")] == (
+        [True] if first_choice == "dismiss" else [True, False]
+    )
     assert len(_of_type(events, "turn/start")) == len(_of_type(events, "turn/end")) == 1
     assert len(_permission_facts(events)) == 3
     if first_choice == "dismiss":
@@ -197,7 +247,11 @@ def test_review_approval_feedback_and_dismissal_keep_native_model_behavior(tmp_p
 
 
 def test_no_review_provider_keeps_plan_mode_and_reports_tool_failure(tmp_path: Path) -> None:
-    with _runtime(tmp_path, [_review(), _Completion("REVIEW_UNAVAILABLE")], initial_permission="workspace-write") as runtime:
+    with _runtime(
+        tmp_path,
+        [_review(), _Completion("REVIEW_UNAVAILABLE")],
+        initial_permission="workspace-write",
+    ) as runtime:
         session = runtime.harness.start_session(_SESSION_ID)
         _command(runtime, session, "/plan Prepare a plan.")
         _wait_activity(runtime, session)
@@ -216,7 +270,9 @@ def test_plan_state_survives_resume_without_changing_permissions(tmp_path: Path)
     with _runtime(tmp_path, [], initial_permission="workspace-write") as runtime:
         session = runtime.harness.start_session(_SESSION_ID)
         _command(runtime, session, "/plan")
-    with _runtime(tmp_path, [_Completion("RESTORED_PLAN")], initial_permission="workspace-write") as resumed:
+    with _runtime(
+        tmp_path, [_Completion("RESTORED_PLAN")], initial_permission="workspace-write"
+    ) as resumed:
         session = resumed.call(resumed.harness.resume_session, _SESSION_ID)
         assert isinstance(resumed.call(session.run, "Continue planning without tools."), RunResult)
         [request] = resumed.model.captured()
@@ -226,10 +282,16 @@ def test_plan_state_survives_resume_without_changing_permissions(tmp_path: Path)
     assert [e["data"] for e in _of_type(events, "plan/mode")] == [{"active": True}]
 
 
-def test_top_level_plan_result_identifies_the_session_for_wait_continue_and_resume(tmp_path: Path) -> None:
+def test_top_level_plan_result_identifies_the_session_for_wait_continue_and_resume(
+    tmp_path: Path,
+) -> None:
     first = _Completion("PLAN_READY", blocked=True)
-    with _runtime(tmp_path, [first, _Completion("CONTINUED_PLAN")], initial_permission="workspace-write") as runtime:
-        running = runtime.workers.submit(runtime.harness.run, "/plan Design this change without tools.")
+    with _runtime(
+        tmp_path, [first, _Completion("CONTINUED_PLAN")], initial_permission="workspace-write"
+    ) as runtime:
+        running = runtime.workers.submit(
+            runtime.harness.run, "/plan Design this change without tools."
+        )
         assert first.entered.wait(_WAIT_SECONDS), runtime.model.failures
         assert not running.done()
         first.release.set()
@@ -237,12 +299,18 @@ def test_top_level_plan_result_identifies_the_session_for_wait_continue_and_resu
         assert isinstance(execution, RunResult)
         assert execution.finish_reason == "completed" and execution.final_response == "PLAN_READY"
         session = runtime.harness.start_session(execution.session_id)
-        continued = runtime.call(runtime.harness.run, "Continue this plan without tools.", session_id=execution.session_id)
+        continued = runtime.call(
+            runtime.harness.run,
+            "Continue this plan without tools.",
+            session_id=execution.session_id,
+        )
         assert isinstance(continued, RunResult)
         assert continued.session_id == execution.session_id
         assert continued.final_response == "CONTINUED_PLAN"
         assert "Design this change without tools." in _request_texts(runtime.model.captured()[1])
-    with _runtime(tmp_path, [_Completion("RESTORED_PLAN")], initial_permission="workspace-write") as resumed:
+    with _runtime(
+        tmp_path, [_Completion("RESTORED_PLAN")], initial_permission="workspace-write"
+    ) as resumed:
         session = resumed.call(resumed.harness.resume_session, execution.session_id)
         result = resumed.call(session.run, "Finish reviewing this plan without tools.")
         assert isinstance(result, RunResult) and result.session_id == execution.session_id
@@ -257,14 +325,23 @@ def test_top_level_plan_result_identifies_the_session_for_wait_continue_and_resu
 
 
 def test_plan_state_is_local_and_literal_prompts_do_not_toggle_it(tmp_path: Path) -> None:
-    with _runtime(tmp_path, [_Completion("OTHER"), _Completion("PLANNING"), _Completion("RAW_INPUT")],
-                  initial_permission="workspace-write") as runtime:
+    with _runtime(
+        tmp_path,
+        [_Completion("OTHER"), _Completion("PLANNING"), _Completion("RAW_INPUT")],
+        initial_permission="workspace-write",
+    ) as runtime:
         session = runtime.harness.start_session(_SESSION_ID)
         _command(runtime, session, "/plan")
         other = runtime.harness.start_session("plan-other")
-        assert isinstance(runtime.call(other.run, "Inspect your own task without tools."), RunResult)
+        assert isinstance(
+            runtime.call(other.run, "Inspect your own task without tools."), RunResult
+        )
         assert isinstance(runtime.call(session.run, "Inspect the plan without tools."), RunResult)
-        runtime.call(runtime.harness.client.session_prompt, session.id, [{"type": "text", "text": "/plan off"}])
+        runtime.call(
+            runtime.harness.client.session_prompt,
+            session.id,
+            [{"type": "text", "text": "/plan off"}],
+        )
         _wait_activity(runtime, session)
         first, second, third = runtime.model.captured()
         assert not _plan_active(first)
@@ -272,4 +349,6 @@ def test_plan_state_is_local_and_literal_prompts_do_not_toggle_it(tmp_path: Path
         assert _plan_active(third)
         assert "/plan off" in _request_texts(third)
     assert not _of_type(_read_events(runtime.logs, session_id="plan-other"), "plan/mode")
-    assert [e["data"] for e in _of_type(_read_events(runtime.logs), "plan/mode")] == [{"active": True}]
+    assert [e["data"] for e in _of_type(_read_events(runtime.logs), "plan/mode")] == [
+        {"active": True}
+    ]

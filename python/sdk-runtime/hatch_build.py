@@ -28,7 +28,9 @@ def _load_platforms() -> dict[str, tuple[str, str]]:
             or not isinstance(raw["tag"], str)
             or not isinstance(raw["executable"], str)
         ):
-            raise RuntimeError(f"{path} platform entries must contain string tag and executable fields")
+            raise RuntimeError(
+                f"{path} platform entries must contain string tag and executable fields"
+            )
         platforms[name] = (raw["tag"], raw["executable"])
     return platforms
 
@@ -38,7 +40,13 @@ _PLATFORMS = _load_platforms()
 
 def _host_platform_tag() -> str:
     machine = platform.machine().lower()
-    arch = "arm64" if machine in {"arm64", "aarch64"} else "x64" if machine in {"x86_64", "amd64"} else machine
+    arch = (
+        "arm64"
+        if machine in {"arm64", "aarch64"}
+        else "x64"
+        if machine in {"x86_64", "amd64"}
+        else machine
+    )
     system = platform.system().lower()
     key = (
         f"macos-{arch}"
@@ -52,7 +60,9 @@ def _host_platform_tag() -> str:
     try:
         return _PLATFORMS[key][0]
     except KeyError as exc:
-        raise RuntimeError(f"unsupported deepseek-harness-runtime-bin build platform: {key}") from exc
+        raise RuntimeError(
+            f"unsupported deepseek-harness-runtime-bin build platform: {key}"
+        ) from exc
 
 
 class RuntimeBuildHook(BuildHookInterface):
@@ -77,7 +87,9 @@ class RuntimeBuildHook(BuildHookInterface):
         target = next(name for name, value in _PLATFORMS.items() if value[0] == platform_tag)
         runtime_dir = Path(self.root) / "src" / "deepseek_harness_runtime" / "runtime"
         runtime_files = sorted(
-            (path for path in runtime_dir.iterdir() if path.name != "node") if runtime_dir.is_dir() else []
+            (path for path in runtime_dir.iterdir() if path.name != "node")
+            if runtime_dir.is_dir()
+            else []
         )
         expected_files = (
             [expected_executable, f"{expected_executable.removesuffix('.exe')}-rg.exe"]
@@ -96,7 +108,9 @@ class RuntimeBuildHook(BuildHookInterface):
             )
         for executable in runtime_files:
             if executable == resources:
-                validate = runpy.run_path(str(runtime_dir.parent / "_resources.py"))["validate_downloads"]
+                validate = runpy.run_path(str(runtime_dir.parent / "_resources.py"))[
+                    "validate_downloads"
+                ]
                 validate(resources, target)
                 continue
             if not executable.is_file():

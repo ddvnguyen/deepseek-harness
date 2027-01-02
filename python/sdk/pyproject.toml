@@ -23,6 +23,43 @@ Source = "https://github.com/deepseek-ai/deepseek-harness"
 
 [dependency-groups]
 test = ["pytest>=8.0", "Pillow==12.3.0"]
+lint = ["ruff==0.17.8", "pyright==1.1.414", "hatchling==1.32.0"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+src = ["src", "tests", "examples", "../sdk-runtime/src"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["deepseek_harness", "deepseek_harness_runtime"]
+
+[tool.pyright]
+pythonVersion = "3.10"
+typeCheckingMode = "standard"
+include = [
+  "src",
+  "tests",
+  "examples",
+  "../sdk-runtime/src",
+  "../sdk-runtime/hatch_build.py",
+]
+extraPaths = ["src", "../sdk-runtime/src"]
+
+# Tests assert against dynamic JSON event/response payloads typed as JsonValue.
+[[tool.pyright.executionEnvironments]]
+root = "tests"
+reportArgumentType = "none"
+reportAttributeAccessIssue = "none"
+reportCallIssue = "none"
+reportGeneralTypeIssues = "none"
+reportIndexIssue = "none"
+reportOperatorIssue = "none"
+reportOptionalMemberAccess = "none"
+reportOptionalSubscript = "none"
 
 [tool.pytest.ini_options]
 addopts = "-q"

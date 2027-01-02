@@ -10,7 +10,6 @@ from types import SimpleNamespace
 import pytest
 from PIL import Image, ImageDraw
 
-
 CHECKS = runpy.run_path(Path(__file__).resolve().parents[3] / "scripts/fixtures/office-render.py")
 
 
@@ -23,7 +22,9 @@ def test_fixture_load_does_not_require_pillow(monkeypatch: pytest.MonkeyPatch) -
         return original_import(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", blocked_import)
-    loaded = runpy.run_path(Path(__file__).resolve().parents[3] / "scripts/fixtures/office-render.py")
+    loaded = runpy.run_path(
+        Path(__file__).resolve().parents[3] / "scripts/fixtures/office-render.py"
+    )
     assert callable(loaded["check_render_manifest"])
 
 
@@ -60,7 +61,12 @@ def test_content_guard_checks_visible_colors_and_order(tmp_path: Path, invalid: 
 def test_manifest_guard_requires_direct_native_office(tmp_path: Path, invalid: str | None) -> None:
     path = tmp_path / "page.png"
     content_image().save(path)
-    manifest = {"backend": "native", "rasterEngine": "libreoffice", "source": "saved", "images": [{"path": str(path)}]}
+    manifest = {
+        "backend": "native",
+        "rasterEngine": "libreoffice",
+        "source": "saved",
+        "images": [{"path": str(path)}],
+    }
     if invalid:
         manifest[invalid] = [] if invalid == "images" else "other"
         with pytest.raises(AssertionError):
@@ -70,10 +76,14 @@ def test_manifest_guard_requires_direct_native_office(tmp_path: Path, invalid: s
 
 
 @pytest.mark.parametrize("fails", [False, True])
-def test_workspace_retains_only_render_evidence_and_cleans_its_root(tmp_path: Path, fails: bool) -> None:
+def test_workspace_retains_only_render_evidence_and_cleans_its_root(
+    tmp_path: Path, fails: bool
+) -> None:
     artifacts = tmp_path / "artifacts"
+    root_path: Path | None = None
     try:
         with CHECKS["workspace"](artifacts) as root:
+            root_path = root
             inputs = root / "relocated"
             inputs.mkdir()
             CHECKS["copy_documents"](inputs)
@@ -87,14 +97,19 @@ def test_workspace_retains_only_render_evidence_and_cleans_its_root(tmp_path: Pa
                 raise AssertionError("render failed")
     except AssertionError as error:
         assert fails and str(error) == "render failed"
-    assert not root.exists()
+    assert root_path is not None and not root_path.exists()
     assert len(list(artifacts.glob("color-blocks.*"))) == 3
-    assert sorted(file.name for file in (artifacts / "cli-docx").iterdir()) == ["manifest.json", "page.png"]
+    assert sorted(file.name for file in (artifacts / "cli-docx").iterdir()) == [
+        "manifest.json",
+        "page.png",
+    ]
     assert not (artifacts / "runtime.bin").exists()
     assert (artifacts / "error.txt").exists() == fails
 
 
-def test_cli_checks_every_format_before_reporting_failures(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_cli_checks_every_format_before_reporting_failures(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     documents = CHECKS["copy_documents"](tmp_path)
     calls = []
 
@@ -110,17 +125,26 @@ def test_cli_checks_every_format_before_reporting_failures(tmp_path: Path, monke
         assert f"{extension}: AssertionError: exit 7: engine failed" in str(failure.value)
 
 
-def test_cli_can_check_metadata_without_pillow(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_cli_can_check_metadata_without_pillow(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     document = tmp_path / "input.docx"
     document.write_bytes(b"fixture")
     manifest = {
-        "backend": "native", "rasterEngine": "libreoffice", "source": "saved",
+        "backend": "native",
+        "rasterEngine": "libreoffice",
+        "source": "saved",
         "images": [{"path": str(tmp_path / "page.png")}],
     }
 
     monkeypatch.setattr(
-        CHECKS["subprocess"], "run",
-        lambda *args, **kwargs: SimpleNamespace(returncode=0, stderr="", stdout=CHECKS["json"].dumps(manifest)),
+        CHECKS["subprocess"],
+        "run",
+        lambda *args, **kwargs: SimpleNamespace(
+            returncode=0, stderr="", stdout=CHECKS["json"].dumps(manifest)
+        ),
     )
-    monkeypatch.setitem(CHECKS, "check_image", lambda path: pytest.fail(f"unexpected pixel check: {path}"))
+    monkeypatch.setitem(
+        CHECKS, "check_image", lambda path: pytest.fail(f"unexpected pixel check: {path}")
+    )
     CHECKS["render_cli"](["kit"], {"docx": document}, tmp_path, "native", {}, check_content=False)

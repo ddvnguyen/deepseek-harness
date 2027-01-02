@@ -4,13 +4,14 @@ import sys
 from pathlib import Path
 
 import pytest
-
 from pydantic import ValidationError
 
 from deepseek_harness import DeepSeekHarness
 
 
-def test_session_directories_are_independent_and_relative_paths_stay_on_the_wire(tmp_path: Path) -> None:
+def test_session_directories_are_independent_and_relative_paths_stay_on_the_wire(
+    tmp_path: Path,
+) -> None:
     runtime = tmp_path / "directory_runtime.py"
     runtime.write_text(
         """

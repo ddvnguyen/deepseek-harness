@@ -1,18 +1,19 @@
 """Unified blocking input, native command results and independent run observation."""
+
 from __future__ import annotations
 
 import json
 import sys
 import threading
-from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import pytest
 from pydantic import BaseModel, ValidationError
 
-from deepseek_harness.models import CommandExecution
 from deepseek_harness import DeepSeekHarness, Notification, RunResult, SdkProtocolError
 from deepseek_harness.errors import JsonRpcError
+from deepseek_harness.models import CommandExecution
 
 
 class Ack(BaseModel):
@@ -22,7 +23,8 @@ class Ack(BaseModel):
 @pytest.fixture
 def peer(tmp_path: Path) -> Path:
     script = tmp_path / "queries.py"
-    script.write_text('''import json
+    script.write_text(
+        """import json
 import os
 import sys
 
@@ -155,14 +157,18 @@ for line in sys.stdin:
         break
     else:
         raise AssertionError(method)
-''', encoding="utf-8")
+""",
+        encoding="utf-8",
+    )
     return script
 
 
 @pytest.fixture
 def sdk(peer: Path, tmp_path: Path):
     with DeepSeekHarness(
-        cwd=str(tmp_path), dsh_home=str(tmp_path / "home"), request_timeout_seconds=5,
+        cwd=str(tmp_path),
+        dsh_home=str(tmp_path / "home"),
+        request_timeout_seconds=5,
         _launch_args=(sys.executable, str(peer)),
         env={"REQUEST_LOG": str(tmp_path / "requests.jsonl")},
     ) as harness:
@@ -181,18 +187,26 @@ def assert_released(sdk: DeepSeekHarness) -> None:
 @pytest.mark.parametrize("entry", ["session", "harness"])
 def test_run_returns_command_without_waiting_for_idle(sdk: DeepSeekHarness, entry: str) -> None:
     notifications = []
-    result = (sdk.run("/compact", session_id="main", on_notification=notifications.append)
-              if entry == "harness" else sdk.start_session("main").run("/compact", on_notification=notifications.append))
+    result = (
+        sdk.run("/compact", session_id="main", on_notification=notifications.append)
+        if entry == "harness"
+        else sdk.start_session("main").run("/compact", on_notification=notifications.append)
+    )
     assert isinstance(result, RunResult)
     assert isinstance(result, RunResult)
     assert result.session_id == "main"
     assert result.finish_reason == "completed"
-    assert [notice.payload["event"]["type"] for notice in notifications if notice.method == "session.event"] == ["command/run", "command/done"]
+    assert [
+        notice.payload["event"]["type"]
+        for notice in notifications
+        if notice.method == "session.event"
+    ] == ["command/run", "command/done"]
     assert_released(sdk)
 
 
 def test_top_level_command_results_identify_distinct_sessions_and_allow_continuing_one(
-    sdk: DeepSeekHarness, tmp_path: Path,
+    sdk: DeepSeekHarness,
+    tmp_path: Path,
 ) -> None:
     first = sdk.run("/compact")
     second = sdk.run("/compact")
@@ -201,26 +215,46 @@ def test_top_level_command_results_identify_distinct_sessions_and_allow_continui
     continued = sdk.run("continue the first session", session_id=first.session_id)
     assert isinstance(continued, RunResult)
     assert continued.session_id == first.session_id
-    sent = [json.loads(line) for line in (tmp_path / "requests.jsonl").read_text(encoding="utf-8").splitlines()]
+    sent = [
+        json.loads(line)
+        for line in (tmp_path / "requests.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
     queries = [frame["params"] for frame in sent if frame["method"] == "session/query"]
-    assert [query["sessionId"] for query in queries] == [first.session_id, second.session_id, first.session_id]
+    assert [query["sessionId"] for query in queries] == [
+        first.session_id,
+        second.session_id,
+        first.session_id,
+    ]
     assert_released(sdk)
 
 
-@pytest.mark.parametrize("result", [
-    {"kind": "success"},
-    {"kind": "success", "text": "Compacted.", "sourceEventSeq": 0},
-    {"kind": "success", "sourceEventSeq": 2**53 - 1},
-    {"kind": "error", "text": "The agent is busy."},
-])
-def test_run_adds_session_identity_without_changing_command_results(peer: Path, tmp_path: Path, result: dict) -> None:
+@pytest.mark.parametrize(
+    "result",
+    [
+        {"kind": "success"},
+        {"kind": "success", "text": "Compacted.", "sourceEventSeq": 0},
+        {"kind": "success", "sourceEventSeq": 2**53 - 1},
+        {"kind": "error", "text": "The agent is busy."},
+    ],
+)
+def test_run_adds_session_identity_without_changing_command_results(
+    peer: Path, tmp_path: Path, result: dict
+) -> None:
     execution = {"commandId": "custom-command", "result": result}
     with DeepSeekHarness(
-        cwd=str(tmp_path), dsh_home=str(tmp_path / "home"), request_timeout_seconds=5,
+        cwd=str(tmp_path),
+        dsh_home=str(tmp_path / "home"),
+        request_timeout_seconds=5,
         _launch_args=(sys.executable, str(peer)),
-        env={"REQUEST_LOG": str(tmp_path / "requests.jsonl"), "QUERY_RESPONSE": json.dumps({
-            "kind": "command", "execution": execution,
-        })},
+        env={
+            "REQUEST_LOG": str(tmp_path / "requests.jsonl"),
+            "QUERY_RESPONSE": json.dumps(
+                {
+                    "kind": "command",
+                    "execution": execution,
+                }
+            ),
+        },
     ) as sdk:
         returned = sdk.run("custom-response")
         assert isinstance(returned, RunResult)
@@ -245,15 +279,21 @@ def test_run_preserves_ordinary_text_and_result(sdk: DeepSeekHarness, text: str)
     assert_released(sdk)
 
 
-@pytest.mark.parametrize("entry,text", [
-    ("harness", "/plan Describe this image."),
-    ("session", "/plan Describe this image."),
-    ("harness", "Explain this image."),
-    ("session", "/unknown-slash"),
-    ("session", ""),
-])
+@pytest.mark.parametrize(
+    "entry,text",
+    [
+        ("harness", "/plan Describe this image."),
+        ("session", "/plan Describe this image."),
+        ("harness", "Explain this image."),
+        ("session", "/unknown-slash"),
+        ("session", ""),
+    ],
+)
 def test_run_forwards_content_blocks_with_the_routed_result_and_notifications(
-    sdk: DeepSeekHarness, tmp_path: Path, entry: str, text: str,
+    sdk: DeepSeekHarness,
+    tmp_path: Path,
+    entry: str,
+    text: str,
 ) -> None:
     blocks = [
         {"type": "text", "text": text},
@@ -262,31 +302,47 @@ def test_run_forwards_content_blocks_with_the_routed_result_and_notifications(
     notifications = []
     result = (
         sdk.run(blocks, session_id="main", on_notification=notifications.append)
-        if entry == "harness" else sdk.start_session("main").run(
-            blocks, on_notification=notifications.append,
+        if entry == "harness"
+        else sdk.start_session("main").run(
+            blocks,
+            on_notification=notifications.append,
         )
     )
     if text == "/plan Describe this image.":
         assert isinstance(result, RunResult)
-        assert [notice.payload["event"]["type"] for notice in notifications if notice.method == "session.event"] == ["command/run", "command/done"]
+        assert [
+            notice.payload["event"]["type"]
+            for notice in notifications
+            if notice.method == "session.event"
+        ] == ["command/run", "command/done"]
     else:
         assert isinstance(result, RunResult)
         assert result.final_response == "answer for " + text
         assert result.notifications == notifications
-    sent = [json.loads(line) for line in (tmp_path / "requests.jsonl").read_text(encoding="utf-8").splitlines()]
+    sent = [
+        json.loads(line)
+        for line in (tmp_path / "requests.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
     assert sent[-1]["method"] == "session/query"
     assert sent[-1]["params"] == {
-        "sessionId": "main", "contentBlocks": blocks,
+        "sessionId": "main",
+        "contentBlocks": blocks,
     }
     assert_released(sdk)
 
 
-def test_run_normalizes_strings_without_changing_their_text(sdk: DeepSeekHarness, tmp_path: Path) -> None:
+def test_run_normalizes_strings_without_changing_their_text(
+    sdk: DeepSeekHarness, tmp_path: Path
+) -> None:
     result = sdk.run("  preserve whitespace  ", session_id="main")
     assert isinstance(result, RunResult)
-    sent = [json.loads(line) for line in (tmp_path / "requests.jsonl").read_text(encoding="utf-8").splitlines()]
+    sent = [
+        json.loads(line)
+        for line in (tmp_path / "requests.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
     assert sent[-1]["params"] == {
-        "sessionId": "main", "contentBlocks": [{"type": "text", "text": "  preserve whitespace  "}],
+        "sessionId": "main",
+        "contentBlocks": [{"type": "text", "text": "  preserve whitespace  "}],
     }
 
 
@@ -294,7 +350,9 @@ def test_concurrent_runs_keep_their_own_results(sdk: DeepSeekHarness) -> None:
     session = sdk.start_session("main")
     entered = threading.Event()
     with ThreadPoolExecutor(max_workers=2) as workers:
-        first = workers.submit(session.run, "hold-prompt", on_notification=lambda notice: entered.set())
+        first = workers.submit(
+            session.run, "hold-prompt", on_notification=lambda notice: entered.set()
+        )
         try:
             assert entered.wait(5), "the first run must observe its receipt"
             second = workers.submit(session.run, "/compact")
@@ -307,7 +365,9 @@ def test_concurrent_runs_keep_their_own_results(sdk: DeepSeekHarness) -> None:
     assert_released(sdk)
 
 
-@pytest.mark.parametrize("text", ["missing-run", "missing-done", "missing-both", "unrelated-done", "invalid-done"])
+@pytest.mark.parametrize(
+    "text", ["missing-run", "missing-done", "missing-both", "unrelated-done", "invalid-done"]
+)
 def test_command_result_rejects_incomplete_lifecycle(sdk: DeepSeekHarness, text: str) -> None:
     session = sdk.start_session("main")
     with pytest.raises(SdkProtocolError, match="lifecycle"):
@@ -319,12 +379,23 @@ def test_command_result_rejects_incomplete_lifecycle(sdk: DeepSeekHarness, text:
 
 def test_failure_completion_can_precede_handler_settlement(peer: Path, tmp_path: Path) -> None:
     with DeepSeekHarness(
-        cwd=str(tmp_path), dsh_home=str(tmp_path / "home"), request_timeout_seconds=5,
+        cwd=str(tmp_path),
+        dsh_home=str(tmp_path / "home"),
+        request_timeout_seconds=5,
         _launch_args=(sys.executable, str(peer)),
-        env={"REQUEST_LOG": str(tmp_path / "requests.jsonl"), "QUERY_LIFECYCLE": "late-done",
-             "QUERY_RESPONSE": json.dumps({"kind": "command", "execution": {
-                 "commandId": "early-failure", "result": {"kind": "success"}}}),
-             "QUERY_COMPLETION": json.dumps({"finalResponse": "goal service unloaded", "finishReason": "error"})},
+        env={
+            "REQUEST_LOG": str(tmp_path / "requests.jsonl"),
+            "QUERY_LIFECYCLE": "late-done",
+            "QUERY_RESPONSE": json.dumps(
+                {
+                    "kind": "command",
+                    "execution": {"commandId": "early-failure", "result": {"kind": "success"}},
+                }
+            ),
+            "QUERY_COMPLETION": json.dumps(
+                {"finalResponse": "goal service unloaded", "finishReason": "error"}
+            ),
+        },
     ) as sdk:
         result = sdk.start_session("main").run("custom-response")
         assert result.final_response == "goal service unloaded" and result.finish_reason == "error"
@@ -332,8 +403,17 @@ def test_failure_completion_can_precede_handler_settlement(peer: Path, tmp_path:
         assert_released(sdk)
 
 
-@pytest.mark.parametrize("text,error", [("rpc-error", JsonRpcError), ("bad-route", SdkProtocolError), ("bad-execution", SdkProtocolError)])
-def test_run_reports_routing_failures_without_retry(sdk: DeepSeekHarness, text: str, error: type[Exception]) -> None:
+@pytest.mark.parametrize(
+    "text,error",
+    [
+        ("rpc-error", JsonRpcError),
+        ("bad-route", SdkProtocolError),
+        ("bad-execution", SdkProtocolError),
+    ],
+)
+def test_run_reports_routing_failures_without_retry(
+    sdk: DeepSeekHarness, text: str, error: type[Exception]
+) -> None:
     session = sdk.start_session("main")
     with pytest.raises(error):
         session.run(text)
@@ -345,6 +425,7 @@ def test_run_reports_routing_failures_without_retry(sdk: DeepSeekHarness, text: 
 def test_observer_error_releases_run_subscription(sdk: DeepSeekHarness, text: str) -> None:
     def reject(_notice: Notification) -> None:
         raise RuntimeError("observer failed")
+
     with pytest.raises(RuntimeError, match="observer failed"):
         sdk.start_session("main").run(text, on_notification=reject)
     assert_released(sdk)
@@ -361,17 +442,34 @@ def test_command_timeout_keeps_runtime_responsive(sdk: DeepSeekHarness) -> None:
     assert isinstance(sdk.start_session("main").run("/compact"), RunResult)
 
 
-@pytest.mark.parametrize("response", [
-    None, [], {"kind": "unknown"}, {"kind": "prompt"}, {"kind": "prompt", "messageId": ""},
-    {"kind": "prompt", "messageId": 4},
-    {"kind": "command", "execution": {"commandId": "c"}},
-    {"kind": "command", "execution": {"commandId": "c", "result": {"kind": "success", "sourceEventSeq": True}}},
-])
-def test_run_rejects_invalid_routing_responses_as_protocol_errors(peer: Path, tmp_path: Path, response: object) -> None:
+@pytest.mark.parametrize(
+    "response",
+    [
+        None,
+        [],
+        {"kind": "unknown"},
+        {"kind": "prompt"},
+        {"kind": "prompt", "messageId": ""},
+        {"kind": "prompt", "messageId": 4},
+        {"kind": "command", "execution": {"commandId": "c"}},
+        {
+            "kind": "command",
+            "execution": {"commandId": "c", "result": {"kind": "success", "sourceEventSeq": True}},
+        },
+    ],
+)
+def test_run_rejects_invalid_routing_responses_as_protocol_errors(
+    peer: Path, tmp_path: Path, response: object
+) -> None:
     with DeepSeekHarness(
-        cwd=str(tmp_path), dsh_home=str(tmp_path / "home"), request_timeout_seconds=5,
+        cwd=str(tmp_path),
+        dsh_home=str(tmp_path / "home"),
+        request_timeout_seconds=5,
         _launch_args=(sys.executable, str(peer)),
-        env={"REQUEST_LOG": str(tmp_path / "requests.jsonl"), "QUERY_RESPONSE": json.dumps(response)},
+        env={
+            "REQUEST_LOG": str(tmp_path / "requests.jsonl"),
+            "QUERY_RESPONSE": json.dumps(response),
+        },
     ) as sdk:
         with pytest.raises(SdkProtocolError) as raised:
             sdk.start_session("main").run("custom-response")
@@ -384,9 +482,11 @@ def test_run_rejects_invalid_routing_responses_as_protocol_errors(peer: Path, tm
 def test_plan_run_waits_for_model_output_after_the_command_receipt(sdk: DeepSeekHarness) -> None:
     admitted = threading.Event()
     session = sdk.start_session("plan")
+
     def observe(notice: Notification) -> None:
         if notice.method == "session.event" and notice.payload["event"]["type"] == "command/done":
             admitted.set()
+
     with ThreadPoolExecutor(max_workers=1) as workers:
         running = workers.submit(session.run, "/plan hold", on_notification=observe)
         try:
@@ -400,45 +500,64 @@ def test_plan_run_waits_for_model_output_after_the_command_receipt(sdk: DeepSeek
     assert_released(sdk)
 
 
-@pytest.mark.parametrize("completion", [{"commandId": None}, {"finalResponse": 1}, {"finishReason": None}, {"finishReason": ""}])
+@pytest.mark.parametrize(
+    "completion",
+    [{"commandId": None}, {"finalResponse": 1}, {"finishReason": None}, {"finishReason": ""}],
+)
 def test_run_rejects_malformed_completion_and_releases_its_subscription(
-    peer: Path, tmp_path: Path, completion: dict,
+    peer: Path,
+    tmp_path: Path,
+    completion: dict,
 ) -> None:
     with DeepSeekHarness(
-        cwd=str(tmp_path), dsh_home=str(tmp_path / "home"),
+        cwd=str(tmp_path),
+        dsh_home=str(tmp_path / "home"),
         _launch_args=(sys.executable, str(peer)),
-        env={"REQUEST_LOG": str(tmp_path / "requests.jsonl"),
-             "QUERY_COMPLETION": json.dumps(completion),
-             "QUERY_RESPONSE": json.dumps({"kind": "command", "execution": {
-                 "commandId": "c", "result": {"kind": "success"}}})},
+        env={
+            "REQUEST_LOG": str(tmp_path / "requests.jsonl"),
+            "QUERY_COMPLETION": json.dumps(completion),
+            "QUERY_RESPONSE": json.dumps(
+                {"kind": "command", "execution": {"commandId": "c", "result": {"kind": "success"}}}
+            ),
+        },
     ) as sdk:
         with pytest.raises(SdkProtocolError):
             sdk.run("custom-response")
         assert_released(sdk)
 
 
-@pytest.mark.parametrize("execution", [
-    {},
-    {"commandId": "command-1"},
-    {"commandId": "", "result": {"kind": "success"}},
-    {"commandId": "command-1", "result": {"kind": "unknown"}},
-    {"commandId": "command-1", "result": {"kind": "error"}},
-    {"commandId": "command-1", "result": {"kind": "error", "text": ""}},
-    {"commandId": "command-1", "result": {"kind": "error", "text": " \t\n"}},
-    {"commandId": "command-1", "result": {"kind": "success", "text": None}},
-    {"commandId": "command-1", "result": {"kind": "success", "sourceEventSeq": None}},
-    {"commandId": "command-1", "result": {"kind": "success", "sourceEventSeq": "4"}},
-    {"commandId": "command-1", "result": {"kind": "success", "sourceEventSeq": True}},
-    {"commandId": "command-1", "result": {"kind": "success", "sourceEventSeq": -1}},
-    {"commandId": "command-1", "result": {"kind": "success", "sourceEventSeq": 2**53}},
-])
+@pytest.mark.parametrize(
+    "execution",
+    [
+        {},
+        {"commandId": "command-1"},
+        {"commandId": "", "result": {"kind": "success"}},
+        {"commandId": "command-1", "result": {"kind": "unknown"}},
+        {"commandId": "command-1", "result": {"kind": "error"}},
+        {"commandId": "command-1", "result": {"kind": "error", "text": ""}},
+        {"commandId": "command-1", "result": {"kind": "error", "text": " \t\n"}},
+        {"commandId": "command-1", "result": {"kind": "success", "text": None}},
+        {"commandId": "command-1", "result": {"kind": "success", "sourceEventSeq": None}},
+        {"commandId": "command-1", "result": {"kind": "success", "sourceEventSeq": "4"}},
+        {"commandId": "command-1", "result": {"kind": "success", "sourceEventSeq": True}},
+        {"commandId": "command-1", "result": {"kind": "success", "sourceEventSeq": -1}},
+        {"commandId": "command-1", "result": {"kind": "success", "sourceEventSeq": 2**53}},
+    ],
+)
 def test_run_rejects_malformed_native_results(peer: Path, tmp_path: Path, execution: dict) -> None:
     with DeepSeekHarness(
-        cwd=str(tmp_path), dsh_home=str(tmp_path / "home"),
+        cwd=str(tmp_path),
+        dsh_home=str(tmp_path / "home"),
         _launch_args=(sys.executable, str(peer)),
-        env={"REQUEST_LOG": str(tmp_path / "requests.jsonl"), "QUERY_RESPONSE": json.dumps({
-            "kind": "command", "execution": execution,
-        })},
+        env={
+            "REQUEST_LOG": str(tmp_path / "requests.jsonl"),
+            "QUERY_RESPONSE": json.dumps(
+                {
+                    "kind": "command",
+                    "execution": execution,
+                }
+            ),
+        },
     ) as sdk:
         with pytest.raises(SdkProtocolError) as raised:
             sdk.run("custom-response")
@@ -446,35 +565,57 @@ def test_run_rejects_malformed_native_results(peer: Path, tmp_path: Path, execut
         assert_released(sdk)
 
 
-def test_low_level_prompt_keeps_slash_text_as_an_ordinary_prompt(sdk: DeepSeekHarness, tmp_path: Path) -> None:
+def test_low_level_prompt_keeps_slash_text_as_an_ordinary_prompt(
+    sdk: DeepSeekHarness, tmp_path: Path
+) -> None:
     blocks = [{"type": "text", "text": "/compact"}]
     assert sdk.client.session_prompt("main", blocks) == "literal-input"
-    sent = [json.loads(line) for line in (tmp_path / "requests.jsonl").read_text(encoding="utf-8").splitlines()]
+    sent = [
+        json.loads(line)
+        for line in (tmp_path / "requests.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
     assert sent[-1]["method"] == "session/prompt"
     assert sent[-1]["params"] == {"sessionId": "main", "contentBlocks": blocks}
 
 
 @pytest.mark.parametrize("entry", ["session", "harness"])
 def test_run_sends_its_prompt_time_zone_as_the_time_zone_wire_field(
-    sdk: DeepSeekHarness, tmp_path: Path, entry: str,
+    sdk: DeepSeekHarness,
+    tmp_path: Path,
+    entry: str,
 ) -> None:
-    result = (sdk.run("ordinary", session_id="main", time_zone="Asia/Shanghai")
-              if entry == "harness" else sdk.start_session("main").run("ordinary", time_zone="Asia/Shanghai"))
+    result = (
+        sdk.run("ordinary", session_id="main", time_zone="Asia/Shanghai")
+        if entry == "harness"
+        else sdk.start_session("main").run("ordinary", time_zone="Asia/Shanghai")
+    )
     assert isinstance(result, RunResult)
     sdk.start_session("main").run("ordinary")
-    sent = [json.loads(line) for line in (tmp_path / "requests.jsonl").read_text(encoding="utf-8").splitlines()]
+    sent = [
+        json.loads(line)
+        for line in (tmp_path / "requests.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
     assert [frame["params"] for frame in sent if frame["method"] == "session/query"] == [
-        {"sessionId": "main", "contentBlocks": [{"type": "text", "text": "ordinary"}], "timeZone": "Asia/Shanghai"},
+        {
+            "sessionId": "main",
+            "contentBlocks": [{"type": "text", "text": "ordinary"}],
+            "timeZone": "Asia/Shanghai",
+        },
         {"sessionId": "main", "contentBlocks": [{"type": "text", "text": "ordinary"}]},
     ]
     assert_released(sdk)
 
 
-def test_low_level_prompt_sends_its_time_zone_as_the_time_zone_wire_field(sdk: DeepSeekHarness, tmp_path: Path) -> None:
+def test_low_level_prompt_sends_its_time_zone_as_the_time_zone_wire_field(
+    sdk: DeepSeekHarness, tmp_path: Path
+) -> None:
     blocks = [{"type": "text", "text": "when is noon?"}]
     sdk.client.session_prompt("main", blocks, time_zone="UTC")
     sdk.client.session_prompt("main", blocks)
-    sent = [json.loads(line) for line in (tmp_path / "requests.jsonl").read_text(encoding="utf-8").splitlines()]
+    sent = [
+        json.loads(line)
+        for line in (tmp_path / "requests.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
     assert [frame["params"] for frame in sent if frame["method"] == "session/prompt"] == [
         {"sessionId": "main", "contentBlocks": blocks, "timeZone": "UTC"},
         {"sessionId": "main", "contentBlocks": blocks},
