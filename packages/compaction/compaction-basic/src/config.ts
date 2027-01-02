@@ -209,11 +209,13 @@ export function resolveTargetPolicy(
  * Scale one routed policy into concrete token budgets for its model capacity.
  *
  * Pressure is capped by both the window fraction and the window less
- * compaction headroom; the routed output reservation is not deducted. Unless a
- * summarization model is configured, the room above that trigger must give a
- * summary request `minSummaryTokens` of output. With `retainTail` a retention
- * ratio scales the window less the output reservation; without it the
- * recent-dialogue cap scales with the full window.
+ * compaction headroom, where effective headroom is clamped to at most
+ * `Math.floor(contextWindow * 0.25)`; the routed output reservation is not
+ * deducted. Unless a summarization model is configured, the room above that
+ * trigger must give a summary request `minSummaryTokens` of output (clamped
+ * to the fitted output cap when headroom clamping tightened the window). With
+ * `retainTail` a retention ratio scales the window less the output
+ * reservation; without it the recent-dialogue cap scales with the full window.
  *
  * @param policy - merged policy for the exact routed target.
  * @param contextWindow - positive adapter-owned capacity for that target.
@@ -239,22 +241,19 @@ export function resolveCompactSpec(
       + 'must be a non-negative integer',
     )
   }
-  const pressureBudgetTokens = contextWindow - policy.headroomTokens
-  if (pressureBudgetTokens <= 0) {
-    throw new TargetPressureConfigError(
-      targetKey,
-      `compaction-basic: ${targetKey} keeps ${policy.headroomTokens} headroom tokens free `
-      + `of its ${contextWindow}-token context window, leaving no pressure budget; reduce `
-      + 'compaction headroomTokens or configure a larger adapter model contextWindow',
-    )
-  }
+  const effectiveHeadroomTokens = Math.min(policy.headroomTokens, Math.floor(contextWindow * 0.25))
+  const headroomClamped = effectiveHeadroomTokens < policy.headroomTokens
+  const pressureBudgetTokens = contextWindow - effectiveHeadroomTokens
   const thresholdTokens = Math.floor(Math.min(
     contextWindow * policy.thresholdRatio,
     pressureBudgetTokens,
   ))
+  let effectiveMinSummaryTokens = policy.minSummaryTokens
   if (policy.summarizationProvider.length === 0) {
     const summaryTokens = fittedOutputCap(policy.maxTokens, contextWindow, thresholdTokens)
-    if (summaryTokens < policy.minSummaryTokens) {
+    if (headroomClamped && summaryTokens > 0) {
+      effectiveMinSummaryTokens = Math.min(policy.minSummaryTokens, summaryTokens)
+    } else if (summaryTokens < policy.minSummaryTokens) {
       throw new TargetPressureConfigError(
         targetKey,
         `compaction-basic: ${targetKey} compacts at ${thresholdTokens} tokens of its `
@@ -302,7 +301,7 @@ export function resolveCompactSpec(
     summarizationProvider: policy.summarizationProvider,
     summarizationModel: policy.summarizationModel,
     maxTokens: policy.maxTokens,
-    minSummaryTokens: policy.minSummaryTokens,
+    minSummaryTokens: effectiveMinSummaryTokens,
     maxSummaryOmissions: policy.maxSummaryOmissions,
     summaryToolResultLimits: policy.summaryToolResultLimits,
     maxPressureFailures: policy.maxPressureFailures,

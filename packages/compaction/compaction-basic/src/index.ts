@@ -455,6 +455,15 @@ export class BasicCompactionEngine extends CompactionEngine {
     )
     if (measurement.totalTokens < spec.thresholdTokens) return null
 
+    // Once pressure qualifies, run the model-free pass before selecting a
+    // summary range, then remeasure through the singleton replay fold.
+    const prune = this.ctx.get('toolResultPruner')
+    if (prune !== undefined) {
+      prune.pruneSession(agent.session)
+      measurement = meter.measure(agent.session, header)
+      if (measurement.totalTokens < spec.thresholdTokens) return null
+    }
+
     const range = selectCompactableRange(agent.session, measurement, spec.retainTokens, true)
     if (range === null) {
       if (!requireBelowThreshold) return null
