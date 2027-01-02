@@ -150,7 +150,7 @@ test('a prepack rejection cleans staging and leaves source manifests unchanged',
   f.unchanged();
 });
 
-test('publication requests provenance only inside GitHub Actions', (t) => {
+test('publication requests npm attestation only inside GitHub Actions', (t) => {
   const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'native-publish-test-'));
   t.after(() => fs.rmSync(workspace, { recursive: true, force: true }));
   const packed = path.join(workspace, 'packed');

@@ -335,7 +335,12 @@ it.each([
   const publish = workflow('release-publish.yml')
   expect(publish.permissions).toEqual({ contents: 'read', actions: 'read' })
   const pack = publish.jobs['pack']!
-  expect(pack.permissions).toEqual({ contents: 'read', actions: 'read' })
+  expect(pack.permissions).toEqual({
+    contents: 'read',
+    actions: 'read',
+    'id-token': 'write',
+    attestations: 'write',
+  })
   const download = pack.steps.find(step => step.with?.path === path)!
   const producer = 'needs.cua-helper-' + platform + '.outputs'
   expect(download.uses).toBe('actions/download-artifact@v8.0.1')

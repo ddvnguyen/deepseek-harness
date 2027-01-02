@@ -268,7 +268,7 @@ describe('release publication channels', () => {
     expect(sleep).not.toHaveBeenCalled()
   })
 
-  it('preserves the explicit channel when retrying an E409 publication', async () => {
+  async function expectConflictRetry(extraArgs: readonly string[]): Promise<void> {
     const fixture = packedRelease(['1.0.6-alpha.1'])
     const entry = fixture.packages[0]!
     registry(new Map([[entry.name, { latest: '1.0.5', next: '1.0.5-rc.1' }]]))
@@ -277,10 +277,14 @@ describe('release publication channels', () => {
     await publishRelease('vendor', fixture.directory, CHANNEL)
 
     expect(vi.mocked(attemptEchoed).mock.calls).toEqual([
-      ['npm', ['publish', entry.path, '--tag', CHANNEL]],
-      ['npm', ['publish', entry.path, '--tag', CHANNEL]],
+      ['npm', ['publish', entry.path, '--tag', CHANNEL, ...extraArgs]],
+      ['npm', ['publish', entry.path, '--tag', CHANNEL, ...extraArgs]],
     ])
     expect(sleep).toHaveBeenCalledExactlyOnceWith(2_000)
+  }
+
+  it('preserves the explicit channel when retrying an E409 publication', async () => {
+    await expectConflictRetry([])
   })
 
   it('keeps the explicit channel when an E409 publication already landed', async () => {
@@ -321,18 +325,7 @@ describe('release publication channels', () => {
 
   it('passes --provenance in GitHub Actions CI while preserving dist-tag and retry behavior', async () => {
     vi.stubEnv('GITHUB_ACTIONS', 'true')
-    const fixture = packedRelease(['1.0.6-alpha.1'])
-    const entry = fixture.packages[0]!
-    registry(new Map([[entry.name, { latest: '1.0.5', next: '1.0.5-rc.1' }]]))
-    vi.mocked(attemptEchoed).mockReturnValueOnce(CONFLICT).mockReturnValueOnce(SUCCESS)
-
-    await publishRelease('vendor', fixture.directory, CHANNEL)
-
-    expect(vi.mocked(attemptEchoed).mock.calls).toEqual([
-      ['npm', ['publish', entry.path, '--tag', CHANNEL, '--provenance']],
-      ['npm', ['publish', entry.path, '--tag', CHANNEL, '--provenance']],
-    ])
-    expect(sleep).toHaveBeenCalledExactlyOnceWith(2_000)
+    await expectConflictRetry(['--provenance'])
   })
 
   it('passes --provenance in GitHub Actions CI for default channel publication', async () => {
