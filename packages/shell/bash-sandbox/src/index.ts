@@ -9,7 +9,8 @@
  * @module @deepseek-ai/dsh-bash-sandbox
  */
 
-import { createSandboxShellExecutor } from '@deepseek-ai/dsh-shell'
+import { Context } from '@deepseek-ai/cordis'
+import { SandboxShellHelper } from '@deepseek-ai/dsh-shell/sandbox'
 import type {} from '@deepseek-ai/dsh-sandbox-policy'
 import { LocalBashExecutor } from '@deepseek-ai/dsh-bash-local'
 import type { Config as LocalConfig } from '@deepseek-ai/dsh-bash-local'
@@ -30,8 +31,13 @@ export type Config = LocalConfig
  * calls fall back to deployment policy. `result.sandbox` reports the mode and
  * enforcement actually used.
  */
-export class SandboxBashExecutor extends createSandboxShellExecutor(LocalBashExecutor) {
+export class SandboxBashExecutor extends LocalBashExecutor {
   static override inject = ['subprocess', 'sandbox', 'sandboxPolicy']
+
+  constructor(ctx: Context, config: Config) {
+    super(ctx, config)
+    this.enableSandbox(new SandboxShellHelper(ctx))
+  }
 }
 
 export default SandboxBashExecutor

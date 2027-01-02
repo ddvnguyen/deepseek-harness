@@ -10,7 +10,6 @@ import { isAbsolute, resolve as resolvePath } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import type z from '@deepseek-ai/schemastery'
 import { ShellToolConfigSchema, applyShellTool } from '@deepseek-ai/dsh-shell-tool-kit'
-import type { ShellToolConfig } from '@deepseek-ai/dsh-shell-tool-kit'
 
 declare module '@deepseek-ai/dsh-jobs' {
   interface JobKindMap {
@@ -22,7 +21,23 @@ export const name = 'tool-pwsh'
 export const inject = ['tools', 'shell', 'systemPrompt', 'shellEnv', 'workingDirectory']
 
 /** Configuration for the pwsh tool. */
-export type Config = ShellToolConfig
+export interface Config {
+  /**
+   * Expose `run_in_background` while a job registry is composed (default
+   * true); disabled calls are also rejected. Without a registry the tool is
+   * foreground-only regardless.
+   */
+  enableRunInBackground?: boolean
+  /**
+   * Keep a foreground command that reaches its timeout running as a
+   * background job instead of killing it (default true). Applies only while
+   * background execution is available: with `enableRunInBackground` false or
+   * no job registry, the executor's deadline kills the command. A foreground
+   * command the registry refuses at its start (admission or a missing
+   * controller) also runs under the deadline kill.
+   */
+  promoteOnTimeout?: boolean
+}
 
 /** Runtime configuration schema for the pwsh tool plugin. */
 export const Config: z<Config> = ShellToolConfigSchema

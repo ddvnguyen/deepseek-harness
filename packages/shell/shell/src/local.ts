@@ -6,10 +6,11 @@
  */
 
 import type { Volatile } from '@deepseek-ai/cordis'
-import type { Context } from '@deepseek-ai/cordis'
 import type { SubprocessCollect, SubprocessHandle, SubprocessOutputReader, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
 import { clampTimeout, deadline, MAX_TIMER_DELAY_MS, timeoutOf } from '@deepseek-ai/dsh-timeout'
-import { ShellExecutor } from './service.ts'
+import type { SandboxMode } from '@deepseek-ai/dsh-sandbox'
+import { ShellExecutor } from './index.ts'
+import type { SandboxProcessFacts, SandboxShellHelper } from './sandbox.ts'
 import type {
   CollectedOutput,
   ShellExecRequest,
@@ -59,32 +60,7 @@ function assertPositiveFinite(errorPrefix: string, name: string, value: number):
 }
 
 /**
- * Build the common local-shell Schemastery config field map without coupling
- * `@deepseek-ai/dsh-shell` to `@deepseek-ai/schemastery` at runtime.
- */
-export function localShellConfigFields<TString, TNumber>(schema: {
-  string: () => { volatile: () => TString }
-  number: () => { default: (value: number) => { volatile: () => TNumber } }
-}): {
-  cwd: TString
-  timeoutMs: TNumber
-  maxTimeoutMs: TNumber
-  maxOutputBytes: TNumber
-  maxSpillBytes: TNumber
-  graceMs: TNumber
-} {
-  return {
-    cwd: schema.string().volatile(),
-    timeoutMs: schema.number().default(120_000).volatile(),
-    maxTimeoutMs: schema.number().default(600_000).volatile(),
-    maxOutputBytes: schema.number().default(64_000).volatile(),
-    maxSpillBytes: schema.number().default(DEFAULT_MAX_SPILL_BYTES).volatile(),
-    graceMs: schema.number().default(DEFAULT_GRACE_MS).volatile(),
-  }
-}
-
-/** Reject a resolved config section a local executor cannot run with. */
-/**
+ * Reject a resolved config section a local executor cannot run with.
  * @param errorPrefix - package prefix included in thrown error messages.
  * @param config - the live configuration, schema-valid by construction.
  * @throws Error naming the field that cannot be used.
@@ -118,8 +94,21 @@ export abstract class LocalShellExecutor extends ShellExecutor {
   /** Default environment overrides merged before caller `env` and trusted `dshEnv`. */
   protected abstract readonly envOverrides: Readonly<Record<string, string>>
 
-  constructor(ctx: Context) {
-    super(ctx)
+  /** Optional sandbox helper installed by confining subclasses. */
+  private sandboxHelper: SandboxShellHelper | undefined
+
+  /** Install sandbox confinement for subclasses that wrap `ctx.sandbox`. */
+  protected enableSandbox(helper: SandboxShellHelper): void {
+    this.sandboxHelper = helper
+  }
+
+  /** Per-process sandbox facts map when confinement is enabled. */
+  protected get processFacts(): Map<ShellProcess, SandboxProcessFacts> | undefined {
+    return this.sandboxHelper?.processFacts
+  }
+
+  override get sandboxMode(): SandboxMode | undefined {
+    return this.sandboxHelper?.defaultMode
   }
 
   /**
@@ -159,7 +148,9 @@ export abstract class LocalShellExecutor extends ShellExecutor {
       // Carry a sandbox policy through verbatim: this executor never
       // confines, so the field is inert here (the seam contract) — a
       // sandboxing subclass overrides resolve() to stamp its default instead.
-      sandboxPolicy: request.sandboxPolicy,
+      sandboxPolicy: this.sandboxHelper !== undefined
+        ? (request.sandboxPolicy ?? this.ctx.sandboxPolicy.resolve())
+        : request.sandboxPolicy,
     }
   }
 
@@ -202,6 +193,15 @@ export abstract class LocalShellExecutor extends ShellExecutor {
   }
 
   async execute(spec: ShellExecSpec): Promise<ShellExecution> {
+    if (this.sandboxHelper !== undefined) {
+      return this.sandboxHelper.execute(
+        this.ctx,
+        spec,
+        this.argv(spec),
+        () => this.executeArgv(spec, this.argv(spec)),
+        (s, argvOrPrepare, onStarted) => this.executeArgv(s, argvOrPrepare, onStarted),
+      )
+    }
     return this.executeArgv(spec, this.argv(spec))
   }
 
@@ -415,5 +415,7 @@ export abstract class LocalShellExecutor extends ShellExecutor {
    * @param _providerRejected - whether the subprocess promise rejected without a direct outcome.
    * @param _providerError - the provider rejection reason, which may itself be undefined.
    */
-  protected onProcessDone(_proc: ShellProcess, _stderr: string, _providerRejected: boolean, _providerError?: unknown): void {}
+  protected onProcessDone(proc: ShellProcess, stderr: string, providerRejected: boolean, providerError?: unknown): void {
+    this.sandboxHelper?.onProcessDone(proc, stderr, providerRejected, providerError)
+  }
 }

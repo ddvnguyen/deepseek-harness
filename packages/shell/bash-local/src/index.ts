@@ -9,14 +9,12 @@
  * @module @deepseek-ai/dsh-bash-local
  */
 
+import type { Volatile } from '@deepseek-ai/cordis'
 import { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
-import {
-  LOCAL_SHELL_CONFIG_FIELDS,
-  LocalShellExecutor,
-  assertServiceableLocalShellConfig,
-} from '@deepseek-ai/dsh-shell'
-import type { LocalShellConfig, ShellExecSpec, ShellProgram } from '@deepseek-ai/dsh-shell'
+import { LOCAL_SHELL_CONFIG_FIELDS } from '@deepseek-ai/dsh-shell'
+import type { ShellExecSpec, ShellProgram } from '@deepseek-ai/dsh-shell'
+import { LocalShellExecutor, assertServiceableLocalShellConfig } from '@deepseek-ai/dsh-shell/local'
 
 /**
  * Model-friendly environment overrides: disable colors, pagers, and
@@ -33,7 +31,20 @@ export const ENV_OVERRIDES = {
 } as const
 
 /** Validated plugin configuration with live command budgets. */
-export type Config = LocalShellConfig
+export interface Config {
+  /** Default working directory for commands (default: process.cwd()). */
+  cwd: Volatile<string | undefined>
+  /** Default foreground timeout in milliseconds. */
+  timeoutMs: Volatile<number>
+  /** Upper bound for per-call timeout overrides. */
+  maxTimeoutMs: Volatile<number>
+  /** Per-stream in-memory output cap; overflow spills to a temp file. */
+  maxOutputBytes: Volatile<number>
+  /** Per-stream spill-file cap; larger streams retain only their in-memory tail. */
+  maxSpillBytes: Volatile<number>
+  /** Grace period for kill escalation and inherited pipes; at most `MAX_TIMER_DELAY_MS`. */
+  graceMs: Volatile<number>
+}
 
 /**
  * Reject a resolved section this executor could not run with. The schema

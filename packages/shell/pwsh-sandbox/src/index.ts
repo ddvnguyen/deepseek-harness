@@ -12,7 +12,8 @@
  * @module @deepseek-ai/dsh-pwsh-sandbox
  */
 
-import { createSandboxShellExecutor } from '@deepseek-ai/dsh-shell'
+import { Context } from '@deepseek-ai/cordis'
+import { SandboxShellHelper } from '@deepseek-ai/dsh-shell/sandbox'
 import type {} from '@deepseek-ai/dsh-sandbox-policy'
 import { PwshLocalExecutor } from '@deepseek-ai/dsh-pwsh-local'
 import type { Config as LocalConfig } from '@deepseek-ai/dsh-pwsh-local'
@@ -36,8 +37,13 @@ export type Config = LocalConfig
  * `result.sandbox` reports the mode, enforcement, and denial facts the tool
  * renders.
  */
-export class SandboxPwshExecutor extends createSandboxShellExecutor(PwshLocalExecutor) {
+export class SandboxPwshExecutor extends PwshLocalExecutor {
   static override inject = ['subprocess', 'sandbox', 'sandboxPolicy']
+
+  constructor(ctx: Context, config: Config) {
+    super(ctx, config)
+    this.enableSandbox(new SandboxShellHelper(ctx))
+  }
 }
 
 export default SandboxPwshExecutor

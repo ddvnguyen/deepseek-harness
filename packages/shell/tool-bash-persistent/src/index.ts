@@ -11,7 +11,6 @@ import {
   PERSISTENT_SHELL_CONFIG_FIELDS,
   applyPersistentShellTool,
 } from '@deepseek-ai/dsh-persistent-shell-tool-kit'
-import type { PersistentShellToolConfig } from '@deepseek-ai/dsh-persistent-shell-tool-kit'
 
 // TODO: Replace the file-search advice; arbitrary command output need not come from a searchable file.
 const TRUNCATED_MESSAGE = '<response clipped><NOTE>To save on context only part of this file has been shown to you. You should retry this tool after you have searched inside the file with `grep -n` in order to find the line numbers of what you are looking for.</NOTE>'
@@ -33,7 +32,16 @@ export const name = 'tool-bash-persistent'
 export const inject = ['tools', 'terminals', 'workingDirectory']
 
 /** Configuration for the persistent Bash tool. */
-export type Config = PersistentShellToolConfig
+export interface Config {
+  /** PTY backend used for each owner-isolated persistent shell (default `shell`). */
+  backendType?: string
+  /** Wall-clock limit for one command (default 300000). */
+  timeoutMs?: number
+  /** Maximum returned command-output characters before clipping (default 16000). */
+  maxOutputChars?: number
+  /** Model-facing tool description; deployments may describe their environment. */
+  description?: string
+}
 
 /** Runtime configuration schema for the persistent Bash tool. */
 export const Config: z<Config> = z.object({

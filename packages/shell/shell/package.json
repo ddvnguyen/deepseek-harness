@@ -18,11 +18,19 @@
       "types": "./lib/types/index.d.ts",
       "default": "./lib/index.js"
     },
+    "./local": {
+      "types": "./lib/types/local.d.ts",
+      "default": "./lib/local.js"
+    },
+    "./sandbox": {
+      "types": "./lib/types/sandbox.d.ts",
+      "default": "./lib/sandbox.js"
+    },
     "./src/*": "./src/*",
     "./package.json": "./package.json"
   },
   "files": [
-    "lib/index.js",
+    "lib/*.js",
     "lib/types/**/*.d.ts",
     "lib/types/**/*.d.ts.map",
     "lib/**/*.js.map",

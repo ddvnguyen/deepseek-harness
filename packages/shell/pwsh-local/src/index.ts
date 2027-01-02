@@ -16,12 +16,9 @@
 import type { Volatile } from '@deepseek-ai/cordis'
 import { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
-import {
-  LOCAL_SHELL_CONFIG_FIELDS,
-  LocalShellExecutor,
-  assertServiceableLocalShellConfig,
-} from '@deepseek-ai/dsh-shell'
-import type { LocalShellConfig, ShellExecSpec, ShellProgram } from '@deepseek-ai/dsh-shell'
+import { LOCAL_SHELL_CONFIG_FIELDS } from '@deepseek-ai/dsh-shell'
+import type { ShellExecSpec, ShellProgram } from '@deepseek-ai/dsh-shell'
+import { LocalShellExecutor, assertServiceableLocalShellConfig } from '@deepseek-ai/dsh-shell/local'
 import { resolvePwshPath } from './resolve.ts'
 export { candidatePwshPaths, resolvePwshPath } from './resolve.ts'
 
@@ -48,8 +45,25 @@ export const ENCODING_PREAMBLE =
   '[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); $OutputEncoding = [System.Text.UTF8Encoding]::new($false); '
 
 /** Validated plugin configuration with live command budgets. */
-export interface Config extends LocalShellConfig {
-  /** Optional explicit PowerShell executable path (default: auto-resolved). */
+export interface Config {
+  /** Default working directory for commands (default: process.cwd()). */
+  cwd: Volatile<string | undefined>
+  /** Default foreground timeout in milliseconds. */
+  timeoutMs: Volatile<number>
+  /** Upper bound for per-call timeout overrides. */
+  maxTimeoutMs: Volatile<number>
+  /** Per-stream in-memory output cap; overflow spills to a temp file. */
+  maxOutputBytes: Volatile<number>
+  /** Per-stream spill-file cap; larger streams retain only their in-memory tail. */
+  maxSpillBytes: Volatile<number>
+  /** Grace period for kill escalation and inherited pipes; at most `MAX_TIMER_DELAY_MS`. */
+  graceMs: Volatile<number>
+  /**
+   * Explicit pwsh executable. When omitted, well-known Windows install
+   * locations and PATH entries are probed in order (PowerShell 7 install,
+   * PATH entries such as the Microsoft Store install, then Windows
+   * PowerShell 5.1), falling back to a bare `pwsh` resolved through PATH.
+   */
   pwshPath: Volatile<string | undefined>
 }
 

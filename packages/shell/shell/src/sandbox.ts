@@ -19,12 +19,13 @@ import type {
   RunnerFailureRule,
   SandboxEnforcement,
   SandboxExecutionPolicy,
+  SandboxMode,
 } from '@deepseek-ai/dsh-sandbox'
 import type {} from '@deepseek-ai/dsh-sandbox-policy'
 import type { ShellExecSpec, ShellExecution, ShellProcess, ShellRunResult } from './types.ts'
 
 /** Per-process confinement facts retained until settlement. */
-interface SandboxProcessFacts {
+export interface SandboxProcessFacts {
   mode: ConfinedSandboxMode
   enforcement: SandboxEnforcement
   denialSignatures: readonly string[]
@@ -65,6 +66,9 @@ export function decorateShellResult(
  * verbatim without duplicating confinement mechanics.
  */
 export class SandboxShellHelper {
+  /** Default sandbox mode captured from `ctx.sandboxPolicy` at construction. */
+  readonly defaultMode: SandboxMode | undefined
+
   /**
    * Per-process confinement facts retained until settlement. Providers may
    * vary enforcement and diagnostic dialect between overlapping calls, so a
@@ -72,6 +76,10 @@ export class SandboxShellHelper {
    * Unconfined processes have no entry.
    */
   readonly processFacts = new Map<ShellProcess, SandboxProcessFacts>()
+
+  constructor(ctx?: Context) {
+    this.defaultMode = ctx?.sandboxPolicy.defaultMode
+  }
 
   /**
    * Execute one spec under its resolved sandbox policy.
@@ -162,78 +170,4 @@ export class SandboxShellHelper {
       ...(runnerFailed ? { runnerFailed } : {}),
     }
   }
-}
-
-/** Structural constraint for a local shell executor base class passed to {@link createSandboxShellExecutor}. */
-export interface LocalShellExecutorBase {
-  ctx: Context
-  resolve(request: import('./types.ts').ShellExecRequest): ShellExecSpec
-  execute(spec: ShellExecSpec): Promise<ShellExecution>
-  protected?: never
-}
-
-/**
- * Create a sandbox-consuming subclass over a local shell executor class.
- * Keeps `Config` inherited verbatim for the config catalog while eliminating
- * duplicate `SandboxBashExecutor` / `SandboxPwshExecutor` class bodies.
- */
-export function createSandboxShellExecutor<
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  TBase extends abstract new (...args: any[]) => {
-    resolve(request: import('./types.ts').ShellExecRequest): ShellExecSpec
-    execute(spec: ShellExecSpec): Promise<ShellExecution>
-  },
->(Base: TBase): TBase {
-  abstract class SandboxedExecutor extends Base {
-    static inject = ['subprocess', 'sandbox', 'sandboxPolicy']
-
-    private readonly mode: import('@deepseek-ai/dsh-sandbox').SandboxMode
-    private readonly sandboxHelper = new SandboxShellHelper()
-
-    /** Exposed for unit/confinement tests verifying zero leaked entries after settlement. */
-    protected get processFacts(): Map<ShellProcess, SandboxProcessFacts> {
-      return this.sandboxHelper.processFacts
-    }
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    constructor(...args: any[]) {
-      super(...args)
-      this.mode = this.selfCtx.sandboxPolicy.defaultMode
-    }
-
-    private get selfCtx(): Context {
-      return (this as unknown as { ctx: Context }).ctx
-    }
-
-    get sandboxMode(): import('@deepseek-ai/dsh-sandbox').SandboxMode {
-      return this.mode
-    }
-
-    override resolve(request: import('./types.ts').ShellExecRequest): ShellExecSpec {
-      return { ...super.resolve(request), sandboxPolicy: request.sandboxPolicy ?? this.selfCtx.sandboxPolicy.resolve() }
-    }
-
-    override async execute(spec: ShellExecSpec): Promise<ShellExecution> {
-      const self = this as unknown as {
-        argv(s: ShellExecSpec): string[]
-        executeArgv: ExecuteArgvFn
-      }
-      return this.sandboxHelper.execute(
-        this.selfCtx,
-        spec,
-        self.argv(spec),
-        () => super.execute(spec),
-        (s, argvOrPrepare, onStarted) => self.executeArgv(s, argvOrPrepare, onStarted),
-      )
-    }
-
-    protected onProcessDone(proc: ShellProcess, stderr: string, providerRejected: boolean, providerError?: unknown): void {
-      this.sandboxHelper.onProcessDone(proc, stderr, providerRejected, providerError)
-      const superHook = (Base.prototype as {
-        onProcessDone?: (p: ShellProcess, err: string, rej: boolean, e?: unknown) => void
-      }).onProcessDone
-      superHook?.call(this, proc, stderr, providerRejected, providerError)
-    }
-  }
-  return SandboxedExecutor as unknown as TBase
 }

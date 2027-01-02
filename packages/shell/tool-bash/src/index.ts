@@ -18,14 +18,29 @@ import {
   applyShellTool,
   toolAborted,
 } from '@deepseek-ai/dsh-shell-tool-kit'
-import type { ShellToolConfig } from '@deepseek-ai/dsh-shell-tool-kit'
 import { execHostBashRunners, withEscalationHint } from './exec-host.ts'
 
 export const name = 'tool-bash'
 export const inject = ['tools', 'shell', 'systemPrompt', 'shellEnv', 'workingDirectory']
 
 /** Configuration for the bash tool. */
-export type Config = ShellToolConfig
+export interface Config {
+  /**
+   * Expose `run_in_background` while a job registry is composed (default
+   * true); disabled calls are also rejected. Without a registry the tool is
+   * foreground-only regardless.
+   */
+  enableRunInBackground?: boolean
+  /**
+   * Keep a foreground command that reaches its timeout running as a
+   * background job instead of killing it (default true). Applies only while
+   * background execution is available: with `enableRunInBackground` false or
+   * no job registry, the executor's deadline kills the command. A foreground
+   * command the registry refuses at its start (admission or a missing
+   * controller) also runs under the deadline kill.
+   */
+  promoteOnTimeout?: boolean
+}
 
 /** Runtime configuration schema for the bash tool plugin. */
 export const Config: z<Config> = ShellToolConfigSchema
@@ -93,7 +108,10 @@ export function apply(ctx: Context, config: Config = {}): void {
           })
           return { kind: 'background' as const, jobId: helpers.jobs.start({ ...helpers.jobIdentity(args, exec), run: job.run }), cwd: job.cwd }
         }
-        const spec = pluginCtx.shell.resolve({ command: args.command, ...args.timeoutMs !== undefined ? { timeoutMs: args.timeoutMs } : {} })
+        const spec = pluginCtx.shell.resolve({
+          command: args.command,
+          ...args.timeoutMs !== undefined ? { timeoutMs: args.timeoutMs } : {},
+        })
         try {
           const request = {
             command: args.command, workdir: args.workdir, timeoutMs: spec.timeoutMs, maxBytes: spec.stdoutMaxBytes,

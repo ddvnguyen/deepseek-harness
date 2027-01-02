@@ -517,6 +517,9 @@ importers:
       '@deepseek-ai/dsh-official-bundles':
         specifier: workspace:*
         version: link:../../packages/util/official-bundles
+      '@deepseek-ai/dsh-persistent-shell-tool-kit':
+        specifier: workspace:*
+        version: link:../../packages/shell/persistent-shell-tool-kit
       '@deepseek-ai/dsh-persona':
         specifier: workspace:*
         version: link:../../packages/preset/persona
@@ -559,6 +562,9 @@ importers:
       '@deepseek-ai/dsh-session-reference':
         specifier: workspace:*
         version: link:../../packages/context/session-reference
+      '@deepseek-ai/dsh-shell-tool-kit':
+        specifier: workspace:*
+        version: link:../../packages/shell/shell-tool-kit
       '@deepseek-ai/dsh-skill':
         specifier: workspace:*
         version: link:../../packages/skill/skill
@@ -3166,6 +3172,9 @@ importers:
       '@deepseek-ai/dsh-shell-env':
         specifier: workspace:*
         version: link:../../shell/shell-env
+      '@deepseek-ai/dsh-shell-tool-kit':
+        specifier: workspace:*
+        version: link:../../shell/shell-tool-kit
       '@deepseek-ai/dsh-skill':
         specifier: workspace:*
         version: link:../../skill/skill
@@ -3499,6 +3508,9 @@ importers:
       '@deepseek-ai/dsh-mcp-resources':
         specifier: workspace:*
         version: link:../../mcp/mcp-resources
+      '@deepseek-ai/dsh-persistent-shell-tool-kit':
+        specifier: workspace:*
+        version: link:../../shell/persistent-shell-tool-kit
       '@deepseek-ai/dsh-plugin-package-inventory-deepseek':
         specifier: workspace:*
         version: link:../../llm/plugin-package-inventory-deepseek
@@ -3599,6 +3611,9 @@ importers:
       '@deepseek-ai/dsh-latest-reminder':
         specifier: workspace:*
         version: link:../../context/latest-reminder
+      '@deepseek-ai/dsh-persistent-shell-tool-kit':
+        specifier: workspace:*
+        version: link:../../shell/persistent-shell-tool-kit
       '@deepseek-ai/dsh-persona':
         specifier: workspace:*
         version: link:../../preset/persona
@@ -3611,6 +3626,9 @@ importers:
       '@deepseek-ai/dsh-plugin-market':
         specifier: workspace:*
         version: link:../../boot/plugin-market
+      '@deepseek-ai/dsh-shell-tool-kit':
+        specifier: workspace:*
+        version: link:../../shell/shell-tool-kit
       '@deepseek-ai/dsh-skill-filesystem':
         specifier: workspace:*
         version: link:../../skill/skill-filesystem
@@ -4086,6 +4104,9 @@ importers:
       '@deepseek-ai/dsh-office-kit':
         specifier: workspace:*
         version: link:../../document/office-kit
+      '@deepseek-ai/dsh-persistent-shell-tool-kit':
+        specifier: workspace:*
+        version: link:../../shell/persistent-shell-tool-kit
       '@deepseek-ai/dsh-persona':
         specifier: workspace:*
         version: link:../../preset/persona
@@ -4119,6 +4140,9 @@ importers:
       '@deepseek-ai/dsh-shared-texture':
         specifier: workspace:*
         version: link:../../shared-texture/shared-texture
+      '@deepseek-ai/dsh-shell-tool-kit':
+        specifier: workspace:*
+        version: link:../../shell/shell-tool-kit
       '@deepseek-ai/dsh-skill-filesystem':
         specifier: workspace:*
         version: link:../../skill/skill-filesystem
