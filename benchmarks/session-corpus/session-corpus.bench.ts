@@ -50,8 +50,8 @@ const RECORDED_CI_MS = {
   listRepeat: 2_636.4,
   // Highest of five hosted CI samples; the reports do not record the runner model.
   searchFirst: 256.7,
-  // Highest of four samples on this fork's EPYC 9V45 runners (60.7–67.1 s); upstream session search is unchanged here.
-  searchComplete: 67_200,
+  // Highest of five samples on this fork's EPYC runners (60.7–89.7 s; run 53152146904 on EPYC 9V74); upstream session search is unchanged here.
+  searchComplete: 89_800,
   searchRepeat: 27.3,
   forkStratumMedian: 95.5,
   forkP99: 1_066.2,
@@ -63,7 +63,7 @@ const EXPECTED_CI_MS = {
   listFirst: 3_300,
   listRepeat: 2_700,
   searchFirst: 300,
-  searchComplete: 68_000,
+  searchComplete: 90_000,
   searchRepeat: 60,
   forkStratumMedian: 100,
   forkP99: 1_100,
