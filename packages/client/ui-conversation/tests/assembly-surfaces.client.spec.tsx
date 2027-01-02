@@ -232,8 +232,10 @@ describe('prompt rejection through the assembled composer', () => {
         error: new RemoteError('session/agent-busy', 'prompt rejected before acceptance', { reason: 'busy' }),
       }
     })
-    const alert = await view.findByRole('alert')
-    expect(alert.textContent).toContain('prompt rejected before acceptance (session/agent-busy)')
+    await waitFor(() => {
+      const alerts = view.getAllByRole('alert')
+      expect(alerts.some(node => node.textContent?.includes('prompt rejected before acceptance (session/agent-busy)'))).toBe(true)
+    })
     await waitFor(() => {
       expect(shell.snapshot.draft).toBe('do not lose this')
     })

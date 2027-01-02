@@ -140,6 +140,8 @@ function mount(
     composerBlock?: { reason: string }
     /** Mutable view ledger used by registration-order regressions. */
     viewTabs?: ViewTab[]
+    /** Optional session status store for driving pendingInteraction takeovers. */
+    statusStore?: ReturnType<typeof createSnapshotStore<SessionStatusSnapshot>>
   } = {},
 ) {
   const sessionId = 'sessionId' in options ? options.sessionId : SID
@@ -173,7 +175,7 @@ function mount(
   const conversation = createSnapshotStore<ConversationSnapshot>(EMPTY_CONVERSATION_SNAPSHOT)
   const useConversation = bindSnapshotSelector(conversation)
   const useSessionStatus = bindSnapshotSelector(
-    createSnapshotStore<SessionStatusSnapshot>(new Map()),
+    options.statusStore ?? createSnapshotStore<SessionStatusSnapshot>(new Map()),
   )
   const store = createConversationStore().create()
   store.actions.setDraft('ordinary draft')
@@ -707,7 +709,8 @@ describe('ConversationRoot resident composer', () => {
     const b = mount(sessionSnapshotOf({
       promptError: { op: 'send', error: { code: 'offline', message: 'Message send failed' } as never },
     }))
-    expect(b.view.getByRole('alert').textContent).toContain('Message send failed (offline)')
+    const alerts = b.view.getAllByRole('alert')
+    expect(alerts.some(alert => alert.textContent?.includes('Message send failed (offline)'))).toBe(true)
     expect(b.view.queryByRole('button', { name: 'Retry' })).toBeNull()
   })
 
@@ -857,5 +860,45 @@ describe('ConversationRoot resident composer', () => {
   it('hero phase renders no width handles (no transcript to size)', () => {
     const b = mount(sessionSnapshotOf({ blank: true }))
     expect(b.view.container.querySelector('[data-width-handle]')).toBeNull()
+  })
+
+  it('mounts persistent LiveAnnouncer regions and restores focus to the composer when a takeover unmounts', () => {
+    const statusStore = createSnapshotStore<SessionStatusSnapshot>(new Map())
+    const b = mount(sessionSnapshotOf(), undefined, undefined, {
+      statusStore,
+    })
+    expect(b.view.container.querySelector('[data-live-announcer="polite"]')).not.toBeNull()
+    expect(b.view.container.querySelector('[data-live-announcer="assertive"]')).not.toBeNull()
+
+    const seat = b.view.container.querySelector('[data-composer-seat]') as HTMLElement
+    const editor = seat.querySelector<HTMLElement>('[contenteditable="true"]')!
+    editor.focus()
+    expect(document.activeElement).toBe(editor)
+
+    // Takeover mounts and replaces the composer focus.
+    act(() => {
+      statusStore.set(new Map([[SID, { pendingInteraction: { kind: 'approval' } as never } as never]]))
+    })
+    editor.blur()
+    expect(document.activeElement).toBe(document.body)
+
+    // Takeover unmounts: focus returns to the saved composer control.
+    act(() => {
+      statusStore.set(new Map())
+    })
+    expect(document.activeElement).toBe(editor)
+
+    // When focus moved outside the composer seat during takeover, unmount does not steal focus.
+    const outside = document.createElement('button')
+    document.body.appendChild(outside)
+    act(() => {
+      statusStore.set(new Map([[SID, { pendingInteraction: { kind: 'approval' } as never } as never]]))
+    })
+    outside.focus()
+    act(() => {
+      statusStore.set(new Map())
+    })
+    expect(document.activeElement).toBe(outside)
+    outside.remove()
   })
 })

@@ -75,6 +75,10 @@ interface AnswerFieldProps {
   value: string
   /** Empty-field prompt. */
   placeholder: string
+  /** Fallback accessible label when no heading element labels the field. */
+  ariaLabel?: string | undefined
+  /** ID of the heading element that labels this field. */
+  ariaLabelledBy?: string | undefined
   /** Whether a submission in flight has frozen the field. */
   disabled: boolean
   /** Whether this field takes focus on mount. */
@@ -114,6 +118,8 @@ function AnswerField(props: AnswerFieldProps) {
         disabled={props.disabled}
         rows={1}
         placeholder={props.placeholder}
+        aria-label={props.ariaLabel}
+        aria-labelledby={props.ariaLabelledBy}
         onFocus={props.onFocus}
         onChange={props.onChange}
         onKeyDown={props.onKeyDown}
@@ -429,16 +435,21 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions }: Questi
     submitDrafts(nextDrafts)
   }
 
+  const questionHeadingId = `question-${pending.key}-${String(index)}`
+  const hasQuestionHeading = question.question.trim() !== ''
+  const answerAriaLabelledBy = hasQuestionHeading ? questionHeadingId : undefined
+  const answerAriaLabel = hasQuestionHeading ? undefined : t('custom.placeholder')
+
   return (
     <div className={css.frame} data-question-key={pending.key}>
       <section
         className={clsx(css.card, minimized && css.cardMinimized)}
-        aria-labelledby={`question-${pending.key}-${String(index)}`}
+        aria-labelledby={questionHeadingId}
       >
         <header className={css.header}>
           <div className={css.headingBlock}>
             {question.header !== undefined && <div className={css.eyebrow}>{question.header}</div>}
-            <h2 className={css.title} id={`question-${pending.key}-${String(index)}`}>
+            <h2 className={css.title} id={questionHeadingId}>
               {question.question}
             </h2>
           </div>
@@ -571,6 +582,8 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions }: Questi
                         value={draft.custom}
                         disabled={locked}
                         placeholder={t('custom.placeholder')}
+                        ariaLabel={answerAriaLabel}
+                        ariaLabelledBy={answerAriaLabelledBy}
                         onChange={draftCustom}
                         onKeyDown={continueFromCustom}
                       />
@@ -585,6 +598,8 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions }: Questi
                       value={draft.custom}
                       disabled={locked}
                       placeholder={t('custom.placeholder')}
+                      ariaLabel={answerAriaLabel}
+                      ariaLabelledBy={answerAriaLabelledBy}
                       onFocus={() => { focusedQuestions.current.add(index) }}
                       onChange={draftCustom}
                       onKeyDown={continueFromCustom}

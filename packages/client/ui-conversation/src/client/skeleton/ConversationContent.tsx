@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
+import { LiveAnnouncer, focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 import { workspaceDisplayTitle } from '@deepseek-ai/dsh-api-workspace-controller/default-workspace'
 import type { ConversationContentProps, ConversationViewsProps, InputZone } from '../contract/slots.ts'
@@ -49,8 +50,10 @@ export function ConversationContent(props: ConversationContentProps) {
   // seat leaves visible. Callback ref, not an effect; stable identity prevents
   // observer churn while the first blank session fills the resident body
   // outlet.
+  const seatElRef = useRef<HTMLDivElement | null>(null)
   const seatObserver = useRef<ResizeObserver | null>(null)
   const seatResizeRef = useCallback((seat: HTMLDivElement | null): void => {
+    seatElRef.current = seat
     seatObserver.current?.disconnect()
     seatObserver.current = null
     const scroller = seat?.parentElement ?? null
@@ -65,6 +68,25 @@ export function ConversationContent(props: ConversationContentProps) {
     seatObserver.current.observe(seat)
     seatObserver.current.observe(scroller)
   }, [])
+
+  const hasTakeover = sessionId !== undefined && pendingInteraction !== undefined
+  const preTakeoverFocus = useRef<HTMLElement | null>(null)
+  const hadTakeover = useRef(hasTakeover)
+  useEffect(() => {
+    const wasTakeover = hadTakeover.current
+    hadTakeover.current = hasTakeover
+    if (!wasTakeover || hasTakeover) return
+    const seat = seatElRef.current
+    /* v8 ignore next -- composerSeat is mounted unconditionally while ConversationContent is rendered. */
+    if (seat === null) return
+    const active = document.activeElement
+    if (active !== null && active !== document.body && !seat.contains(active)) return
+    const saved = preTakeoverFocus.current
+    const target = saved !== null && saved.isConnected && seat.contains(saved)
+      ? saved
+      : seat.querySelector<HTMLElement>('[contenteditable="true"], textarea:not(:disabled), input:not(:disabled)')
+    if (target !== null) focusWithoutRing(target)
+  }, [hasTakeover])
 
   const sessionWorkspace = sessionId === undefined
     ? undefined
@@ -170,6 +192,12 @@ export function ConversationContent(props: ConversationContentProps) {
     </div>
   )
 
+  // The `conversation.composer` overlay chain hosts interactive takeovers
+  // (such as ApprovalPanel and QuestionComposer) above the resident composer.
+  // Takeovers announce their mount via the enclosing `LiveAnnouncer` (accessed
+  // through `useLiveAnnouncer`) and move focus into their surface on mount;
+  // when a takeover unmounts, this seat restores focus to the previously
+  // focused composer control (or the composer input) via `focusWithoutRing`.
   const composer = renderSlotChain(
     'conversation.composer',
     { sessionId, session, pendingInteraction },
@@ -181,25 +209,37 @@ export function ConversationContent(props: ConversationContentProps) {
   // on the fallback alone would leave a business-owned takeover at the content
   // end off-screen when the user is not pinned to the floor.
   const composerSeat = (
-    <div ref={seatResizeRef} className={css.composerSeat} data-composer-seat="" data-conversation-region="composer">
+    <div
+      ref={seatResizeRef}
+      className={css.composerSeat}
+      data-composer-seat=""
+      data-conversation-region="composer"
+      onFocusCapture={(event) => {
+        if (!hasTakeover && event.target instanceof HTMLElement) {
+          preTakeoverFocus.current = event.target
+        }
+      }}
+    >
       {composer}
     </div>
   )
 
   return (
-    <div
-      ref={setBody}
-      className={clsx(css.body, props.variant === 'embedded' && css.embeddedBody)}
-      data-conversation-content=""
-      data-conversation-session={sessionId}
-      data-conversation-region="chat"
-      data-content-phase={phase}
-    >
-      <div className={css.scrollBody} data-conversation-scroll="">
-        {sessionId === undefined ? null : <Views />}
-        {composerSeat}
+    <LiveAnnouncer>
+      <div
+        ref={setBody}
+        className={clsx(css.body, props.variant === 'embedded' && css.embeddedBody)}
+        data-conversation-content=""
+        data-conversation-session={sessionId}
+        data-conversation-region="chat"
+        data-content-phase={phase}
+      >
+        <div className={css.scrollBody} data-conversation-scroll="">
+          {sessionId === undefined ? null : <Views />}
+          {composerSeat}
+        </div>
+        <WidthControls container={body} phase={phase} />
       </div>
-      <WidthControls container={body} phase={phase} />
-    </div>
+    </LiveAnnouncer>
   )
 }

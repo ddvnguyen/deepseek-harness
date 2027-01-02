@@ -936,4 +936,43 @@ describe('review card', () => {
     fireEvent.click(screen.getByLabelText(en['nav.next']))
     expect(screen.getByText(en['review.skipped'])).toBeTruthy()
   })
+
+  it('links inline and block AnswerField textareas to the active question heading and falls back when blank', () => {
+    const { carrier } = wait([
+      {
+        id: 'approach',
+        question: 'Which approach do you prefer?',
+        header: 'Approach',
+        options: [{ label: 'Option A' }, { label: 'Option B' }],
+      },
+      {
+        id: 'constraints',
+        question: 'Describe your constraints',
+        header: 'Constraints',
+      },
+      {
+        id: 'blank',
+        question: '   ',
+        header: 'Blank',
+      },
+    ])
+    render(<QuestionComposer matched={carrier} {...kit} t={seatOver(en, commonEn)} />)
+
+    // Inline AnswerField (question with options).
+    const inlineField = screen.getByRole('textbox', { name: 'Which approach do you prefer?' })
+    expect(inlineField.getAttribute('aria-labelledby')).toBe(`question-${carrier.key}-0`)
+    expect(inlineField.getAttribute('aria-label')).toBeNull()
+
+    // Block AnswerField (optionless question).
+    fireEvent.click(screen.getByLabelText(en['nav.next']))
+    const blockField = screen.getByRole('textbox', { name: 'Describe your constraints' })
+    expect(blockField.getAttribute('aria-labelledby')).toBe(`question-${carrier.key}-1`)
+    expect(blockField.getAttribute('aria-label')).toBeNull()
+
+    // Fallback aria-label when the question heading text is blank.
+    fireEvent.click(screen.getByLabelText(en['nav.next']))
+    const fallbackField = screen.getByRole('textbox', { name: en['custom.placeholder'] })
+    expect(fallbackField.getAttribute('aria-labelledby')).toBeNull()
+    expect(fallbackField.getAttribute('aria-label')).toBe(en['custom.placeholder'])
+  })
 })

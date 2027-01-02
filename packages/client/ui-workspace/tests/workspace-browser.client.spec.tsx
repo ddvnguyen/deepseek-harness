@@ -2654,4 +2654,16 @@ describe('Workspace tree grouping', () => {
     expect(b.props.insertWorkspaceBefore).toHaveBeenCalledOnce()
     expect(b.props.insertWorkspaceBefore).toHaveBeenCalledWith(wid('alpha'), wid('gamma'))
   })
+
+  it('exposes the localized accessible name on the session search input before and after typing', () => {
+    mount({
+      useWorkspaces: hook(workspaceState([root])),
+      useSessions: hook(sessionState([summary('child-session', 1)])),
+    })
+    const input = screen.getByRole<HTMLInputElement>('textbox', { name: zh['search.sessions.aria'] })
+    expect(input.getAttribute('aria-label')).toBe(zh['search.sessions.aria'])
+    fireEvent.change(input, { target: { value: 'child' } })
+    expect(input.value).toBe('child')
+    expect(screen.getByRole('textbox', { name: zh['search.sessions.aria'] })).toBe(input)
+  })
 })

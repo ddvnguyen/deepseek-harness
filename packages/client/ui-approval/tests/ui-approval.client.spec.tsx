@@ -4,6 +4,7 @@ import { createScope, scopeOf } from '@deepseek-ai/dsh-api-session-controller/cl
 import type { ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { LiveAnnouncer } from '@deepseek-ai/dsh-client-ui-primitives'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApprovalPanel } from '../src/client/ApprovalPanel.tsx'
 import type { ApprovalComposerProps, ApprovalInjected } from '../src/client/contract/slots.ts'
@@ -318,6 +319,7 @@ function panelProps(
 ): ApprovalComposerProps {
   const messages: Record<string, string> = {
     waiting: 'Waiting',
+    'announce.mount': 'Waiting for approval: {headline}',
     'detail.aria': 'Approval details',
     escalation: `Tool ${pending.toolName} asks`,
     reject: 'Reject',
@@ -327,7 +329,11 @@ function panelProps(
     matched: pending,
     renderSlot,
     resolveReason: (reason: NonNullable<PendingApproval['displayReason']>) => reason.en,
-    t: (key: string) => messages[key] ?? key,
+    t: (key: string, params?: Record<string, string | number>) => {
+      const template = messages[key] ?? key
+      if (params === undefined) return template
+      return template.replace(/\{(\w+)\}/gu, (_, name: string) => String(params[name] ?? ''))
+    },
   } as ApprovalComposerProps
 }
 
@@ -419,6 +425,7 @@ describe('ApprovalPanel', () => {
     const renderSlot = () => <input aria-label="Approval input" />
     render(<ApprovalPanel {...panelProps(pending, renderSlot)} />)
     const group = screen.getByRole('group', { name: 'Approval details' })
+    group.blur()
     fireEvent.keyDown(group, { key: 'Enter', code: 'Enter' })
     expect(pending.answerable).toBe(true)
     const input = screen.getByRole('textbox', { name: 'Approval input' })
@@ -494,6 +501,65 @@ describe('ApprovalPanel', () => {
     expect(document.querySelector('[data-approval-key]')?.getAttribute('aria-busy')).toBe('false')
     pending.abort(new Error('test cleanup'))
     await pending.result.catch(() => {})
+  })
+
+  it('exposes alertdialog semantics, announces mount assertively, focuses via focusWithoutRing, and restores focus on unmount', async () => {
+    vi.useFakeTimers()
+    try {
+      const prior = document.createElement('button')
+      prior.textContent = 'Prior focus'
+      document.body.appendChild(prior)
+      prior.focus()
+      expect(document.activeElement).toBe(prior)
+
+      const pending = new PendingApproval(id('s1'), { toolName: 'bash', reason: 'Run deployment script' })
+      const view = render(
+        <LiveAnnouncer>
+          <ApprovalPanel {...panelProps(pending)} />
+        </LiveAnnouncer>,
+      )
+
+      const dialog = screen.getByRole('alertdialog', { name: 'Run deployment script' })
+      expect(dialog.getAttribute('aria-labelledby')).toBeTruthy()
+      const group = screen.getByRole('group', { name: 'Approval details' })
+      expect(document.activeElement).toBe(group)
+      expect(group.hasAttribute('data-dsh-automatic-focus')).toBe(true)
+
+      act(() => { vi.runAllTimers() })
+      const assertive = view.container.querySelector('[data-live-announcer="assertive"]')
+      expect(assertive?.textContent).toBe('Waiting for approval: Run deployment script')
+
+      // Enter works immediately after mount without manual focus.
+      fireEvent.keyDown(group, { key: 'Enter', code: 'Enter' })
+      await expect(pending.result).resolves.toBe('allowed-once')
+
+      view.unmount()
+      expect(document.activeElement).toBe(prior)
+      prior.remove()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('handles Escape immediately after mount and does not steal focus moved outside the panel before unmount', async () => {
+    const prior = document.createElement('button')
+    const outside = document.createElement('button')
+    document.body.append(prior, outside)
+    prior.focus()
+
+    const pending = new PendingApproval(id('s1'), { toolName: 'bash' })
+    const view = render(<ApprovalPanel {...panelProps(pending)} />)
+    const group = screen.getByRole('group', { name: 'Approval details' })
+    expect(document.activeElement).toBe(group)
+
+    fireEvent.keyDown(group, { key: 'Escape', code: 'Escape' })
+    await expect(pending.result).resolves.toBe('rejected')
+
+    outside.focus()
+    view.unmount()
+    expect(document.activeElement).toBe(outside)
+    prior.remove()
+    outside.remove()
   })
 })
 
