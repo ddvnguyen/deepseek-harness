@@ -1,99 +1,128 @@
 /**
  * Parallel Patch Composition (PPC) for RRSI Stage 2B.
- *
- * Optional task-level PPC mode: k=3 parallel worktree probing on the same task,
- * anonymized pool comparison, then compose the winning patch + EXPERIENCE.md entry.
- * PPC is used when deterministic replay is insufficient or when the Epic reversal
- * condition is triggered.
  */
 
-import { writeFileSync, mkdirSync } from 'node:fs'
+import { writeFileSync, mkdirSync, readFileSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import type { EvaluateResult } from './types.js'
+import { evaluate, resolveTmpRoot } from './evaluator.js'
 
-/**
- * One PPC probe (one candidate overlay evaluated in isolation).
- */
+/** One PPC probe (one candidate overlay evaluated in isolation). */
 export interface PPCProbe {
-  /** Probe identifier (anonymized in comparison). */
   probe_id: string
-  /** Candidate component. */
   component: string
-  /** Patch/diff content. */
   patch: string
-  /** Evaluation result. */
   result?: EvaluateResult
-  /** Anonymized score for comparison. */
   anonymized_score?: number
-  /** Whether this probe won. */
   winner?: boolean
 }
 
-/**
- * PPC configuration.
- */
+/** PPC configuration. */
 export interface PPCConfig {
-  /** Number of parallel probes (default 3). */
   k?: number
-  /** Path to task JSON. */
   taskPath: string
-  /** Path to base SurfaceSpec. */
   baseSpecPath: string
-  /** Candidate patches to probe. */
   probes: Array<{ component: string; patch: string }>
-  /** Worktree root directory. */
   worktreeRoot?: string
 }
 
-/**
- * PPC result after comparison.
- */
+/** PPC result after comparison. */
 export interface PPCResult {
-  /** Task identifier. */
   taskId: string
-  /** All probes with their results. */
   probes: PPCProbe[]
-  /** Winning probe (if any). */
   winner?: PPCProbe | undefined
-  /** Composed patch from winning probe. */
   composed_patch?: string | undefined
-  /** EXPERIENCE.md entry for the winner. */
   experience_entry?: string | undefined
-  /** Error if PPC failed. */
   error?: string
 }
 
-/**
- * Run PPC on one task with k parallel probes.
- *
- * @param config - PPC configuration.
- * @returns PPC result.
- */
+function deepMerge(base: Record<string, unknown>, patch: Record<string, unknown>): Record<string, unknown> {
+  const result: Record<string, unknown> = { ...base }
+  for (const [key, value] of Object.entries(patch)) {
+    if (value !== null && typeof value === 'object' && !Array.isArray(value)
+        && result[key] !== null && typeof result[key] === 'object' && !Array.isArray(result[key])) {
+      result[key] = deepMerge(result[key] as Record<string, unknown>, value as Record<string, unknown>)
+    } else {
+      result[key] = value
+    }
+  }
+  return result
+}
+
+function applyProbePatch(baseSpecPath: string, patch: string, index: number): string {
+  const raw = readFileSync(baseSpecPath, 'utf-8')
+  const parsed = JSON.parse(raw)
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('base spec must be a JSON object')
+  }
+  const base: Record<string, unknown> = parsed as Record<string, unknown>
+
+  let parsedPatch: unknown
+  try { parsedPatch = JSON.parse(patch) } catch {
+    throw new Error('probe patch must be a JSON-encoded partial SurfaceSpec')
+  }
+  if (!parsedPatch || typeof parsedPatch !== 'object' || Array.isArray(parsedPatch)) {
+    throw new Error('probe patch must be a JSON object')
+  }
+
+  const merged = deepMerge(base, parsedPatch as Record<string, unknown>)
+
+  const scratch = resolveTmpRoot({})
+  const outDir = join(scratch, 'ppc')
+  mkdirSync(outDir, { recursive: true })
+  const outPath = join(outDir, `ppc-probe-${index}-${Date.now()}.json`)
+  writeFileSync(outPath, JSON.stringify(merged, null, 2), 'utf-8')
+  return outPath
+}
+
+function readTaskId(taskPath: string): string {
+  try {
+    const raw = readFileSync(taskPath, 'utf-8')
+    const parsed = JSON.parse(raw)
+    if (parsed && typeof parsed === 'object' && typeof (parsed as Record<string, unknown>).id === 'string') {
+      return (parsed as Record<string, unknown>).id as string
+    }
+  } catch {
+    // ignore
+  }
+  const base = taskPath.split('/').pop() ?? taskPath
+  return base.replace(/\.json$/, '') || 'unknown'
+}
+
+/** Run PPC on one task with k parallel probes. */
 export async function runPPC(config: PPCConfig): Promise<PPCResult> {
-  const { k = 3, taskPath, baseSpecPath: _baseSpecPath, probes, worktreeRoot: _worktreeRoot } = config
+  const { k = 3, taskPath, baseSpecPath, probes, worktreeRoot: _worktreeRoot } = config
 
   if (probes.length === 0) {
     return {
-      taskId: 'unknown',
+      taskId: readTaskId(taskPath),
       probes: [],
       error: 'no probes provided',
     }
   }
 
-  // Limit to k probes
   const activeProbes = probes.slice(0, k)
-
-  // Evaluate each probe in parallel (isolated worktrees)
   const probeResults: PPCProbe[] = []
 
-  for (const probe of activeProbes) {
+  for (let i = 0; i < activeProbes.length; i++) {
+    const probe = activeProbes[i]!
     const probeId = `probe-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
 
+    let specPath: string
     try {
-      // Attempt a real evaluation using the base spec (patch application is a
-      // follow-up; here we record an honest pass/fail instead of simulating).
-      const { evaluate } = await import('./evaluator.js')
-      const result = await evaluate(config.baseSpecPath, config.taskPath, {})
+      specPath = applyProbePatch(baseSpecPath, probe.patch, i)
+    } catch (err) {
+      probeResults.push({
+        probe_id: probeId,
+        component: probe.component,
+        patch: probe.patch,
+        anonymized_score: 0,
+      })
+      continue
+    }
+
+    try {
+      const result = await evaluate(specPath, taskPath, {})
       probeResults.push({
         probe_id: probeId,
         component: probe.component,
@@ -108,28 +137,28 @@ export async function runPPC(config: PPCConfig): Promise<PPCResult> {
         patch: probe.patch,
         anonymized_score: 0,
       })
+    } finally {
+      try { unlinkSync(specPath) } catch { /* ignore */ }
     }
   }
 
-  // Anonymized comparison: sort by score descending
   probeResults.sort((a, b) => (b.anonymized_score ?? 0) - (a.anonymized_score ?? 0))
 
-  // Mark winner
-  const winner = probeResults.length > 0 ? probeResults[0] : undefined
+  // Only a probe that actually ran and passed may win.
+  const winner = probeResults.find(p => p.result !== undefined && p.result.passed)
   if (winner) {
     winner.winner = true
   }
 
-  // Compose winning patch
-  const composed_patch = winner?.patch
-
-  // Generate EXPERIENCE.md entry
+  const composed_patch = winner ? winner.patch : undefined
   const experience_entry = winner
     ? generateExperienceEntry(winner, taskPath)
     : undefined
 
+  const taskId = winner?.result?.taskId ?? readTaskId(taskPath)
+
   return {
-    taskId: 'simulated',
+    taskId,
     probes: probeResults,
     winner,
     composed_patch,
@@ -137,13 +166,6 @@ export async function runPPC(config: PPCConfig): Promise<PPCResult> {
   }
 }
 
-/**
- * Generate EXPERIENCE.md entry for a winning PPC probe.
- *
- * @param probe - Winning probe.
- * @param taskPath - Path to task.
- * @returns EXPERIENCE.md content.
- */
 function generateExperienceEntry(probe: PPCProbe, taskPath: string): string {
   return `# PPC Experience: ${probe.component}
 
@@ -166,12 +188,7 @@ This patch was selected as the winner in PPC comparison. It improved the harness
 `
 }
 
-/**
- * Write PPC result to disk (patch + EXPERIENCE.md).
- *
- * @param result - PPC result.
- * @param outputDir - Directory to write outputs.
- */
+/** Write PPC result to disk (patch + EXPERIENCE.md). */
 export function writePPCResult(result: PPCResult, outputDir: string): void {
   mkdirSync(outputDir, { recursive: true })
 
@@ -183,6 +200,5 @@ export function writePPCResult(result: PPCResult, outputDir: string): void {
     writeFileSync(join(outputDir, 'EXPERIENCE.md'), result.experience_entry, 'utf-8')
   }
 
-  // Write full result as JSON
   writeFileSync(join(outputDir, 'ppc-result.json'), JSON.stringify(result, null, 2), 'utf-8')
 }
