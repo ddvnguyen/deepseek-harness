@@ -30,6 +30,11 @@ export const name = 'tool-skill'
 export const inject = ['agents', 'tools', 'skills', 'workingDirectory']
 
 const DEFAULT_CATALOG_DESCRIPTION_MAX_LENGTH = 500
+/** Default description cap for `compact` catalog mode: one short line per skill. */
+const COMPACT_CATALOG_DESCRIPTION_MAX_LENGTH = 120
+
+/** Model-facing skill catalog presentation mode (see {@link Config.catalogMode}). */
+export type SkillCatalogMode = 'full' | 'compact'
 /**
  * Durable provider and item records for one published session skill catalog. The catalog is a
  * `catalog`-form context, so it records the entries it published beside the
@@ -76,6 +81,10 @@ function catalogSourceEntries(
 export interface Config {
   /** Maximum normalized description length rendered in the session catalog; minimum 3. */
   catalogDescriptionMaxLength?: number
+  /** Model-facing skill catalog presentation mode (`full` or `compact`). */
+  catalogMode?: SkillCatalogMode
+  /** Maximum normalized description length rendered in `compact` catalog mode; minimum 3. */
+  catalogCompactMaxLength?: number
   /** Exact skill names omitted from this tool's catalog, named loads and user invocations. */
   excludedSkills?: string[]
 }
@@ -83,6 +92,8 @@ export interface Config {
 /** Validate and default the model-facing skill catalog configuration. */
 export const Config: z<Config> = z.object({
   catalogDescriptionMaxLength: z.number().default(DEFAULT_CATALOG_DESCRIPTION_MAX_LENGTH),
+  catalogMode: z.union([z.const('full'), z.const('compact')]).default('full'),
+  catalogCompactMaxLength: z.number().default(COMPACT_CATALOG_DESCRIPTION_MAX_LENGTH),
   excludedSkills: z.array(z.string()).default([]),
 })
 
@@ -95,6 +106,12 @@ export const Config: z<Config> = z.object({
 export function apply(ctx: Context, config: Config = {}): void {
   const catalogDescriptionMaxLength = config.catalogDescriptionMaxLength ?? DEFAULT_CATALOG_DESCRIPTION_MAX_LENGTH
   assertPositiveInteger('catalogDescriptionMaxLength', catalogDescriptionMaxLength, 3)
+  const catalogMode = config.catalogMode ?? 'full'
+  const catalogCompactMaxLength = config.catalogCompactMaxLength ?? COMPACT_CATALOG_DESCRIPTION_MAX_LENGTH
+  assertPositiveInteger('catalogCompactMaxLength', catalogCompactMaxLength, 3)
+  const effectiveDescriptionMaxLength = catalogMode === 'compact'
+    ? Math.min(catalogDescriptionMaxLength, catalogCompactMaxLength)
+    : catalogDescriptionMaxLength
 
   const excludedSkills = new Set(config.excludedSkills)
   for (const name of excludedSkills) {
@@ -258,7 +275,7 @@ export function apply(ctx: Context, config: Config = {}): void {
     const snapshot = await ctx.skills.snapshot(lookup)
     signal.throwIfAborted()
     const skills = snapshot.skills.filter(skill => isModelInvocable(skill) && !excludedSkills.has(skill.name) && usable(lookup, skill))
-    const entries = catalogSourceEntries(skills, catalogDescriptionMaxLength)
+    const entries = catalogSourceEntries(skills, effectiveDescriptionMaxLength)
     const incomplete = !snapshot.complete
     const digest = digestCatalogEntries(entries, incomplete)
     const history = catalogHistory(agent)
