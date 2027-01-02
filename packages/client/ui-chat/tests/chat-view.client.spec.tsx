@@ -28,6 +28,7 @@ import { SessionSeq, type SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session/client'
 import type { KeyedSnapshotSelectorHook, SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots'
 import { allowAllAccess, bindSnapshotSelector, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { LiveAnnouncer } from '@deepseek-ai/dsh-client-ui-primitives'
 import { createSnapshotStore, type ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import { EMPTY_CONVERSATION_SNAPSHOT } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { en as commonEn } from '@deepseek-ai/dsh-client-locale/src/locales/en.ts'
@@ -4403,5 +4404,150 @@ describe('ChatView', () => {
     expect(status?.querySelector('animate')).toBeNull()
     act(() => { h.setSession({ running: false }) })
     expect(column.querySelector('[data-chat-running]')).toBeNull()
+  })
+
+  it('marks session load errors with role="alert" and announces them assertively through LiveAnnouncer', () => {
+    vi.useFakeTimers()
+    const h = makeHarness({}, {
+      openState: 'error',
+      openError: { code: 'session/not-found', message: 'Session disappeared' } as never,
+    })
+    const view = render(
+      <LiveAnnouncer>
+        <h.ChatView {...h.props} />
+      </LiveAnnouncer>,
+    )
+    const errorBanner = view.container.querySelector('[data-chat-flow] [role="alert"]')
+    expect(errorBanner?.textContent).toBe('历史加载失败：Session disappeared（session/not-found）')
+    act(() => { vi.runAllTimers() })
+    const assertive = view.container.querySelector('[data-live-announcer="assertive"]')
+    expect(assertive?.textContent).toBe('历史加载失败：Session disappeared（session/not-found）')
+  })
+
+  it('announces settled assistant responses politely with plain-text summary truncation and ignores streaming or pre-settled messages', () => {
+    vi.useFakeTimers()
+    const longReply = `# Heading\n\n**Bold** reply ${'word '.repeat(80)}`
+    const t = makeTranslate(zh, commonZh)
+    const makeAssistantNode = (
+      status: 'running' | 'settled' | 'interrupted',
+      blocks: AssistantMessageNode['blocks'],
+      turn = 1,
+    ): ChatNode<'assistant-step'> => ({
+      key: `assistant:${String(turn)}:1`,
+      id: `${String(turn)}:1`,
+      target: 'chat',
+      kind: 'assistant-step',
+      anchorSeq: turn,
+      location: { kind: 'session' },
+      visibility: 'visible',
+      data: {
+        status,
+        turn,
+        step: 1,
+        blocks,
+        time: turn,
+      },
+    })
+    const h = makeHarness()
+    const { renderSlot: _rootRenderSlot, __renders: _rootRenders, ...shared } = h.props
+    const baseNodeProps = {
+      ...shared,
+      useDisclosure: () => ({ expanded: false, setExpanded: () => {}, toggle: () => {} }),
+      useGroupAction: () => ({ current: null }),
+      useTurnData: () => undefined,
+      openFile: () => {},
+      loadImage: async () => '',
+      fileMentions: () => undefined,
+      inspectCall: () => {},
+      forkAt: () => {},
+      usePresentation: bindSnapshotSelector(
+        derivePresentationPolicy(
+          createSnapshotStore<'standard'>('standard'),
+          createSnapshotStore<'completion'>('completion'),
+        ),
+      ),
+      renderSlot: () => null,
+      t,
+    } as const
+
+    // Pre-settled historical node on mount must not announce.
+    const historicalView = render(
+      <LiveAnnouncer>
+        <AssistantNodeView {...baseNodeProps} node={makeAssistantNode('settled', [{ kind: 'text', text: 'Historical message' }], 1)} />
+      </LiveAnnouncer>,
+    )
+    act(() => { vi.runAllTimers() })
+    expect(historicalView.container.querySelector('[data-live-announcer="polite"]')?.textContent).toBe('')
+    historicalView.unmount()
+
+    // Streaming node does not announce intermediate chunks, then announces truncated plain text once settled.
+    const view = render(
+      <LiveAnnouncer>
+        <AssistantNodeView {...baseNodeProps} node={makeAssistantNode('running', [{ kind: 'text', text: 'Chunk 1' }], 2)} />
+      </LiveAnnouncer>,
+    )
+    const polite = view.container.querySelector('[data-live-announcer="polite"]') as HTMLElement
+    act(() => { vi.runAllTimers() })
+    expect(polite.textContent).toBe('')
+
+    view.rerender(
+      <LiveAnnouncer>
+        <AssistantNodeView {...baseNodeProps} node={makeAssistantNode('running', [{ kind: 'text', text: 'Chunk 1 + Chunk 2' }], 2)} />
+      </LiveAnnouncer>,
+    )
+    act(() => { vi.runAllTimers() })
+    expect(polite.textContent).toBe('')
+
+    view.rerender(
+      <LiveAnnouncer>
+        <AssistantNodeView {...baseNodeProps} node={makeAssistantNode('settled', [{ kind: 'text', text: longReply }], 2)} />
+      </LiveAnnouncer>,
+    )
+    act(() => { vi.runAllTimers() })
+    expect(polite.textContent).toMatch(/^助手已回复：Bold reply word /)
+    expect(polite.textContent?.endsWith('…')).toBe(true)
+    expect(polite.textContent?.length).toBeLessThanOrEqual('助手已回复：'.length + 240)
+
+    // Short settled reply announces verbatim without ellipsis.
+    view.rerender(
+      <LiveAnnouncer>
+        <AssistantNodeView {...baseNodeProps} node={makeAssistantNode('running', [{ kind: 'text', text: 'Short' }], 3)} />
+      </LiveAnnouncer>,
+    )
+    view.rerender(
+      <LiveAnnouncer>
+        <AssistantNodeView {...baseNodeProps} node={makeAssistantNode('settled', [{ kind: 'text', text: 'Short answer' }], 3)} />
+      </LiveAnnouncer>,
+    )
+    act(() => { vi.runAllTimers() })
+    expect(polite.textContent).toBe('助手已回复：Short answer')
+
+    // Settled reply with no text blocks announces fallback copy.
+    view.rerender(
+      <LiveAnnouncer>
+        <AssistantNodeView {...baseNodeProps} node={makeAssistantNode('running', [{ kind: 'reasoning', text: 'thinking' }], 4)} />
+      </LiveAnnouncer>,
+    )
+    view.rerender(
+      <LiveAnnouncer>
+        <AssistantNodeView {...baseNodeProps} node={makeAssistantNode('settled', [{ kind: 'reasoning', text: 'thinking' }], 4)} />
+      </LiveAnnouncer>,
+    )
+    act(() => { vi.runAllTimers() })
+    expect(polite.textContent).toBe('助手已完成回复')
+
+    // Reasoning-only groupPart does not announce.
+    view.rerender(
+      <LiveAnnouncer>
+        <AssistantNodeView {...baseNodeProps} groupPart="reasoning" node={makeAssistantNode('running', [{ kind: 'text', text: 'Hidden' }], 5)} />
+      </LiveAnnouncer>,
+    )
+    view.rerender(
+      <LiveAnnouncer>
+        <AssistantNodeView {...baseNodeProps} groupPart="reasoning" node={makeAssistantNode('settled', [{ kind: 'text', text: 'Hidden' }], 5)} />
+      </LiveAnnouncer>,
+    )
+    act(() => { vi.runAllTimers() })
+    expect(polite.textContent).toBe('助手已完成回复')
   })
 })

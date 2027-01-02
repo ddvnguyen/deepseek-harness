@@ -1,6 +1,6 @@
 /** Composer takeover for one pending approval waterfall. */
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { Button, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Button, StateDot, focusWithoutRing, useLiveAnnouncer } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ApprovalComposerProps, PendingApproval } from './contract/slots.ts'
 import css from './ApprovalPanel.module.css'
 
@@ -25,13 +25,37 @@ function ApprovalFlow({ pending, reason, detail, t }: {
   t: ApprovalComposerProps['t']
 }) {
   const [answered, setAnswered] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const headlineId = useId()
+  const { announce } = useLiveAnnouncer()
   const waiting = useRef(false)
   const active = useRef(true)
   const composing = useRef(false)
   const compositionEnded = useRef(false)
+  const headline = reason ?? t('escalation', { toolName: pending.toolName })
   useEffect(() => {
     active.current = true
     return () => { active.current = false }
+  }, [])
+  useEffect(() => {
+    announce(t('announce.mount', { headline }), 'assertive')
+  }, [announce, headline, t])
+  useLayoutEffect(() => {
+    const root = rootRef.current
+    const body = bodyRef.current
+    /* v8 ignore next -- root and body render unconditionally inside ApprovalFlow. */
+    if (root === null || body === null) return
+    /* v8 ignore next -- non-HTMLElement active elements (e.g. SVG) skip focusWithoutRing restoration. */
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    focusWithoutRing(body)
+    return () => {
+      const current = document.activeElement
+      const ownsFocus = current === null || current === document.body || root.contains(current)
+      if (ownsFocus && previous !== null && previous.isConnected && !root.contains(previous)) {
+        focusWithoutRing(previous)
+      }
+    }
   }, [])
   const answer = (outcome: 'allowed-once' | 'rejected'): void => {
     if (waiting.current || !pending.answerable) return
@@ -57,7 +81,13 @@ function ApprovalFlow({ pending, reason, detail, t }: {
     answer(event.key === 'Enter' ? 'allowed-once' : 'rejected')
   }
   return (
-    <div className={css.root} data-approval-key={pending.key} aria-busy={answered}
+    <div
+      ref={rootRef}
+      className={css.root}
+      role="alertdialog"
+      aria-labelledby={headlineId}
+      data-approval-key={pending.key}
+      aria-busy={answered}
       onKeyDown={keydown}
       onKeyUpCapture={() => { compositionEnded.current = false }}
       onCompositionStartCapture={() => { composing.current = true }}
@@ -65,13 +95,14 @@ function ApprovalFlow({ pending, reason, detail, t }: {
       <div className={css.card}>
         <div className={css.strip}><StateDot state={answered ? 'ongoing' : 'warning'} />{t('waiting')}</div>
         <div
+          ref={bodyRef}
           className={css.body}
           data-approval-scroll=""
           tabIndex={0}
           role="group"
           aria-label={t('detail.aria')}
         >
-          <div className={css.headline}>{reason ?? t('escalation', { toolName: pending.toolName })}</div>
+          <div className={css.headline} id={headlineId}>{headline}</div>
           {detail !== null && <div className={css.command}>{detail}</div>}
         </div>
         <div className={css.actionRow}>

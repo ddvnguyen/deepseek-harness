@@ -8,7 +8,7 @@ import type {
 import type { InboxState } from '@deepseek-ai/dsh-agent/types'
 import type { PendingSubmission } from '@deepseek-ai/dsh-api-session-controller/client'
 import {
-  Button, IconChevronDownOutlineRegular, MarkdownDelegateProvider, Modal,
+  Button, IconChevronDownOutlineRegular, MarkdownDelegateProvider, Modal, useLiveAnnouncer,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { isAtOrOutside } from '../contract/group-tree.ts'
 import type { ChatFlowHookContext, ChatViewSlotProps, OpenFileOptions } from '../contract/slots.ts'
@@ -107,6 +107,13 @@ export function ChatView({
   }, [running, deferCompletedTurns])
   const openState = useSession(s => s.openState)
   const openError = useSession(s => s.openError)
+  const { announce } = useLiveAnnouncer()
+  const loadErrorMessage = openState === 'error' && openError !== null
+    ? t('chat.loadError', { message: openError.message, code: openError.code })
+    : null
+  useEffect(() => {
+    if (loadErrorMessage !== null) announce(loadErrorMessage, 'assertive')
+  }, [announce, loadErrorMessage])
   const hasMore = useSession(s => s.hasMore)
   const loadingOlder = useSession(s => s.loadingOlder)
   const [fileOpenError, setFileOpenError] = useState<{ path: string; message: string } | null>(null)
@@ -211,9 +218,9 @@ export function ChatView({
             data-chat-motion={deferCompletedTurns && scroll.initialized
               && (running || motionTail || pendingInputs.length > 0) ? '' : undefined}>
             {openState === 'loading' && <div className={css.hint}>{t('chat.loadingHistory')}</div>}
-            {openState === 'error' && openError !== null && (
-              <div className={css.openError}>
-                {t('chat.loadError', { message: openError.message, code: openError.code })}
+            {loadErrorMessage !== null && (
+              <div className={css.openError} role="alert">
+                {loadErrorMessage}
               </div>
             )}
             {hasMore && (
