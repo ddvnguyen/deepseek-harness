@@ -104,12 +104,14 @@ function registry(
 
 beforeEach(() => {
   vi.resetAllMocks()
+  vi.stubEnv('GITHUB_ACTIONS', '')
   vi.mocked(attemptEchoed).mockReturnValue(SUCCESS)
   vi.mocked(sleep).mockResolvedValue(undefined)
   vi.spyOn(console, 'log').mockImplementation(() => {})
 })
 
 afterEach(() => {
+  vi.unstubAllEnvs()
   vi.restoreAllMocks()
   vi.resetAllMocks()
 })
@@ -315,6 +317,44 @@ describe('release publication channels', () => {
     await expect(publishRelease('vendor', fixture.directory, CHANNEL)).rejects.toThrow('already published with different content')
 
     expect(attemptEchoed).not.toHaveBeenCalled()
+  })
+
+  it('passes --provenance in GitHub Actions CI while preserving dist-tag and retry behavior', async () => {
+    vi.stubEnv('GITHUB_ACTIONS', 'true')
+    const fixture = packedRelease(['1.0.6-alpha.1'])
+    const entry = fixture.packages[0]!
+    registry(new Map([[entry.name, { latest: '1.0.5', next: '1.0.5-rc.1' }]]))
+    vi.mocked(attemptEchoed).mockReturnValueOnce(CONFLICT).mockReturnValueOnce(SUCCESS)
+
+    await publishRelease('vendor', fixture.directory, CHANNEL)
+
+    expect(vi.mocked(attemptEchoed).mock.calls).toEqual([
+      ['npm', ['publish', entry.path, '--tag', CHANNEL, '--provenance']],
+      ['npm', ['publish', entry.path, '--tag', CHANNEL, '--provenance']],
+    ])
+    expect(sleep).toHaveBeenCalledExactlyOnceWith(2_000)
+  })
+
+  it('passes --provenance in GitHub Actions CI for default channel publication', async () => {
+    vi.stubEnv('GITHUB_ACTIONS', 'true')
+    const fixture = packedRelease(['1.0.6'])
+    const entry = fixture.packages[0]!
+    registry()
+
+    await publishRelease('vendor', fixture.directory)
+
+    expect(attemptEchoed).toHaveBeenCalledExactlyOnceWith('npm', ['publish', entry.path, '--provenance'])
+  })
+
+  it('omits --provenance outside GitHub Actions CI', async () => {
+    vi.stubEnv('GITHUB_ACTIONS', 'false')
+    const fixture = packedRelease(['1.0.6'])
+    const entry = fixture.packages[0]!
+    registry()
+
+    await publishRelease('vendor', fixture.directory)
+
+    expect(attemptEchoed).toHaveBeenCalledExactlyOnceWith('npm', ['publish', entry.path])
   })
 })
 

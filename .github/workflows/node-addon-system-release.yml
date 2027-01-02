@@ -95,6 +95,10 @@ jobs:
     name: Pack npm tarballs
     needs: build-prebuilds
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -141,6 +145,17 @@ jobs:
         env:
           NALR_REQUIRE_LANDLOCK: 1
 
+      - name: Record artifact hashes
+        run: |
+          cd dist/npm
+          sha256sum *.tgz publish-order.txt | sort -k2 > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Attest packed npm tarballs
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: native/system/dist/npm/*.tgz
+
       - name: Upload npm tarballs
         uses: actions/upload-artifact@v7.0.1
         with:
@@ -175,6 +190,9 @@ jobs:
         with:
           name: npm-tarballs
           path: native/system/dist/npm
+
+      - name: Verify release artifact hashes
+        run: cd dist/npm && sha256sum -c SHA256SUMS
 
       - name: Configure npm token fallback
         env:

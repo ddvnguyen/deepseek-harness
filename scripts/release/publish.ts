@@ -144,11 +144,12 @@ async function publishTarball(
   distTag: string | undefined,
 ): Promise<void> {
   const tagArgs = distTag === undefined ? [] : ['--tag', distTag]
+  const provenanceArgs = process.env.GITHUB_ACTIONS === 'true' ? ['--provenance'] : []
   for (let tries = 1; tries <= PUBLISH_ATTEMPTS; tries += 1) {
     // No --access: every release member declares its own publishConfig, and
     // a command-line flag would override it. check-workspace-constraints
     // requires a public access level on every release member.
-    const result = attemptEchoed('npm', ['publish', tarball, ...tagArgs])
+    const result = attemptEchoed('npm', ['publish', tarball, ...tagArgs, ...provenanceArgs])
     const output = `${result.stdout}${result.stderr}`
     if (result.status === 0) return
 
