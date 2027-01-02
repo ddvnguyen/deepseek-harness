@@ -45,6 +45,10 @@ export type ExecuteArgvFn = (
  * Decorate a handle's foreground projection in place, memoized once. The
  * handle keeps its identity (never wrapped in a second object) because the
  * per-process facts and `onProcessDone` key on the exact instance.
+ * @param ex - shell execution handle whose `result` projection is wrapped.
+ * @param map - transformation applied to the successful foreground result.
+ * @param mapError - optional projector that converts a rejected result into a thrown error.
+ * @returns the same handle instance, with its `result` method decorated.
  */
 export function decorateShellResult(
   ex: ShellExecution,
@@ -152,6 +156,10 @@ export class SandboxShellHelper {
   /**
    * Stamp per-process sandbox facts before `done` settles. Full-access
    * processes have no facts; signal deaths are not denials.
+   * @param proc - settled shell process whose sandbox facts are stamped.
+   * @param stderr - captured stderr used for denial and runner-failure classification.
+   * @param providerRejected - whether the confinement provider rejected the call.
+   * @param providerError - error raised by the provider rejection, when available.
    */
   onProcessDone(proc: ShellProcess, stderr: string, providerRejected: boolean, providerError?: unknown): void {
     const facts = this.processFacts.get(proc)

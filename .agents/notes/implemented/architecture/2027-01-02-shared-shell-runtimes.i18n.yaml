@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for 2027-01-02-shared-shell-runtimes.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2027-01-02-shared-shell-runtimes.md
+/agent-note-shared-parameterized-shell-runtimes:
+  en: 36a1551bfe96769d
+  zh: f44aa7e9a1e5f90f
+/agent-note-shared-parameterized-shell-runtimes/problem:
+  en: fa1563b2ef12d444
+  zh: fef73b4b9a1456be
+/agent-note-shared-parameterized-shell-runtimes/decision:
+  en: af475907f8c86a4a
+  zh: 917a1c53727bd3de
+/agent-note-shared-parameterized-shell-runtimes/alternatives-considered:
+  en: ef6369d5db09742b
+  zh: 9344e7116ae49ef3
+/agent-note-shared-parameterized-shell-runtimes/consequences:
+  en: b05e8f7306442207
+  zh: dc6587a0568bb6b3

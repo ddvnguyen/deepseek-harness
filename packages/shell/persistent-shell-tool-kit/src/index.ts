@@ -43,7 +43,11 @@ export const PERSISTENT_SHELL_CONFIG_FIELDS = {
   maxOutputChars: z.number().default(16_000),
 }
 
-/** Build the Schemastery config schema with a dialect's default description. */
+/**
+ * Build the Schemastery config schema with a dialect's default description.
+ * @param defaultDescription - dialect-specific default tool description.
+ * @returns the shared persistent shell tool config schema.
+ */
 export function createPersistentShellToolConfigSchema(defaultDescription: string): z<PersistentShellToolConfig> {
   return z.object({
     backendType: z.string().default('shell'),

@@ -91,7 +91,10 @@ export const BACKGROUND_OUTPUT_PROPERTIES = {
 /** The failure of a background call in a composition without a job registry. */
 export const BACKGROUND_UNAVAILABLE = 'background jobs unavailable: load @deepseek-ai/dsh-jobs and @deepseek-ai/dsh-tool-jobs'
 
-/** Cancellation result matching ToolRuntime's ABORTED contract. */
+/**
+ * Build the cancellation error matching ToolRuntime's ABORTED contract.
+ * @returns the aborted tool-call error.
+ */
 export function toolAborted(): HarnessError {
   const error = new HarnessError('tool call aborted', TOOL_ABORTED)
   error.name = 'AbortError'
@@ -101,12 +104,21 @@ export function toolAborted(): HarnessError {
 /**
  * Turn a launch failure into a tool error, leaving cancellation untouched so
  * it keeps its own identity.
+ * @param error - launch failure thrown while starting the command.
+ * @param signal - execution abort signal that may own the failure.
+ * @param toolName - model-facing tool name used in the spawn-failure message.
+ * @returns the original abort reason or a subprocess spawn failure.
  */
 export function shellLaunchFailure(error: unknown, signal: AbortSignal, toolName: string): unknown {
   return signal.aborted && error === signal.reason ? error : subprocessSpawnFailure(error, toolName)
 }
 
-/** Detach the executor DTO from readonly Service Definition types into plain JSON data. */
+/**
+ * Detach the executor DTO from readonly Service Definition types into plain JSON data.
+ * @param result - foreground run result returned by the shell executor.
+ * @param cwd - resolved working directory reported on the tool result.
+ * @returns a plain-JSON foreground shell result.
+ */
 export function canonicalShellResult(result: ShellRunResult, cwd: string): ShellForegroundResult {
   const output = (stream: ShellRunResult['stdout']) => ({
     text: stream.text,
@@ -175,6 +187,8 @@ export function validateShellArgs(
 
 /**
  * Present foreground calls as terminals and background starts as generic cards.
+ * @param args - parsed shell tool arguments.
+ * @returns the call presentation view for the tool runtime.
  */
 export function presentShellCall(args: ShellToolArgs): GenericCallView | TerminalCallView {
   if (args.run_in_background === true) {
@@ -197,6 +211,9 @@ export function presentShellCall(args: ShellToolArgs): GenericCallView | Termina
 /**
  * Present completed foreground output as a terminal; background acknowledgements
  * and execution errors use generic fenced output without an exit-status pill.
+ * @param args - raw model arguments passed to the tool call.
+ * @param result - completed tool result to render.
+ * @returns the result view, or undefined when the result has no single text block.
  */
 export function presentShellResult(args: unknown, result: ToolResult): ToolResultView | undefined {
   const block = result.content.length === 1 ? result.content[0] : undefined
@@ -264,6 +281,9 @@ interface StartedJob {
 /**
  * Register a parameterized one-shot shell tool plugin over `ctx.shell`,
  * `ctx.tools`, `ctx.systemPrompt`, `ctx.shellEnv`, and `ctx.workingDirectory`.
+ * @param ctx - Cordis context receiving the tool and system prompt section.
+ * @param config - validated tool plugin configuration.
+ * @param dialect - shell-specific names, descriptions, and workdir resolution.
  */
 export function applyShellTool(ctx: Context, config: ShellToolConfig, dialect: ShellToolDialect): void {
   const backgroundEnabled = config.enableRunInBackground ?? true
