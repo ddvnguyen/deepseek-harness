@@ -1680,7 +1680,14 @@ export async function readPersistedEvents(scaffold: WebScaffold, id: SessionId):
 const ARIA_AGE =
   /(?:\b(?:now|\d+min|\d+m ago|\d+h(?: ago)?|\d+d(?: ago)?|\d+mo(?: ago)?|\d+y(?: ago)?)|刚刚|\d+ ?(?:分钟前?|小时前?|天前?|个月前?|年前?))(?="|$)/gm
 
-function normalizeAria(snapshot: string, workspaceCwd: string, age: boolean): string {
+/**
+ * Normalize an ARIA snapshot by collapsing volatile paths, IDs, durations, throughput, clocks, and earlier-year dates.
+ * @param snapshot - raw ARIA snapshot text captured from Playwright.
+ * @param workspaceCwd - temporary workspace directory path to replace with `{{cwd}}` and `{{workspace}}`.
+ * @param age - whether to collapse relative-time age tokens to `{{age}}`.
+ * @returns normalized ARIA snapshot text.
+ */
+export function normalizeAria(snapshot: string, workspaceCwd: string, age: boolean): string {
   // The session heading renders the workspace's basename, not the full
   // path, so both spellings must collapse to the token.
   const base = workspaceCwd.split('/').pop()!

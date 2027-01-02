@@ -27,9 +27,10 @@ jobs:
   types:
     # A skipped job shows its name as written, so the name holds no matrix expression.
     name: declarations
-    # Drafts and title or body edits analyze nothing.
+    # Upstream only (private check action); drafts and title or body edits analyze nothing.
     if: >-
-      !github.event.pull_request.draft
+      github.repository == 'deepseek-harness/deepseek-harness'
+      && !github.event.pull_request.draft
       && (github.event.action != 'edited' || github.event.changes.base.ref.from != null)
     # The repository typecheck is too slow for the 2-vCPU hosted runner.
     runs-on: >-
