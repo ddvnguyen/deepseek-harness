@@ -6,6 +6,7 @@
  */
 
 import { Context, Service } from '@deepseek-ai/cordis'
+import z from '@deepseek-ai/schemastery'
 import type { SandboxMode } from '@deepseek-ai/dsh-sandbox'
 import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellProgram } from './types.ts'
 
@@ -18,16 +19,31 @@ export type {
   ShellProcess,
   ShellProcessRead,
   ShellProcessStatus,
+  ShellProgram,
   ShellRunResult,
   ShellSandboxInfo,
   CollectedOutput,
   DshEnvironment,
   DshEnvironmentKey,
-  ShellDialect,
-  ShellProgram,
 } from './types.ts'
 export { parseExitStatus } from './render.ts'
 export type { ParsedExitStatus } from './render.ts'
+
+/** Default termination grace period (the `graceMs` config; matches OpenCode's 3s). */
+export const DEFAULT_GRACE_MS = 3_000
+
+/** Default per-stream spill cap (the `maxSpillBytes` config). */
+export const DEFAULT_MAX_SPILL_BYTES = 64 * 1024 * 1024
+
+/** Common Schemastery config fields shared by `bash-local` and `pwsh-local`. */
+export const LOCAL_SHELL_CONFIG_FIELDS = {
+  cwd: z.string().volatile(),
+  timeoutMs: z.number().default(120_000).volatile(),
+  maxTimeoutMs: z.number().default(600_000).volatile(),
+  maxOutputBytes: z.number().default(64_000).volatile(),
+  maxSpillBytes: z.number().default(DEFAULT_MAX_SPILL_BYTES).volatile(),
+  graceMs: z.number().default(DEFAULT_GRACE_MS).volatile(),
+}
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -69,20 +85,19 @@ export abstract class ShellExecutor extends Service {
   }
 
   /**
+   * The shell dialect and executable this executor runs, when it has one.
+   * @returns the dialect and executable name/path, or `undefined`.
+   */
+  get program(): ShellProgram | undefined {
+    return undefined
+  }
+
+  /**
    * The sandbox mode this executor applies by default, or `undefined` when it
    * does not sandbox commands.
    * @returns the configured default sandbox mode, when supported.
    */
   get sandboxMode(): SandboxMode | undefined {
-    return undefined
-  }
-
-  /**
-   * Identity of the shell program every command runs through.
-   * Executors construct their command argv from this value; reporting consumers may probe it.
-   * @returns the shell dialect and executable, or `undefined` when unknown.
-   */
-  get program(): ShellProgram | undefined {
     return undefined
   }
 
