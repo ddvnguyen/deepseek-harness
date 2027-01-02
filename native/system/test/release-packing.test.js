@@ -149,3 +149,33 @@ test('a prepack rejection cleans staging and leaves source manifests unchanged',
   assert.match(result.stderr, /missing bin\/landlock-run/);
   f.unchanged();
 });
+
+test('publication requests provenance only inside GitHub Actions', (t) => {
+  const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'native-publish-test-'));
+  t.after(() => fs.rmSync(workspace, { recursive: true, force: true }));
+  const packed = path.join(workspace, 'packed');
+  fs.mkdirSync(path.join(workspace, 'package'), { recursive: true });
+  fs.mkdirSync(packed);
+  fs.writeFileSync(path.join(workspace, 'package/package.json'), JSON.stringify({ name: '@fixture/native', version: '1.2.3' }));
+  assert.equal(spawnSync('tar', ['-czf', path.join(packed, 'native.tgz'), '-C', workspace, 'package']).status, 0);
+  fs.writeFileSync(path.join(packed, 'publish-order.txt'), 'native.tgz\n');
+  // A stand-in npm: the registry has nothing, and every publish argv is recorded.
+  const log = path.join(workspace, 'publish.log');
+  fs.writeFileSync(path.join(workspace, 'npm'), [
+    '#!/usr/bin/env node',
+    "if (process.argv[2] === 'view') { console.error('E404'); process.exit(1); }",
+    `require('node:fs').appendFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv.slice(2)) + '\\n');`,
+    '',
+  ].join('\n'), { mode: 0o755 });
+  const script = fileURLToPath(new URL('../scripts/publish-release.mjs', import.meta.url));
+
+  for (const [actions, flags] of [['true', ['--provenance']], ['false', []]]) {
+    fs.rmSync(log, { force: true });
+    const result = spawnSync(process.execPath, [script, packed], {
+      encoding: 'utf8',
+      env: { ...process.env, PATH: `${workspace}${path.delimiter}${process.env.PATH}`, GITHUB_ACTIONS: actions },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(fs.readFileSync(log, 'utf8')), ['publish', path.join(packed, 'native.tgz'), ...flags]);
+  }
+});

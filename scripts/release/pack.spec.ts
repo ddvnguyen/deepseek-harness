@@ -11,7 +11,7 @@ import { officialClientBuildEnvironment, writeClientBuildRecord } from '../clien
 import { runGate, type Gate } from '../run-gates.ts'
 import { removeFixtureSafely } from '../test-fixture-cleanup.ts'
 import { releaseFamily, tarballName } from './families.ts'
-import { packedIdentity, PUBLISH_ORDER_FILE, readPublishOrder } from './tarball.ts'
+import { packedIdentity, packedManifest, PUBLISH_ORDER_FILE, readPublishOrder } from './tarball.ts'
 
 const require = createRequire(import.meta.url)
 const packScript = resolve(import.meta.dirname, 'pack.ts')
@@ -173,6 +173,27 @@ describe('release pack CLI', () => {
     const hooks = readFileSync(join(root, 'hooks.log'), 'utf8').trim().split('\n')
     const expectedHooks = members.flatMap(member => ['prepack', 'prepare', 'postpack'].map(phase => `${member.name}:${phase}`))
     expect([...hooks].sort()).toEqual([...expectedHooks].sort())
+  }, 120_000)
+
+  it('projects the workflow repository into packed manifests and restores the sources', async () => {
+    const root = fixture()
+    const repository = { type: 'git', url: 'git+https://github.com/deepseek-ai/deepseek-harness.git', directory: 'vendor/alpha' }
+    packageFixture(root, 'vendor/alpha', '@deepseek-ai/alpha', { repository })
+    const source = readFileSync(join(root, 'vendor/alpha/package.json'), 'utf8')
+    // Stubbed first so the keys packGate assigns are restored afterwards.
+    const env = { GITHUB_ACTIONS: 'true', GITHUB_REPOSITORY: 'acme/harness', GITHUB_SERVER_URL: 'https://github.com' }
+    for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value)
+
+    try {
+      const result = await runPack(root)
+
+      expect(result.status, result.stderr).toBe(0)
+      expect(packedManifest(join(root, 'packed', 'deepseek-ai-alpha-1.2.3.tgz')).repository)
+        .toEqual({ ...repository, url: 'git+https://github.com/acme/harness.git' })
+      expect(readFileSync(join(root, 'vendor/alpha/package.json'), 'utf8')).toBe(source)
+    } finally {
+      vi.unstubAllEnvs()
+    }
   }, 120_000)
 
   it('packs exactly the selected directories and runs no hook of another workspace package', async () => {
