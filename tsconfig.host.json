@@ -326,6 +326,8 @@
     { "path": "./packages/ssh/sandbox-ssh" },
     { "path": "./packages/subprocess/win32-process" },
     { "path": "./packages/shell/shell" },
+    { "path": "./packages/shell/shell-tool-kit" },
+    { "path": "./packages/shell/persistent-shell-tool-kit" },
     { "path": "./packages/terminal/terminal" },
     { "path": "./packages/terminal/terminal-bash" },
     { "path": "./packages/shell/tool-bash-persistent" },
