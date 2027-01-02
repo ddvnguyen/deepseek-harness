@@ -106,10 +106,11 @@ function registryState(name, version) {
 async function publishTarball(tarball, name, version) {
   // A prerelease version never takes the latest dist-tag.
   const tagArgs = version.includes('-') ? ['--tag', 'next'] : [];
+  const attestationArgs = process.env.GITHUB_ACTIONS === 'true' ? ['--provenance'] : [];
   for (let tries = 1; tries <= PUBLISH_ATTEMPTS; tries += 1) {
     // No --access: publishConfig.access in each manifest decides, and a
     // command-line flag would override it.
-    const result = spawnSync('npm', ['publish', tarball, ...tagArgs], { encoding: 'utf8' });
+    const result = spawnSync('npm', ['publish', tarball, ...tagArgs, ...attestationArgs], { encoding: 'utf8' });
     const output = `${result.stdout}${result.stderr}`;
     if (result.status === 0) return;
 

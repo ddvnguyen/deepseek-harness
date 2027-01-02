@@ -104,6 +104,8 @@ jobs:
     permissions:
       contents: read
       actions: read
+      id-token: write
+      attestations: write
     steps:
       # Complete history: the release scripts read tags.
       - uses: actions/checkout@v7.0.1
@@ -217,6 +219,17 @@ jobs:
       - name: Verify packed install
         run: pnpm run release:verify-packed-install --family dsh --from dist/npm --from dist/npm-vendor --from dist/npm-landlock
 
+      - name: Record artifact hashes
+        run: |
+          cd dist/npm
+          sha256sum *.tgz publish-order.txt | sort -k2 > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Attest packed npm tarballs
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/npm/*.tgz
+
       - uses: actions/upload-artifact@v7.0.1
         with:
           name: dsh-npm-tarballs
@@ -236,6 +249,7 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: read
+      id-token: write
     steps:
       # Checkout and install carry the release scripts only. There is no build
       # step: publication uploads the bytes the pack job produced.
@@ -259,6 +273,9 @@ jobs:
         with:
           name: dsh-npm-tarballs
           path: dist/npm
+
+      - name: Verify release artifact hashes
+        run: cd dist/npm && sha256sum -c SHA256SUMS
 
       - name: Publish tarballs
         env:

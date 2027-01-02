@@ -52,6 +52,21 @@ describe('concrete terminology policy', () => {
     )).toEqual([])
   })
 
+  it('allows only exact external action and npm CLI flags containing the blocked term', () => {
+    expect(findConcreteTermViolations(
+      '.github/workflows/release-publish.yml',
+      `uses: actions/attest-build-${blockedTerm}@v2`,
+    )).toEqual([])
+    expect(findConcreteTermViolations(
+      'scripts/release/publish.ts',
+      `const args = ['--${blockedTerm}']`,
+    )).toEqual([])
+    expect(findConcreteTermViolations(
+      '.github/workflows/release-publish.yml',
+      `${blockedTerm}: uses actions/attest-build-${blockedTerm}@v2`,
+    )).toEqual([{ file: '.github/workflows/release-publish.yml', line: 1 }])
+  })
+
   it('excludes vendored sources and frozen Agent Notes', () => {
     expect(findConcreteTermViolations(`vendor/example/${blockedTerm}.ts`, blockedTerm)).toEqual([])
     expect(findConcreteTermViolations(

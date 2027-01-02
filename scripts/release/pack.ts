@@ -21,7 +21,7 @@
  * ([rationale](../../.agents/notes/implemented/process/2026-08-10-npm-release-sequences.md)).
  */
 
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { pnpmInvocation } from '../pnpm-invocation.ts'
@@ -135,6 +135,51 @@ export function parsePackConcurrency(raw: string | undefined): number {
   return parsed
 }
 
+/** Repository identity npm verifies against the workflow's OIDC claims. */
+function workflowRepositoryUrl(): string | undefined {
+  const repository = process.env.GITHUB_REPOSITORY
+  if (repository === undefined && process.env.GITHUB_ACTIONS !== 'true') return undefined
+  if (repository === undefined || !/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/.test(repository)) {
+    throw new Error('GITHUB_REPOSITORY must identify the workflow owner/repository')
+  }
+  const server = new URL(process.env.GITHUB_SERVER_URL || 'https://github.com')
+  if (server.protocol !== 'https:' || server.pathname !== '/' || server.search || server.hash
+    || server.username || server.password) {
+    throw new Error('GITHUB_SERVER_URL must be an HTTPS origin')
+  }
+  return `git+${server.origin}/${repository}.git`
+}
+
+/** Temporarily rewrite each member's repository.url to match CI OIDC claims, returning a restore hook. */
+function applyWorkflowRepository(
+  root: string,
+  members: readonly ReleaseMember[],
+  repositoryUrl: string | undefined,
+): () => void {
+  if (repositoryUrl === undefined) return () => {}
+  const originals = new Map<string, string>()
+  try {
+    for (const member of members) {
+      const manifestPath = join(root, member.directory, 'package.json')
+      const raw = readFileSync(manifestPath, 'utf8')
+      const manifest = JSON.parse(raw) as Record<string, unknown>
+      const existing = manifest.repository !== null && typeof manifest.repository === 'object' && !Array.isArray(manifest.repository)
+        ? manifest.repository as Record<string, unknown>
+        : {}
+      if (existing.url === repositoryUrl) continue
+      originals.set(manifestPath, raw)
+      manifest.repository = { ...existing, url: repositoryUrl }
+      writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
+    }
+  } catch (error) {
+    for (const [manifestPath, raw] of originals) writeFileSync(manifestPath, raw)
+    throw error
+  }
+  return () => {
+    for (const [manifestPath, raw] of originals) writeFileSync(manifestPath, raw)
+  }
+}
+
 /**
  * Replace a staging directory with validated family tarballs without a publication record.
  * The caller must verify any client build profile and artifact hashes its packaging mode requires.
@@ -152,7 +197,12 @@ export async function packFamilyMembers(
   requireBuildProducts(family, root, stagedDocsMember(family, members))
   rmSync(destination, { recursive: true, force: true })
   mkdirSync(destination, { recursive: true })
-  return packMembers(family, members, destination, concurrency)
+  const restoreManifests = applyWorkflowRepository(root, members, workflowRepositoryUrl())
+  try {
+    return await packMembers(family, members, destination, concurrency)
+  } finally {
+    restoreManifests()
+  }
 }
 
 /** Pack the family named by `--family` into `--out`. */

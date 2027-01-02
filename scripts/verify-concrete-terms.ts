@@ -9,6 +9,11 @@ import { historicalSchemaRegion } from './historical-schema-region.ts'
 const root = resolve(import.meta.dirname, '..')
 const blockedTerm = 'prove' + 'nance'
 const excludedPrefixes = ['vendor/', '.agents/notes/archived/'] as const
+// Literal third-party action and npm CLI identifiers required by release workflows.
+const allowedExternalTokens = [
+  `actions/attest-build-${blockedTerm}@v2`,
+  `--${blockedTerm}`,
+] as const
 
 /** One blocked term occurrence in a tracked path or text line. */
 export interface ConcreteTermViolation {
@@ -29,8 +34,16 @@ function isExcluded(file: string): boolean {
     || /^docs\/persistence-changes\/historical-formats\/v(?:0|[1-9]\d*)\.(?:schema\.json|i18n\.yaml)$/u.test(file)
 }
 
+function stripAllowedExternalTokens(value: string): string {
+  let scrubbed = value
+  for (const token of allowedExternalTokens) {
+    scrubbed = scrubbed.replaceAll(token, '')
+  }
+  return scrubbed
+}
+
 function containsBlockedTerm(value: string): boolean {
-  return value.normalize('NFKC').toLowerCase().includes(blockedTerm)
+  return stripAllowedExternalTokens(value.normalize('NFKC').toLowerCase()).includes(blockedTerm)
 }
 
 /**
