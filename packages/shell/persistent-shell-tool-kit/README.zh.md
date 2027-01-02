@@ -13,5 +13,5 @@ kind: "library"
 
 ## 导出
 
-- `applyPersistentShellTool`、`createPersistentShellToolConfigSchema`
+- `applyPersistentShellTool`、`PERSISTENT_SHELL_CONFIG_FIELDS`
 - 类型：`PersistentShellToolConfig`、`PersistentShellDialect`、`CommandMarkers`

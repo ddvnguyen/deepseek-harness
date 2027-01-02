@@ -836,6 +836,14 @@ describe('sandbox escalation through the generic task producer', () => {
     expect(bash.modes).toEqual([])
   })
 
+  it('validates command, description, and timeoutMs before rejecting unadvertised options', async () => {
+    const plain = await setup(undefined, { enableRunInBackground: false })
+    const extra = { sandbox_permissions: 'workspace-write', justification: 'need write', run_in_background: true }
+    expect(text(await call(plain, 'bash', { command: '  ', description: 'd', ...extra }))).toContain('invalid command')
+    expect(text(await call(plain, 'bash', { command: 'x', description: '  ', ...extra }))).toContain('invalid description')
+    expect(text(await call(plain, 'bash', { command: 'x', description: 'd', timeoutMs: -1, ...extra }))).toContain('invalid timeoutMs')
+  })
+
   it('rejects injected escalation without a sandbox and keeps the current mode for a weaker escalation without prompting', async () => {
     const plain = await setup()
     const { command, description, sandbox_permissions, justification } = escalate

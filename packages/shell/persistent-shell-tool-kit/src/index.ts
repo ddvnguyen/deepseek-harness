@@ -43,20 +43,6 @@ export const PERSISTENT_SHELL_CONFIG_FIELDS = {
   maxOutputChars: z.number().default(16_000),
 }
 
-/**
- * Build the Schemastery config schema with a dialect's default description.
- * @param defaultDescription - dialect-specific default tool description.
- * @returns the shared persistent shell tool config schema.
- */
-export function createPersistentShellToolConfigSchema(defaultDescription: string): z<PersistentShellToolConfig> {
-  return z.object({
-    backendType: z.string().default('shell'),
-    timeoutMs: z.number().default(300_000),
-    maxOutputChars: z.number().default(16_000),
-    description: z.string().default(defaultDescription),
-  })
-}
-
 /** Marker pair wrapping one command execution. */
 export interface CommandMarkers {
   start: string

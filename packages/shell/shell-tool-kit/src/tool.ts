@@ -159,12 +159,6 @@ export function validateShellArgs(
   options: { escalation: boolean; background: boolean },
   allowSameEffectiveMode: boolean,
 ): void {
-  if (!options.escalation && (args.sandbox_permissions !== undefined || (args.justification ?? '').trim() !== '')) {
-    throw new ToolArgsError(['sandbox_permissions and justification are not available in this composition (no sandboxing executor to escalate)'])
-  }
-  if (!options.background && args.run_in_background === true) {
-    throw new ToolArgsError(['run_in_background is disabled for this deployment (enableRunInBackground: false)'])
-  }
   if (args.command.trim().length === 0) {
     throw new ToolArgsError(['invalid command: expected a non-empty string'])
   }
@@ -173,6 +167,12 @@ export function validateShellArgs(
   }
   if (args.timeoutMs !== undefined && (!Number.isFinite(args.timeoutMs) || args.timeoutMs <= 0)) {
     throw new ToolArgsError([`invalid timeoutMs: expected a positive number, got ${JSON.stringify(args.timeoutMs)}`])
+  }
+  if (!options.escalation && (args.sandbox_permissions !== undefined || (args.justification ?? '').trim() !== '')) {
+    throw new ToolArgsError(['sandbox_permissions and justification are not available in this composition (no sandboxing executor to escalate)'])
+  }
+  if (!options.background && args.run_in_background === true) {
+    throw new ToolArgsError(['run_in_background is disabled for this deployment (enableRunInBackground: false)'])
   }
   if (allowSameEffectiveMode) {
     if (args.sandbox_permissions !== undefined && args.sandbox_permissions === effectiveMode) return

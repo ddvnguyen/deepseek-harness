@@ -13,5 +13,5 @@ English | [中文](README.zh.md)
 
 ## Exports
 
-- `applyPersistentShellTool`, `createPersistentShellToolConfigSchema`
+- `applyPersistentShellTool`, `PERSISTENT_SHELL_CONFIG_FIELDS`
 - Types: `PersistentShellToolConfig`, `PersistentShellDialect`, `CommandMarkers`
