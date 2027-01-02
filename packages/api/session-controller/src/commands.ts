@@ -321,11 +321,12 @@ export class SessionCommandController {
             : { agentPreset: composition.agentPreset }),
         },
       })
-      await agents.createFromData(child, {
+      const handle = await agents.createFromData(child, {
         mode: 'create',
         agentOptions: { provider, model },
         setup: composition.setup,
       })
+      this.agents.hold(childId, handle)
     } catch (error) {
       throw new RemoteError(
         'gateway/internal',

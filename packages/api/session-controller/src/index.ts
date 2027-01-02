@@ -75,10 +75,18 @@ export interface Config {
   readonly nativeOpen?: never
   /** Positive integral milliseconds of list work before yielding between complete rows. */
   readonly listWorkSliceMs?: number
+  /** Positive integral milliseconds an idle Agent stays resident before disposal. */
+  readonly agentIdleTtlMs?: number
+  /** Positive integral resident-Agent cap; least-recently-used idle Agents are evicted first. */
+  readonly agentMaxActive?: number
 }
 
 /** Deployment policy after schema defaults have been applied. */
-type ResolvedConfig = Config & { readonly listWorkSliceMs: number }
+type ResolvedConfig = Config & {
+  readonly listWorkSliceMs: number
+  readonly agentIdleTtlMs: number
+  readonly agentMaxActive: number
+}
 
 /** Host service backing the generated `ctx.remote.session` namespace. */
 export class SessionController extends TypertRemoteService {
@@ -100,6 +108,8 @@ export class SessionController extends TypertRemoteService {
   static Config: z<Config, ResolvedConfig> = z.object({
     nativeOpen: z.never().description('Moved to the workspace-files plugin configuration.'),
     listWorkSliceMs: z.natural().min(1).default(16),
+    agentIdleTtlMs: z.natural().min(1).default(10 * 60 * 1000),
+    agentMaxActive: z.natural().min(1).default(64),
   })
 
   private historyController!: HistoryController
@@ -111,21 +121,29 @@ export class SessionController extends TypertRemoteService {
   private controlState!: SessionControlController
   private listState!: ApiSessionList
   private readonly listWorkSliceMs: number
+  private readonly agentIdleTtlMs: number
+  private readonly agentMaxActive: number
   private readonly promotions = new Set<Promise<void>>()
 
   /**
    * @param ctx - Host context containing the Session capability assembly.
-   * @param config - list-scheduling deployment policy.
+   * @param config - list-scheduling and Agent-residency deployment policy.
    */
   constructor(ctx: Context, config: Config) {
     super(ctx, 'sessionController', { namespace: 'session' })
-    this.listWorkSliceMs = SessionController.Config(config).listWorkSliceMs
+    const resolved = SessionController.Config(config)
+    this.listWorkSliceMs = resolved.listWorkSliceMs
+    this.agentIdleTtlMs = resolved.agentIdleTtlMs
+    this.agentMaxActive = resolved.agentMaxActive
   }
 
   protected async [Service.init](): Promise<void> {
     const ctx = this.ctx
     ctx.typert.resources.register('session', { resolve: resolveSessionResource })
-    this.agents = new ApiSessionAgentController(ctx)
+    this.agents = new ApiSessionAgentController(ctx, {
+      idleTtlMs: this.agentIdleTtlMs,
+      maxActiveAgents: this.agentMaxActive,
+    })
     this.agents.initialize()
     this.commands = new SessionCommandController(ctx, this.agents, process.cwd())
     ctx.effect(() => ctx.fileUploads.registerAgentResolver(async (sessionId) => {
