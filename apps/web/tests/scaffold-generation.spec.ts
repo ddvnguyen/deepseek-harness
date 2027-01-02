@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { parseSessionLog, prepareSessionSnapshotFixtureForComparison } from '@deepseek-ai/dsh-llm-replay'
 import {
   assertFixtureInventory,
+  normalizeAria,
   normalizeWebSessionVolatiles,
   parseSeedFixture,
   recordedSessionFixturePath,
@@ -151,5 +152,33 @@ describe('Web sidecar resolution', () => {
       path: join(REPO_ROOT, 'snapshots/session/ptc-turn/tool-schemas.expected.json'),
       owned: false,
     })
+  })
+})
+
+describe('ARIA date normalization across year boundaries', () => {
+  it('normalizes earlier-year unpadded message dates to M/D while preserving zero-padded full dates', () => {
+    const raw = [
+      '- text: Load skill DONE. 2026-7-10 14:23',
+      '- text: m1 2026-7-25 09:05',
+      '- text: 2026-9-1 08:00',
+      '- text: 2026-10-15 23:59',
+      '- button "2026-01-01 08:00"',
+      '- text: 2026年7月10日 14:23',
+    ].join('\n')
+
+    expect(normalizeAria(raw, '/tmp/ws', false)).toBe([
+      '- text: Load skill DONE. 7/10 {{clock}}',
+      '- text: m1 7/25 {{clock}}',
+      '- text: 9/1 {{clock}}',
+      '- text: 10/15 {{clock}}',
+      '- button "2026-01-01 {{clock}}"',
+      '- text: {{clock}}',
+    ].join('\n'))
+  })
+
+  it('allows skill-tool-row date masking after year-boundary normalization', () => {
+    const normalized = normalizeAria('- text: DONE 2026-7-10 14:23', '/tmp/ws', false)
+      .replace(/\b\d{1,2}\/\d{1,2}(?= \{\{clock\}\})/g, '{{date}}')
+    expect(normalized).toBe('- text: DONE {{date}} {{clock}}')
   })
 })
