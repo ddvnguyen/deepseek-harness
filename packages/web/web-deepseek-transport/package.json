@@ -2,7 +2,14 @@
   "name": "@deepseek-ai/dsh-web-deepseek-transport",
   "description": "Shared DeepSeek web authentication and redirect-rejecting HTTP transport for DeepSeek web provider plugins",
   "version": "0.3.0-rc.5",
-  "private": true,
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
+    "directory": "packages/web/web-deepseek-transport"
+  },
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/types/index.d.ts",

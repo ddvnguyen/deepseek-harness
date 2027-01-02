@@ -99,6 +99,8 @@ export interface DeepSeekWebSendInput<T> {
   decode: (payload: unknown) => T
   /** Provider-specific error wording and recovery guidance. */
   messages: DeepSeekWebDispatchMessages
+  /** Optional override for extracting a detail message from a parsed non-OK JSON object. */
+  extractErrorDetail?: (parsed: Record<string, unknown>) => unknown
   /** Caller cancellation signal. */
   signal?: AbortSignal
 }
@@ -230,9 +232,7 @@ export async function sendDeepSeekWebRequest<T>(input: DeepSeekWebSendInput<T>):
     try {
       const parsed: unknown = await response.json()
       if (isRecord(parsed)) {
-        let detail: unknown = parsed.message
-        if (typeof parsed.error === 'string') detail = parsed.error
-        else if (isRecord(parsed.error)) detail = parsed.error.message
+        const detail = (input.extractErrorDetail ?? defaultErrorDetail)(parsed)
         if (typeof detail === 'string' && detail.length > 0) message += `: ${detail}`
       }
     } catch (error: unknown) {
@@ -268,6 +268,13 @@ export async function sendDeepSeekWebRequest<T>(input: DeepSeekWebSendInput<T>):
       : `DeepSeek returned an unprocessable response body: ${String(error)}`
     throw messages.endpointError(endpoint, message, error)
   }
+}
+
+/** Default error detail extraction for Search/Fetch API responses (does not fall back past an error object). */
+function defaultErrorDetail(parsed: Record<string, unknown>): unknown {
+  if (typeof parsed.error === 'string') return parsed.error
+  if (isRecord(parsed.error)) return parsed.error.message
+  return parsed.message
 }
 
 /**

@@ -16,7 +16,7 @@ import type {
 import type { CredentialRef } from '@deepseek-ai/dsh-credentials'
 import type { DeepSeekAuthorization } from '@deepseek-ai/dsh-deepseek-auth'
 import {
-  resolveCredential, sendDeepSeekWebRequest, throwIfAborted,
+  isRecord, resolveCredential, sendDeepSeekWebRequest, throwIfAborted,
 } from '@deepseek-ai/dsh-web-deepseek-transport'
 import type {} from '@deepseek-ai/dsh-session'
 import type {
@@ -264,6 +264,7 @@ export class DeepSeekSearchProvider implements WebSearchProvider {
         accountRejected: accountRejectedError,
         endpointError: searchEndpointError,
       },
+      extractErrorDetail: extractSearchErrorDetail,
       ...signal === undefined ? {} : { signal },
     })
   }
@@ -296,6 +297,15 @@ export class DeepSeekSearchProvider implements WebSearchProvider {
       'WEB_PROVIDER_CREDENTIAL_MISSING',
     )
   }
+}
+
+/** Preserve Anthropic-style error detail extraction: fall back to top-level `message` when `error.message` is nullish. */
+function extractSearchErrorDetail(parsed: Record<string, unknown>): unknown {
+  if (typeof parsed.error === 'string') return parsed.error
+  if (isRecord(parsed.error) && parsed.error.message !== undefined && parsed.error.message !== null) {
+    return parsed.error.message
+  }
+  return parsed.message
 }
 
 const SEARCH_ABORTED_MESSAGE = 'DeepSeek search aborted'

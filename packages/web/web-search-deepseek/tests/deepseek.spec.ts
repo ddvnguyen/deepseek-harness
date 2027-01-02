@@ -656,6 +656,12 @@ describe('DeepSeekSearchProvider error handling', () => {
     expect(error.message).toContain('DeepSeek API error (HTTP 400): bad request')
   })
 
+  it('falls back to top-level message when error object has no message', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ error: { type: 'x' }, message: 'rate limited' }, { status: 429 })))
+    const error = await rejectedWebError(searchProvider(options).search({ query: 'q' }))
+    expect(error.message).toContain('DeepSeek API error (HTTP 429): rate limited')
+  })
+
   it('keeps a status-line message when the error body is not JSON', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('upstream error', { status: 503 })))
     const error = await rejectedWebError(searchProvider(options).search({ query: 'q' }))
